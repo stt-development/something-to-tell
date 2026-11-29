@@ -122,7 +122,7 @@ else
 fi
 """)
     query.chmod(0o755)
-    return root, {**os.environ, "RUNNER_TEMP": str(tmp_path),
+    return root, {"RUNNER_TEMP": str(tmp_path), "LC_ALL": "C",
                   "PATH": str(tools) + os.pathsep + os.environ["PATH"], "DPKG_TEST_FAILURE": ""}
 
 
