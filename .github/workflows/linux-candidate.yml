@@ -134,6 +134,30 @@ jobs:
           cp "$original" "$RUNNER_TEMP/input-runtime-manifest.json"
           node -e 'require("fs").writeFileSync(process.argv[1],JSON.stringify({schema_version:1,source_commit:process.env.GITHUB_SHA,runner_image:process.env.ImageVersion,architecture:"x86_64",libc:process.env.STT_GLIBC,ubuntu_installed_acceptance:"pending",steamos_acceptance:"pending"},null,2));' "$RUNNER_TEMP/package-verification.json"
           sha256sum "$image" "$package" > "$RUNNER_TEMP/package-SHA256SUMS"
+      - name: List packaged AppImage libraries and candidate distro packages
+        run: |
+          cd "$RUNNER_TEMP/appimage-extracted/squashfs-root"
+          # Names only: package matches are candidates, not byte/source or license approval.
+          find . \( -type f -o -type l \) \( -name '*.so' -o -name '*.so.*' \) -print0 > "$RUNNER_TEMP/appimage-library-paths.nul"
+          {
+            printf 'AppImage library entries; distro package matches by basename only.\nNot source verification or distribution approval.\n'
+            count=0
+            while IFS= read -r -d '' library; do
+              printf 'library: %q\n' "$library"
+              count=$((count + 1))
+              if owners=$(dpkg-query --search "*/${library##*/}" 2>/dev/null); then
+                while IFS= read -r match; do
+                  owner=${match%%: /*}
+                  dpkg-query --show --showformat='  candidate-package: ${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' "$owner"
+                done <<< "$owners"
+              else
+                status=$?
+                test "$status" = 1
+                printf '  candidate-package: unknown\n'
+              fi
+            done < "$RUNNER_TEMP/appimage-library-paths.nul"
+            printf 'library_entries: %s\n' "$count"
+          } > "$RUNNER_TEMP/appimage-library-packages.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -149,4 +173,5 @@ jobs:
             ${{ runner.temp }}/runtime-native-provenance.json
             ${{ runner.temp }}/runtime-build-notices.json
             ${{ runner.temp }}/package-SHA256SUMS
+            ${{ runner.temp }}/appimage-library-packages.txt
           retention-days: 7
