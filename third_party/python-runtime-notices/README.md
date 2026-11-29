@@ -9,8 +9,13 @@ runtime-notice-evidence.json from the verified raw candidate. CI does not fetch
 the historical reports referenced by this index. Preserve fresh reports during
 release preparation: temporary CI artifacts are not a permanent notice archive.
 
+The current index includes Psycopg 3.3.9 and is bound to the lockfile from source
+commit `cc79331242be5b98609ee6aaff026f180a7dacb1`. Dependency updates require fresh
+reports and a regenerated index; never relabel older receipts as new evidence.
+
 To reconstruct standalone text files offline, obtain all three reports matching
-third_party/runtime-notice-inputs.json and run from the repository root:
+third_party/runtime-notice-inputs.json and run from the repository root with the
+matching lockfile (the current uv.lock until dependencies change):
 
 ```sh
 uv run python tools/assemble_runtime_notices.py --lock uv.lock \

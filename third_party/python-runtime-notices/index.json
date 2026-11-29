@@ -3,24 +3,24 @@
   "generated_by": "tools/assemble_runtime_notices.py",
   "scope": "python_notice_texts_and_locked_references_only",
   "distribution_approved": false,
-  "source_head_commit": "92dac1e0169d7d0168633f1e4d3017b4c1c61aba",
-  "build_merge_commit": "ae8afc160a6f69821d74210eaaea3ab0076d2b49",
-  "receipts_sha256": "a81df0ff8722fde03ba77add8571416ce379c59096ae97918a255efdb06d815e",
-  "lock_lf_sha256": "9d69ad69a48b7c1c667480e73d6fd51ef62f4d5eb129b4bd884c160f02c7e677",
+  "source_head_commit": "cc79331242be5b98609ee6aaff026f180a7dacb1",
+  "build_merge_commit": "bb699791809b0f921faa312760c1c918d80ee44d",
+  "receipts_sha256": "a74dc3d0f30a22a5bd5f859f6028c6ffbf8e2544004fdb4176dff4c81f72e5b0",
+  "lock_lf_sha256": "fac817c875dca09508fb057ee35bd4d95a0c9ce5747a2651ea4c28b63a68bd72",
   "report_inputs": [
     {
       "platform": "Darwin",
-      "run_url": "https://github.com/stt-development/something-to-tell/actions/runs/45478743833",
-      "sha256": "1795de7ab68bb76d1b694372cd3f8c086f7e02cc9c6a3311ed57aeb628b435f5",
+      "run_url": "https://github.com/stt-development/something-to-tell/actions/runs/46295914491",
+      "sha256": "99f0053eaa542b2b19144b65e9c53fbc72e255cc8c5ca317fdbe3adc786eb679",
       "runtime": {
         "system": "Darwin",
         "machine": "arm64",
         "python": "3.13.17",
         "pyinstaller": "6.22.3",
-        "lock_sha256": "9d69ad69a48b7c1c667480e73d6fd51ef62f4d5eb129b4bd884c160f02c7e677"
+        "lock_sha256": "fac817c875dca09508fb057ee35bd4d95a0c9ce5747a2651ea4c28b63a68bd72"
       },
       "collector_sha256": "fcc142bbb8911c9a0028ee9f34eb85fa4a56c708f85486924d8441af86eff093",
-      "manifest_sha256": "9b4434f93a0551246fa5bd26cf6df860d9a5a5eff50c92fb85bc1edd5314c9fb",
+      "manifest_sha256": "1c3bf3518af4689336ec839328dce0c6f7af009a5467ddc58c48f90a0034ac77",
       "review_gaps": [
         "native_component_versions_licenses_and_corresponding_source",
         "python_interpreter_and_pyinstaller_bootloader_notices",
@@ -30,17 +30,17 @@
     },
     {
       "platform": "Linux",
-      "run_url": "https://github.com/stt-development/something-to-tell/actions/runs/45478744058",
-      "sha256": "1342a37bd01f1de8ac13c3160d9ecb610d48da0bceb7f93d573e3c8e19c4492c",
+      "run_url": "https://github.com/stt-development/something-to-tell/actions/runs/46295914523",
+      "sha256": "235aa22fb0883caafad64c0ebd8a122d891a43e8991a622ba1c7c71c99219ba1",
       "runtime": {
         "system": "Linux",
         "machine": "x86_64",
         "python": "3.13.18",
         "pyinstaller": "6.22.3",
-        "lock_sha256": "9d69ad69a48b7c1c667480e73d6fd51ef62f4d5eb129b4bd884c160f02c7e677"
+        "lock_sha256": "fac817c875dca09508fb057ee35bd4d95a0c9ce5747a2651ea4c28b63a68bd72"
       },
       "collector_sha256": "fcc142bbb8911c9a0028ee9f34eb85fa4a56c708f85486924d8441af86eff093",
-      "manifest_sha256": "df52225237c7b82cefc7335e3e3a94132f144929dd4c94b1bd257d4960f564fc",
+      "manifest_sha256": "efab3b7f2d0fe80cf683fd0229acda9ef7f5ad8e3ad09eb19a150aa89132919b",
       "review_gaps": [
         "native_component_versions_licenses_and_corresponding_source",
         "python_interpreter_and_pyinstaller_bootloader_notices",
@@ -50,17 +50,17 @@
     },
     {
       "platform": "Windows",
-      "run_url": "https://github.com/stt-development/something-to-tell/actions/runs/45478744282",
-      "sha256": "0266556c298909cc1742b5d5a5cd91d5cd947a9e0cec01bec5389e42bbb67469",
+      "run_url": "https://github.com/stt-development/something-to-tell/actions/runs/46295914506",
+      "sha256": "b53b6a81f9b2eca11e626a40669ae74a06398af19032bd7fbe26a2206d04b74a",
       "runtime": {
         "system": "Windows",
         "machine": "AMD64",
         "python": "3.13.17",
         "pyinstaller": "6.22.3",
-        "lock_sha256": "e72324c6e7e494d1c2dfbb2b46c252d35f6c938ddd2fafbff09f7f2dc7ab539b"
+        "lock_sha256": "37674909c582d27e9f4211f0bb238999605581136bfc1f54b367dd802aee0420"
       },
       "collector_sha256": "e7ecd43b6f422f83b84137af612a27382cc2552ec56243a0a21040f247def671",
-      "manifest_sha256": "afa437967407386004c58915126ce39adfe483300b6b393fd103a64d9343d60a",
+      "manifest_sha256": "f55d32ff6c2a8f4c6e1a0d6086123af46e8d92d0914bad9953592f6d622d1c7d",
       "review_gaps": [
         "native_component_versions_licenses_and_corresponding_source",
         "python_interpreter_and_pyinstaller_bootloader_notices",
@@ -891,22 +891,22 @@
     },
     {
       "name": "psycopg",
-      "version": "3.3.4",
+      "version": "3.3.9",
       "source_archive": {
-        "url": "https://files.pythonhosted.org/packages/db/2f/cb91e5502ec9de1de6f1b76cfbf69531932725361168bb06963620c77e2e/psycopg-3.3.4.tar.gz",
-        "sha256": "e21207764952cff81b6b8bdacad9a3939f2793367fdac2987b3aac36a651b5bc",
+        "url": "https://files.pythonhosted.org/packages/b4/74/ff710399dfa9fe9b546c2f5a05ea2f9b9d1dc2145c0b59e53a3fa2013679/psycopg-3.3.9.tar.gz",
+        "sha256": "87c1d85c3e0e88e811d3c0b3808f947bd967c6faf34af6cd86fd021f77793d6c",
         "status": "locked_reference_only_not_downloaded_or_verified"
       },
       "review_gaps": [],
       "evidence": [
         {
           "platform": "Darwin",
-          "metadata_path": "_internal/psycopg-3.3.4.dist-info/METADATA",
+          "metadata_path": "_internal/psycopg-3.3.9.dist-info/METADATA",
           "license_expression": "LGPL-3.0-only",
           "license_declaration": "",
           "notices": [
             {
-              "original_path": "_internal/psycopg-3.3.4.dist-info/licenses/LICENSE.txt",
+              "original_path": "_internal/psycopg-3.3.9.dist-info/licenses/LICENSE.txt",
               "file": "licenses/e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt",
               "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
             }
@@ -914,12 +914,12 @@
         },
         {
           "platform": "Linux",
-          "metadata_path": "_internal/psycopg-3.3.4.dist-info/METADATA",
+          "metadata_path": "_internal/psycopg-3.3.9.dist-info/METADATA",
           "license_expression": "LGPL-3.0-only",
           "license_declaration": "",
           "notices": [
             {
-              "original_path": "_internal/psycopg-3.3.4.dist-info/licenses/LICENSE.txt",
+              "original_path": "_internal/psycopg-3.3.9.dist-info/licenses/LICENSE.txt",
               "file": "licenses/e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt",
               "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
             }
@@ -927,12 +927,12 @@
         },
         {
           "platform": "Windows",
-          "metadata_path": "_internal/psycopg-3.3.4.dist-info/METADATA",
+          "metadata_path": "_internal/psycopg-3.3.9.dist-info/METADATA",
           "license_expression": "LGPL-3.0-only",
           "license_declaration": "",
           "notices": [
             {
-              "original_path": "_internal/psycopg-3.3.4.dist-info/licenses/LICENSE.txt",
+              "original_path": "_internal/psycopg-3.3.9.dist-info/licenses/LICENSE.txt",
               "file": "licenses/e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt",
               "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
             }
@@ -942,7 +942,7 @@
     },
     {
       "name": "psycopg-binary",
-      "version": "3.3.4",
+      "version": "3.3.9",
       "source_archive": null,
       "review_gaps": [
         "locked_distribution_has_no_sdist"
@@ -950,12 +950,12 @@
       "evidence": [
         {
           "platform": "Darwin",
-          "metadata_path": "_internal/psycopg_binary-3.3.4.dist-info/METADATA",
+          "metadata_path": "_internal/psycopg_binary-3.3.9.dist-info/METADATA",
           "license_expression": "LGPL-3.0-only",
           "license_declaration": "",
           "notices": [
             {
-              "original_path": "_internal/psycopg_binary-3.3.4.dist-info/licenses/LICENSE.txt",
+              "original_path": "_internal/psycopg_binary-3.3.9.dist-info/licenses/LICENSE.txt",
               "file": "licenses/e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt",
               "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
             }
@@ -963,12 +963,12 @@
         },
         {
           "platform": "Linux",
-          "metadata_path": "_internal/psycopg_binary-3.3.4.dist-info/METADATA",
+          "metadata_path": "_internal/psycopg_binary-3.3.9.dist-info/METADATA",
           "license_expression": "LGPL-3.0-only",
           "license_declaration": "",
           "notices": [
             {
-              "original_path": "_internal/psycopg_binary-3.3.4.dist-info/licenses/LICENSE.txt",
+              "original_path": "_internal/psycopg_binary-3.3.9.dist-info/licenses/LICENSE.txt",
               "file": "licenses/e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118.txt",
               "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
             }
@@ -976,12 +976,12 @@
         },
         {
           "platform": "Windows",
-          "metadata_path": "_internal/psycopg_binary-3.3.4.dist-info/METADATA",
+          "metadata_path": "_internal/psycopg_binary-3.3.9.dist-info/METADATA",
           "license_expression": "LGPL-3.0-only",
           "license_declaration": "",
           "notices": [
             {
-              "original_path": "_internal/psycopg_binary-3.3.4.dist-info/licenses/LICENSE.txt",
+              "original_path": "_internal/psycopg_binary-3.3.9.dist-info/licenses/LICENSE.txt",
               "file": "licenses/7d3a95e5e06978064ed3f8e2b7c8f845e7fd8a405294727cc708f94cb83b8059.txt",
               "sha256": "7d3a95e5e06978064ed3f8e2b7c8f845e7fd8a405294727cc708f94cb83b8059"
             }
