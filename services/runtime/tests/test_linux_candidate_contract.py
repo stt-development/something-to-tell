@@ -92,6 +92,7 @@ def library_listing_script():
                  if step.get("name") == "List packaged AppImage libraries and candidate distro packages")
     assert steps[index - 1]["name"] == "Verify both extracted payloads before artifact collection"
     assert steps[index + 1]["uses"] == "actions/upload-artifact@v4"
+    assert steps[index]["env"] == {"LC_ALL": "C"}
     assert "${{ runner.temp }}/appimage-library-packages.txt" in steps[index + 1]["with"]["path"].splitlines()
     script = steps[index]["run"]
     assert "${source:Package}" in script and "${source:Version}" in script
@@ -110,13 +111,17 @@ def library_listing_case(tmp_path):
 if [ "$1" = --search ]; then
     [ "$DPKG_TEST_FAILURE" != search ] || exit 2
     case "$2" in
-        '*/libsame.so.1') printf 'pkg-a:amd64: /usr/lib/libsame.so.1\\npkg-b: /other/libsame.so.1\\n' ;;
+        '*/libsame.so.1') printf 'pkg-a:amd64, pkg-b: /usr/lib/libsame.so.1\\npkg-c: /other/libsame.so.1\\n' ;;
         '*/lib spaced.so') printf 'pkg-space: /usr/lib/lib spaced.so\\n' ;;
+        '*/libreadline.so.8') printf 'diversion by libreadline8t64 from: /usr/lib/libreadline.so.8\\nlibreadline8t64:amd64: /usr/lib/libreadline.so.8\\ndiversion by libreadline8t64 to: /usr/lib/libreadline.so.8.usr-is-merged\\n' ;;
+        '*/liblocal.so') printf 'local diversion from: /usr/lib/liblocal.so\\nlocal diversion to: /usr/lib/liblocal-old.so\\n' ;;
+        '*/liborphan.so') printf 'diversion by unused-pkg from: /usr/lib/liborphan.so\\n' ;;
         *) exit 1 ;;
     esac
 elif [ "$1" = --show ]; then
     [ "$DPKG_TEST_FAILURE" != show ] || exit 2
-    printf '  candidate-package: %s\\t1.2\\tsource-pkg\\t1.2-src\\n' "$3"
+    shift 2
+    for owner do printf '  candidate-package: %s\\t1.2\\tsource-pkg\\t1.2-src\\n' "$owner"; done
 else
     exit 2
 fi
@@ -146,7 +151,7 @@ def test_packaged_library_listing_preserves_spaces_ambiguity_and_unknowns(librar
     assert 'library_entries: 4' in report and "notice.txt" not in report
     assert "lib\\ spaced.so" in report and "libalias.so" in report
     assert "pkg-a:amd64\t1.2\tsource-pkg\t1.2-src" in report
-    assert "pkg-b\t" in report and "pkg-space\t" in report
+    assert "pkg-b\t" in report and "pkg-c\t" in report and "pkg-space\t" in report
     assert report.count("candidate-package: unknown") == 2
     assert "by basename only" in report and "Not source verification" in report
     assert str(root) not in report and ": /usr/lib/libsame" not in report
@@ -160,6 +165,21 @@ def test_empty_packaged_library_listing_is_explicit(library_listing_case):
     result = run_library_listing(library_listing_case)
     assert result.returncode == 0, result.stderr
     assert "library_entries: 0" in (Path(env["RUNNER_TEMP"]) / "appimage-library-packages.txt").read_text()
+
+
+@pytest.mark.parametrize("name,package", [
+    ("libreadline.so.8", "libreadline8t64:amd64"),
+    ("liblocal.so", "unknown"),
+    ("liborphan.so", "unknown"),
+])
+def test_library_listing_distinguishes_diversions_from_owners(library_listing_case, name, package):
+    root, env = library_listing_case
+    (root / name).write_bytes(b"fixture")
+    result = run_library_listing(library_listing_case)
+    assert result.returncode == 0, result.stderr
+    report = (Path(env["RUNNER_TEMP"]) / "appimage-library-packages.txt").read_text()
+    assert f"candidate-package: {package}" in report and "library_entries: 1" in report
+    assert "diversion" not in report and "/usr/lib/" not in report
 
 
 @pytest.mark.parametrize("failure", ["search", "show"])
