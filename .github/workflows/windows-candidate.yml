@@ -3,18 +3,33 @@ name: Windows package verification
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      draft_release_id:
+        description: Existing preview draft ID; empty means build verification only
+        type: string
+        default: ""
+      expected_commit:
+        description: Full commit SHA of the existing tag selected in Run workflow
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
   group: windows-package-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}
 
 jobs:
   windows-candidate:
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
+      STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
     defaults:
       run:
         shell: pwsh
@@ -27,6 +42,13 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      - name: Admit an explicitly requested tagged draft
+        if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/draft_release.py gate windows
+          if ($LASTEXITCODE -ne 0) { throw 'tagged draft admission failed' }
       - name: Assert native architecture and record tools
         run: |
           if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Native x64 runner required' }
@@ -44,6 +66,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'workspace install failed' }
           uv sync --all-extras --group build --locked
           if ($LASTEXITCODE -ne 0) { throw 'runtime install failed' }
+      - name: Test disposable Authenticode signing without project secrets
+        run: ./tools/test-preview-windows.ps1
       - name: Build and verify native runtime resources
         run: |
           $built = uv run --group build python -m services.runtime.scripts.build_desktop_runtime | ConvertFrom-Json
@@ -85,6 +109,8 @@ jobs:
           $configuration.bundle.windows = @{ webviewInstallMode = @{ type = 'offlineInstaller'; silent = $true } }
           $configuration | ConvertTo-Json -Depth 20 | Set-Content -Encoding utf8 $env:STT_RUNTIME_STAGE
           "STT_WINDOWS_ICON=$(Join-Path $icons 'icon.ico')" >> $env:GITHUB_ENV
+          python tools/distribution_notices.py windows --reports $env:RUNNER_TEMP --cache "$env:RUNNER_TEMP/notice-input-cache" --configuration $env:STT_RUNTIME_STAGE
+          if ($LASTEXITCODE -ne 0) { throw 'CI notice generation or staging failed' }
       - name: Verify native supervisor and real frozen handshake
         run: |
           pnpm desktop:config:test
@@ -112,6 +138,36 @@ jobs:
           Copy-Item $env:STT_RUNTIME_MANIFEST "$env:RUNNER_TEMP/runtime-manifest.json"
           Copy-Item $env:STT_RUNTIME_SOURCE_MANIFEST "$env:RUNNER_TEMP/source-manifest.json"
           @{ schema_version = 1; source_commit = $env:GITHUB_SHA; runner_image = $env:ImageVersion; architecture = 'x64'; signed = $false; windows_11_acceptance = 'pending'; webview_install_mode = 'offlineInstaller'; package_sha256 = (Get-FileHash $installers[0].FullName -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/package-verification.json"
+      - name: Sign only the approved preview installer
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_WINDOWS_PFX_BASE64: ${{ secrets.STT_WINDOWS_PFX_BASE64 }}
+          STT_WINDOWS_PFX_PASSWORD: ${{ secrets.STT_WINDOWS_PFX_PASSWORD }}
+        run: |
+          $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*.exe')
+          if ($installers.Count -ne 1) { throw 'Expected one fresh NSIS installer' }
+          python tools/preview_signing.py windows-installer windows $installers[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw 'preview installer signing failed' }
+      - name: Collect reviewed tagged-draft packages
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/draft_release.py gate windows
+          if ($LASTEXITCODE -ne 0) { throw 'tagged draft revalidation failed' }
+          $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*.exe')
+          if ($installers.Count -ne 1) { throw 'Expected one fresh NSIS installer' }
+          # Validate the actual resource input; installed NSIS acceptance remains manual.
+          python tools/draft_release.py collect windows "$env:RUNNER_TEMP/draft-packages" build/distribution-notices/windows $env:RUNNER_TEMP $installers[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw 'reviewed package collection failed' }
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        with:
+          name: draft-packages-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-packages
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -125,3 +181,34 @@ jobs:
             ${{ runner.temp }}/runtime-native-provenance.json
             ${{ runner.temp }}/runtime-build-notices.json
           retention-days: 7
+
+  attach-draft:
+    needs: windows-candidate
+    if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: draft-packages-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-packages
+      - name: Sign and verify preview checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          STT_GPG_PRIVATE_KEY: ${{ secrets.STT_GPG_PRIVATE_KEY }}
+          STT_GPG_PASSPHRASE: ${{ secrets.STT_GPG_PASSPHRASE }}
+        run: python3 tools/preview_signing.py checksums windows "$RUNNER_TEMP/draft-packages"
+      - name: Revalidate and attach without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: python3 tools/draft_release.py upload windows "$RUNNER_TEMP/draft-packages"

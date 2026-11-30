@@ -1,0 +1,346 @@
+"""Draft delivery is opt-in and fail-closed; tests never access GitHub or upload."""
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from tools import draft_release as release
+
+ROOT = Path(__file__).parents[3]
+SHA = "a" * 40
+
+
+def put(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+
+@pytest.fixture
+def case(tmp_path):
+    root = tmp_path / "repo"
+    for name in ("package.json", "apps/desktop/src-tauri/tauri.conf.json"):
+        put(root / name, {"version": "0.1.0"})
+    for name, section in (("pyproject.toml", "project"), ("apps/desktop/src-tauri/Cargo.toml", "package")):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'[{section}]\nversion = "0.1.0"\n')
+    for name in release.LOCKS:
+        (root / name).write_bytes(b"locked\n")
+    notices = root / "build/distribution-notices/macos"
+    files = {"THIRD_PARTY_NOTICES.md": b"Synthetic test notices\n",
+             "DEPENDENCY_SOURCES.md": b"Synthetic exact-version source list\n",
+             "licenses/synthetic.txt": b"Synthetic license\r\n"}
+    for name, data in files.items():
+        path = notices / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    reports = tmp_path / "reports"
+    native_input = "b" * 64
+    put(reports / "runtime-native-provenance.json", {
+        "runtime": {"python": "3.13.17"},
+        "files": [{"path": "runtime", "collection_input": {"sha256": native_input}}],
+    })
+    put(reports / "runtime-notice-evidence.json", {
+        "distributions": [{"name": "synthetic", "version": "1.0", "metadata_sha256": "c" * 64}],
+        "notice_texts": [{"path": "LICENSE", "sha256": "d" * 64}],
+    })
+    put(reports / "runtime-build-notices.json", {
+        "notice_texts": [{"kind": "build_tool", "relative_path": "COPYING", "sha256": "e" * 64}],
+    })
+    identity = {
+        "runtime": {"python": "3.13.17"}, "native_inputs": [["runtime", native_input]],
+        "python_distributions": [["synthetic", "1.0", "c" * 64]],
+        "python_notices": [["LICENSE", "d" * 64]],
+        "build_notices": [["build_tool", "COPYING", "e" * 64]],
+    }
+    entry = {
+        "source_delivery_reviewed": True,
+        "signing": {"mode": "adhoc"},
+        "lock_sha256": {name: release.digest(root / name) for name in release.LOCKS},
+        "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
+        "build_identity_sha256": hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+    }
+    record = {"schema_version": 1, "version": "0.1.0", "distribution_approved": True,
+              "preview_signing_approved": True, "platforms": {"macos": entry}}
+    review_path = root / "third_party/distribution-review.json"
+    put(review_path, record)
+    env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": "owner/repo",
+           "GITHUB_SHA": SHA, "GITHUB_REF": "refs/tags/v0.1.0-preview.1",
+           "STT_EXPECTED_COMMIT": SHA, "STT_DRAFT_RELEASE_ID": "42"}
+    draft = {"id": 42, "tag_name": "v0.1.0-preview.1", "draft": True, "prerelease": True, "assets": []}
+    run = {"head_sha": SHA, "event": "push", "head_repository": {"full_name": "owner/repo"},
+           "run_number": 2, "run_attempt": 1, "status": "completed", "conclusion": "success"}
+    state = {"draft": draft, "sha": SHA, "runs": [run]}
+    calls = []
+
+    def request(endpoint):
+        calls.append(endpoint)
+        if endpoint.endswith("/releases/42"):
+            return deepcopy(state["draft"])
+        if "/commits/" in endpoint:
+            return {"sha": state["sha"]}
+        if "/actions/workflows/functional-tests.yml/runs?" in endpoint:
+            return {"workflow_runs": deepcopy(state["runs"])}
+        raise AssertionError(endpoint)
+
+    package = tmp_path / "installer.dmg"
+    package.write_bytes(b"synthetic package, not an installer")
+    return SimpleNamespace(root=root, notices=notices, record=record, review_path=review_path,
+                           entry=entry, reports=reports, env=env, state=state, request=request,
+                           calls=calls, package=package, output=tmp_path / "assets")
+
+
+def test_matching_tagged_draft_is_admitted_without_mutating_github(case):
+    assert release.gate(case.root, "macos", case.env, case.request)["id"] == 42
+    assert len(case.calls) == 3
+
+
+@pytest.mark.parametrize("key,value", [("GITHUB_EVENT_NAME", "pull_request"),
+    ("GITHUB_REPOSITORY", "owner/repo/escape"), ("GITHUB_SHA", "b" * 40),
+    ("STT_EXPECTED_COMMIT", "main"), ("STT_DRAFT_RELEASE_ID", "42; echo unsafe")])
+def test_unapproved_dispatch_never_queries_or_uploads(case, key, value):
+    case.env[key] = value
+    with pytest.raises(ValueError, match="release_dispatch_invalid"):
+        release.gate(case.root, "macos", case.env, case.request)
+    assert not case.calls
+
+
+@pytest.mark.parametrize("key,value", [("draft", False), ("prerelease", False),
+    ("id", 43), ("tag_name", "v0.2.0"), ("tag_name", "main")])
+def test_nonmatching_or_published_release_is_rejected(case, key, value):
+    case.state["draft"][key] = value
+    with pytest.raises(ValueError, match="release_must_be_matching"):
+        release.gate(case.root, "macos", case.env, case.request)
+
+
+def test_dispatch_branch_and_moved_tag_are_rejected(case):
+    case.env["GITHUB_REF"] = "refs/heads/main"
+    with pytest.raises(ValueError, match="release_must_be_matching"):
+        release.gate(case.root, "macos", case.env, case.request)
+    case.env["GITHUB_REF"] = "refs/tags/v0.1.0-preview.1"
+    case.state["sha"] = "b" * 40
+    with pytest.raises(ValueError, match="release_tag_moved"):
+        release.gate(case.root, "macos", case.env, case.request)
+
+
+@pytest.mark.parametrize("mutation", ["missing", "foreign", "pr", "pending", "failed", "newer_failed"])
+def test_only_latest_exact_commit_functional_success_is_accepted(case, mutation):
+    run = case.state["runs"][0]
+    if mutation == "missing":
+        case.state["runs"] = []
+    elif mutation == "foreign":
+        run["head_repository"]["full_name"] = "foreign/repo"
+    elif mutation == "pr":
+        run["event"] = "pull_request"
+    elif mutation == "pending":
+        run["status"] = "in_progress"
+    elif mutation == "failed":
+        run["conclusion"] = "failure"
+    else:
+        case.state["runs"].append({**run, "run_attempt": 2, "conclusion": "failure"})
+    with pytest.raises(ValueError, match="release_functional_run"):
+        release.gate(case.root, "macos", case.env, case.request)
+
+
+def test_absent_real_review_blocks_before_network(case):
+    case.review_path.unlink()
+    with pytest.raises(ValueError, match="release_review_missing"):
+        release.gate(case.root, "macos", case.env, case.request)
+    assert not case.calls
+
+
+@pytest.mark.parametrize("key", ["distribution_approved", "preview_signing_approved"])
+def test_license_and_signing_approval_are_independent_gates(case, key):
+    case.record[key] = False
+    put(case.review_path, case.record)
+    with pytest.raises(ValueError, match="release_review_not_approved"):
+        release.review(case.root, "macos")
+
+
+def test_version_lock_and_platform_drift_are_rejected(case):
+    (case.root / "uv.lock").write_bytes(b"changed\r\n")
+    with pytest.raises(ValueError, match="release_review_lock_changed"):
+        release.review(case.root, "macos")
+    with pytest.raises(ValueError, match="release_platform_review_missing"):
+        release.review(case.root, "windows")
+    put(case.root / "package.json", {"version": "0.2.0"})
+    with pytest.raises(ValueError, match="release_version_mismatch"):
+        release.version(case.root)
+
+
+@pytest.mark.parametrize("name", ["../secret", "/absolute", "licenses/../secret", "licenses\\secret", "C:/secret", "runtime.exe"])
+def test_review_cannot_copy_arbitrary_workspace_files(case, name):
+    case.entry["files"][name] = "a" * 64
+    put(case.review_path, case.record)
+    with pytest.raises(ValueError, match="release_notice_path_invalid"):
+        release.review(case.root, "macos")
+
+
+def test_notice_staging_keeps_runtime_and_verifies_complete_text_bytes(case, tmp_path):
+    config = tmp_path / "config.json"
+    put(config, {"bundle": {"resources": {"/candidate/runtime/": "runtime/"}}})
+    release.stage(case.root, "macos", config)
+    resources = json.loads(config.read_text())["bundle"]["resources"]
+    assert resources["/candidate/runtime/"] == "runtime/"
+    assert resources[case.notices.as_posix() + "/"] == "licenses/"
+    assert (case.notices / "licenses/synthetic.txt").read_bytes().endswith(b"\r\n")
+    (case.notices / "extra.txt").write_bytes(b"unreviewed")
+    with pytest.raises(ValueError, match="release_notice_content_changed"):
+        release.verify_notices(case.notices, case.entry)
+
+
+def test_notice_symlinks_empty_or_changed_text_are_not_accepted(case):
+    path = case.notices / "licenses/synthetic.txt"
+    path.write_bytes(b"")
+    with pytest.raises(ValueError, match="release_notice_empty"):
+        release.verify_notices(case.notices, case.entry)
+    path.unlink()
+    path.symlink_to(case.package)
+    with pytest.raises(ValueError, match="release_notice_file_invalid"):
+        release.verify_notices(case.notices, case.entry)
+
+
+def test_existing_reports_bind_native_and_vendor_inputs_before_collection(case):
+    release.verify_build(case.reports, case.entry, "macos")
+    path = case.reports / "runtime-native-provenance.json"
+    native = json.loads(path.read_text())
+    native["files"][0]["collection_input"]["sha256"] = "f" * 64
+    put(path, native)
+    with pytest.raises(ValueError, match="release_build_inputs_changed"):
+        release.verify_build(case.reports, case.entry, "macos")
+    native["files"][0].pop("collection_input")
+    put(path, native)
+    with pytest.raises(ValueError, match="release_native_input_unidentified"):
+        release.verify_build(case.reports, case.entry, "macos")
+
+
+def collected(case):
+    release.collect(case.root, "macos", case.output, [case.package], case.notices, case.reports)
+    return case.output
+
+
+def test_collection_and_upload_keep_platform_names_checksums_and_draft(case):
+    output = collected(case)
+    commands = []
+    release.upload(case.root, "macos", output, case.env, case.request,
+                   lambda args, **kwargs: commands.append(args))
+    assert len(commands) == 4
+    assert all(command[:3] == ["gh", "release", "upload"] for command in commands)
+    assert all("--clobber" not in command for command in commands)
+    assert all(command[-2:] == ["--repo", "owner/repo"] for command in commands)
+    assert all("macos" in Path(command[4]).name for command in commands)
+    assert len(case.calls) == 15  # Before each file and once after the final upload.
+    sums = (output / "SHA256SUMS-macos.txt").read_text()
+    assert "licenses/" not in sums  # Every listed file is a public downloadable asset.
+    assert "DEPENDENCY_SOURCES.md" in sums
+    assert case.state["draft"]["draft"] is True
+
+
+@pytest.mark.parametrize("mutation", ["package", "notice", "extra", "symlink", "existing", "published"])
+def test_invalid_or_preexisting_assets_never_overwrite_or_publish(case, mutation):
+    output = collected(case)
+    package = next(output.glob("*.dmg"))
+    if mutation == "package":
+        package.write_bytes(b"changed")
+    elif mutation == "notice":
+        next(output.glob("*-DEPENDENCY_SOURCES.md")).write_bytes(b"changed")
+    elif mutation == "extra":
+        (output / "secret.txt").write_bytes(b"not allowed")
+    elif mutation == "symlink":
+        package.unlink()
+        package.symlink_to(case.package)
+    elif mutation == "existing":
+        case.state["draft"]["assets"] = [{"name": package.name}]
+    else:
+        case.state["draft"]["draft"] = False
+    commands = []
+    with pytest.raises(ValueError, match="release_"):
+        release.upload(case.root, "macos", output, case.env, case.request,
+                       lambda args, **kwargs: commands.append(args))
+    assert not commands
+
+
+def test_draft_is_rechecked_between_files(case):
+    output = collected(case)
+    commands = []
+
+    def send(args, **kwargs):
+        commands.append(args)
+        case.state["sha"] = "b" * 40
+
+    with pytest.raises(ValueError, match="release_tag_moved"):
+        release.upload(case.root, "macos", output, case.env, case.request, send)
+    assert len(commands) == 1
+
+
+@pytest.mark.parametrize("platform", release.PLATFORMS)
+def test_pr_jobs_never_receive_release_write_or_upload_packages(platform):
+    workflow = yaml.load((ROOT / f".github/workflows/{platform}-candidate.yml").read_text(), Loader=yaml.BaseLoader)
+    build = workflow["jobs"][f"{platform}-candidate"]
+    attach = workflow["jobs"]["attach-draft"]
+    assert build["permissions"] == {"contents": "read", "actions": "read"}
+    assert attach["permissions"] == {"contents": "write", "actions": "read"}
+    guard = "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
+    assert attach["if"] == guard
+    assert attach["needs"] == f"{platform}-candidate"
+    uploads = [s for s in build["steps"] if s.get("uses") == "actions/upload-artifact@v4"]
+    packages = next(s for s in uploads if s.get("if") == guard)
+    assert packages["with"]["retention-days"] == "1"
+    assert packages["with"]["if-no-files-found"] == "error"
+    assert "github.run_id" in packages["with"]["name"] and "github.run_attempt" in packages["with"]["name"]
+    download = next(s for s in attach["steps"] if s.get("uses") == "actions/download-artifact@v4")
+    assert download["with"]["name"] == packages["with"]["name"]
+    scripts = "\n".join(s.get("run", "") for s in build["steps"])
+    assert scripts.index(f"draft_release.py gate {platform}") < scripts.index("scripts.build_desktop_runtime")
+    assert scripts.index(f"distribution_notices.py {platform} --reports") < scripts.index("tauri.js build" if platform == "windows" else "tauri build")
+    assert f"draft_release.py collect {platform}" in scripts
+    assert "gh release create" not in str(workflow) and "gh release edit" not in str(workflow)
+    assert "pull_request_target" not in workflow["on"]
+
+
+def test_windows_delivery_requires_bound_native_signature_and_gpg_assets(case, monkeypatch):
+    from tools import preview_signing
+
+    case.entry["signing"] = {"mode": release.SIGNING["windows"], "gpg_fingerprint": "A" * 40,
+                             "certificate_sha256": hashlib.sha256(b"synthetic certificate").hexdigest()}
+    case.record["platforms"] = {"windows": case.entry}
+    put(case.review_path, case.record)
+    installer = case.package.with_suffix(".exe")
+    installer.write_bytes(b"synthetic signed installer")
+    material = case.root / "build/preview-signing"
+    material.mkdir(parents=True)
+    (material / "windows.cer").write_bytes(b"synthetic certificate")
+    put(material / "windows-signature.json", {
+        "schema_version": 1, "certificate_sha256": case.entry["signing"]["certificate_sha256"],
+        "package_sha256": release.digest(installer), "self_signed": True,
+        "signature_valid": True, "timestamped": False,
+    })
+    release.collect(case.root, "windows", case.output, [installer], case.notices, case.reports)
+    release.verify_assets(case.root, "windows", case.output, signed=False)
+    with pytest.raises(ValueError, match="release_asset_set_invalid"):
+        release.verify_assets(case.root, "windows", case.output)
+    (case.output / "PREVIEW-SIGNING-KEY-windows.asc").write_bytes(b"synthetic public key")
+    release.write_sums(case.output, "windows")
+    (case.output / "SHA256SUMS-windows.txt.asc").write_bytes(b"synthetic detached signature")
+    verified = []
+    monkeypatch.setattr(preview_signing, "verify_gpg", lambda directory, platform, fingerprint: verified.append((platform, fingerprint)))
+    uploads = []
+    release.upload(case.root, "windows", case.output, case.env, case.request,
+                   lambda argv, **kwargs: uploads.append(Path(argv[4]).name))
+    assert verified == [("windows", "A" * 40)]
+    assert set(uploads) == {
+        "SomethingToTellEngine-0.1.0-windows.exe", "SomethingToTellEngine-0.1.0-windows.cer",
+        "SomethingToTellEngine-0.1.0-windows-THIRD_PARTY_NOTICES.md",
+        "SomethingToTellEngine-0.1.0-windows-DEPENDENCY_SOURCES.md",
+        "PREVIEW-SIGNING-KEY-windows.asc", "SHA256SUMS-windows.txt", "SHA256SUMS-windows.txt.asc",
+    }
+    (case.output / "SomethingToTellEngine-0.1.0-windows.exe").write_bytes(b"modified after native signing")
+    uploads.clear()
+    with pytest.raises(ValueError, match="release_authenticode_evidence_changed"):
+        release.upload(case.root, "windows", case.output, case.env, case.request,
+                       lambda *args, **kwargs: uploads.append(args))
+    assert not uploads

@@ -16,7 +16,8 @@ def definition():
     workflow = yaml.load((ROOT / ".github/workflows/linux-candidate.yml").read_text(), Loader=yaml.BaseLoader)
     assert set(workflow["on"]) == {"pull_request", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
-    assert "secrets." not in str(workflow) and "continue-on-error" not in str(workflow)
+    assert "secrets." not in str(workflow["jobs"]["linux-candidate"])
+    assert "continue-on-error" not in str(workflow)
     return workflow["jobs"]["linux-candidate"]
 
 
@@ -44,7 +45,7 @@ def test_both_extracted_candidates_must_match_original_staged_bytes_and_execute(
     assert script.index("probe deb") < script.index('sha256sum "$image" "$package"')
     assert 'ubuntu_installed_acceptance:"pending",steamos_acceptance:"pending"' in script
     assert "gh release" not in script and "steamcmd" not in script
-    uploads = [step for step in definition()["steps"] if step.get("uses") == "actions/upload-artifact@v4"]
+    uploads = [step for step in definition()["steps"] if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()"]
     assert len(uploads) == 1
     assert "dist/linux-candidate" not in uploads[0]["with"]["path"]
     assert "${{ runner.temp }}/package-SHA256SUMS" in uploads[0]["with"]["path"]
@@ -91,9 +92,13 @@ def library_listing_script():
     index = next(i for i, step in enumerate(steps)
                  if step.get("name") == "List packaged AppImage libraries and candidate distro packages")
     assert steps[index - 1]["name"] == "Verify both extracted payloads before artifact collection"
-    assert steps[index + 1]["uses"] == "actions/upload-artifact@v4"
+    assert steps[index + 1]["name"] == "Collect reviewed tagged-draft packages"
+    assert steps[index + 1]["if"] == "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
+    assert steps[index + 2]["uses"] == "actions/upload-artifact@v4"
+    assert steps[index + 3]["uses"] == "actions/upload-artifact@v4"
+    assert steps[index + 3]["if"] == "always()"
     assert steps[index]["env"] == {"LC_ALL": "C"}
-    assert "${{ runner.temp }}/appimage-library-packages.txt" in steps[index + 1]["with"]["path"].splitlines()
+    assert "${{ runner.temp }}/appimage-library-packages.txt" in steps[index + 3]["with"]["path"].splitlines()
     script = steps[index]["run"]
     assert "${source:Package}" in script and "${source:Version}" in script
     return script

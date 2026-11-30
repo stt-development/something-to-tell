@@ -1,4 +1,4 @@
-"""Build verification cannot distribute binaries while the notice audit is pending."""
+"""Ordinary builds upload diagnostics only; tagged drafts have separate gates."""
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,7 @@ def test_native_verification_can_upload_only_explicit_diagnostic_files(platform)
     steps = workflow["jobs"][f"{platform}-candidate"]["steps"]
     assert set(workflow["on"]) == {"pull_request", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
-    uploads = [step for step in steps if step.get("uses") == "actions/upload-artifact@v4"]
+    uploads = [step for step in steps if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()"]
     assert len(uploads) == 1
     assert uploads[0]["if"] == "always()"
     # Closed allowlist: neither an output directory nor a wildcard can hide a binary.
@@ -36,7 +36,7 @@ def test_native_verification_can_upload_only_explicit_diagnostic_files(platform)
     assert "${{ runner.temp }}/package-verification.json" in paths
     assert "pull_request_target" not in workflow["on"]
     assert "release" not in workflow["on"] and "push" not in workflow["on"]
-    assert workflow["concurrency"]["cancel-in-progress"] == "true"
+    assert workflow["concurrency"]["cancel-in-progress"] == "${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}"
 
 
 @pytest.mark.parametrize("platform", ["windows", "macos", "linux"])
@@ -52,7 +52,7 @@ def test_native_jobs_collect_only_raw_verified_notice_evidence(platform):
         assert "throw 'runtime notice evidence failed'" in script
     else:
         assert '\"$raw\" \"$(dirname \"$raw\")/manifest.json\"' in script
-    upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4")
+    upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()")
     assert "${{ runner.temp }}/runtime-notice-evidence.json" in upload["with"]["path"].splitlines()
 
 
@@ -73,7 +73,7 @@ def test_native_attribution_uses_raw_candidate_before_packaging_and_uploads_only
         assert '\"$raw\" \"$(dirname \"$raw\")/manifest.json\"' in command
         assert '--collection-toc "$toc"' in command
         assert ".collection_toc'" in script
-    upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4")
+    upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()")
     assert "${{ runner.temp }}/runtime-native-provenance.json" in upload["with"]["path"].splitlines()
 
 
@@ -90,5 +90,5 @@ def test_interpreter_freezer_notice_inputs_are_collected_before_packaging(platfo
         assert "throw 'runtime build notices failed'" in script
     else:
         assert '\"$raw\" \"$(dirname \"$raw\")/manifest.json\"' in command
-    upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4")
+    upload = next(step for step in steps if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()")
     assert "${{ runner.temp }}/runtime-build-notices.json" in upload["with"]["path"].splitlines()

@@ -11,6 +11,8 @@ const digest = contents => createHash("sha256").update(contents).digest("hex");
 export function isPublicSourcePath(path) {
   const parts = path.split("/");
   if (isAbsolute(path) || path.includes("\\") || parts.some(part => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) return false;
+  // Ignore rules alone cannot protect a mistakenly force-added signing folder.
+  if (parts.some(part => part.toLowerCase() === ".release-signing")) return false;
   if (parts.some(part => part === "AGENTS.md" || part === "narrative_graph_agent_system_master_plan.md")) return false;
   return parts[0] !== "docs" || (parts[1] === "guides" && parts.length > 2);
 }
@@ -174,7 +176,14 @@ limits; do not assume certification for a particular project size.
 The original application source code is licensed under the GNU General Public
 License, version3 or (at your option) any later version
 (SPDX-License-Identifier: GPL-3.0-or-later). See [LICENSE](LICENSE).
-Third-party components retain their own licenses and notices. Commercial use and
+Third-party components retain their own licenses and notices.
+
+Dependency license texts and complete notice bundles must be generated in CI and
+included in reviewed installer/release output, not committed as a corpus in Git.
+Git keeps metadata, source links, hashes and generation code; the application's
+own LICENSE remains committed.
+
+Commercial use and
 redistribution are permitted under the license; distributed derivative versions
 must meet its corresponding-source and licensing requirements. No warranty is
 provided except where applicable law requires otherwise.

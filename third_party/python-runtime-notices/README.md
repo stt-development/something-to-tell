@@ -4,6 +4,13 @@ Only the reviewed index is stored here. It binds package/version/platform
 evidence to license-text digests and exact locked source-archive references.
 Verbatim third-party texts are not checked into this directory.
 
+Repository-wide policy: dependency license/copyright texts and complete notice
+bundles are generated in CI, not committed. Keep metadata, source references,
+hashes, generation code and tests in Git. Generated local texts belong in ignored
+build output; required reviewed texts still ship inside installers. The root
+application LICENSE is a separate, committed document. No new exception is implied
+by a dependency's attribution requirement.
+
 Each native candidate workflow collects fresh text into
 runtime-notice-evidence.json from the verified raw candidate. CI does not fetch
 the historical reports referenced by this index. Preserve fresh reports during

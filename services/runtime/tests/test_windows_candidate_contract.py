@@ -22,7 +22,12 @@ def test_candidate_is_manual_native_x64_and_cannot_publish_release():
     assert job["runs-on"] == "windows-2025"
     assert job["defaults"]["run"]["shell"] == "pwsh"
     assert "OSArchitecture -ne 'X64'" in commands()
-    assert "secrets." not in str(workflow)
+    assert "secrets." not in str(job.get("env", {}))
+    for step in job["steps"]:
+        if "secrets." in str(step):
+            assert step["if"] == "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
+            assert set(step["env"]) == {"GH_TOKEN", "STT_WINDOWS_PFX_BASE64", "STT_WINDOWS_PFX_PASSWORD"}
+            assert "preview_signing.py windows-installer windows" in step["run"]
     assert "continue-on-error" not in str(workflow)
     assert "gh release" not in commands() and "tauri-action" not in str(workflow)
 
@@ -50,7 +55,7 @@ def test_verification_preserves_provenance_and_hash_without_uploading_installer(
         assert value in script
     assert "Get-FileHash $installers[0].FullName -Algorithm SHA256" in script
     assert "$installers.Count -ne 1" in script
-    uploads = [step for step in candidate()["jobs"]["windows-candidate"]["steps"] if step.get("uses") == "actions/upload-artifact@v4"]
+    uploads = [step for step in candidate()["jobs"]["windows-candidate"]["steps"] if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()"]
     assert len(uploads) == 1
     assert "dist/windows-candidate" not in uploads[0]["with"]["path"]
     assert "${{ runner.temp }}/package-verification.json" in uploads[0]["with"]["path"]

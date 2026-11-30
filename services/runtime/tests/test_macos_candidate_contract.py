@@ -35,7 +35,7 @@ def test_mounted_readonly_dmg_requires_signed_bytes_and_backend_probes_before_up
         assert value in script
     assert script.index("hdiutil create") < script.index("hdiutil attach") < script.index('macos_candidate.py verify "$runtime"')
     assert '\nbash tools/detach-macos-image.sh "$mount"\ntrap - EXIT\n' in script
-    uploads = [step for step in job()["steps"] if step.get("uses") == "actions/upload-artifact@v4"]
+    uploads = [step for step in job()["steps"] if step.get("uses") == "actions/upload-artifact@v4" and step.get("if") == "always()"]
     assert len(uploads) == 1
     assert "dist/macos-candidate" not in uploads[0]["with"]["path"]
     assert "${{ runner.temp }}/package-SHA256SUMS" in uploads[0]["with"]["path"]

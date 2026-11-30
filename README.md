@@ -156,7 +156,14 @@ limits; do not assume certification for a particular project size.
 The original application source code is licensed under the GNU General Public
 License, version3 or (at your option) any later version
 (SPDX-License-Identifier: GPL-3.0-or-later). See [LICENSE](LICENSE).
-Third-party components retain their own licenses and notices. Commercial use and
+Third-party components retain their own licenses and notices.
+
+Dependency license texts and complete notice bundles must be generated in CI and
+included in reviewed installer/release output, not committed as a corpus in Git.
+Git keeps metadata, source links, hashes and generation code; the application's
+own LICENSE remains committed.
+
+Commercial use and
 redistribution are permitted under the license; distributed derivative versions
 must meet its corresponding-source and licensing requirements. No warranty is
 provided except where applicable law requires otherwise.
