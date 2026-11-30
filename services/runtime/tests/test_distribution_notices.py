@@ -349,6 +349,18 @@ def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
         notices.public_url(item["url"])
 
 
+def test_gnu_archive_mirror_retains_exact_previously_reviewed_text_hashes():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    expected = {
+        "https://ftp.gnu.org/gnu/Licenses/lgpl-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+        "https://ftp.gnu.org/gnu/Licenses/fdl-1.2.txt": "2652c22ba086f92e55ae4a9f9c890ad4766ffd7814a73d318e22a597edf857a4",
+    }
+    actual = {item["url"]: item["sha256"] for item in metadata["inputs"].values() if item["url"].startswith("https://ftp.gnu.org/")}
+    assert actual == expected
+    assert not any("www.gnu.org" in item["url"] for item in metadata["inputs"].values())
+
+
 @pytest.mark.parametrize("platform", ["linux", "macos", "windows"])
 def test_ci_generates_and_stages_before_packaging_without_uploading_on_pr(platform):
     import yaml
