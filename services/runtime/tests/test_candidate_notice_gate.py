@@ -25,6 +25,8 @@ def test_native_verification_can_upload_only_explicit_diagnostic_files(platform)
         "runtime-native-provenance.json",
         "runtime-build-notices.json",
     }
+    if platform == "linux":
+        allowed.add("appimage-library-packages.txt")
     paths = uploads[0]["with"]["path"].splitlines()
     assert paths
     for path in paths:

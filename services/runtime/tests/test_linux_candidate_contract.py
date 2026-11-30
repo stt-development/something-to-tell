@@ -1,10 +1,12 @@
 """Linux job contracts do not claim real Ubuntu or SteamOS acceptance."""
 from pathlib import Path
 import json
+import os
 import shlex
 import subprocess
 import sys
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parents[3]
@@ -82,3 +84,107 @@ def test_finalized_image_is_repacked_before_unchanged_extracted_integrity_probes
     assert script.index("tauri build") < script.index("node tools/linux-runtime-finalizer.mjs")
     assert script.index("node tools/linux-runtime-finalizer.mjs") < script.index('probe appimage')
     assert script.index('probe appimage') < script.index('sha256sum "$image" "$package"')
+
+
+def library_listing_script():
+    steps = definition()["steps"]
+    index = next(i for i, step in enumerate(steps)
+                 if step.get("name") == "List packaged AppImage libraries and candidate distro packages")
+    assert steps[index - 1]["name"] == "Verify both extracted payloads before artifact collection"
+    assert steps[index + 1]["uses"] == "actions/upload-artifact@v4"
+    assert steps[index]["env"] == {"LC_ALL": "C"}
+    assert "${{ runner.temp }}/appimage-library-packages.txt" in steps[index + 1]["with"]["path"].splitlines()
+    script = steps[index]["run"]
+    assert "${source:Package}" in script and "${source:Version}" in script
+    return script
+
+
+@pytest.fixture
+def library_listing_case(tmp_path):
+    """Run the actual workflow shell against files and a controlled package DB API."""
+    root = tmp_path / "appimage-extracted/squashfs-root"
+    root.mkdir(parents=True)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    query = tools / "dpkg-query"
+    query.write_text("""#!/bin/sh
+if [ "$1" = --search ]; then
+    [ "$DPKG_TEST_FAILURE" != search ] || exit 2
+    case "$2" in
+        '*/libsame.so.1') printf 'pkg-a:amd64, pkg-b: /usr/lib/libsame.so.1\\npkg-c: /other/libsame.so.1\\n' ;;
+        '*/lib spaced.so') printf 'pkg-space: /usr/lib/lib spaced.so\\n' ;;
+        '*/libreadline.so.8') printf 'diversion by libreadline8t64 from: /usr/lib/libreadline.so.8\\nlibreadline8t64:amd64: /usr/lib/libreadline.so.8\\ndiversion by libreadline8t64 to: /usr/lib/libreadline.so.8.usr-is-merged\\n' ;;
+        '*/liblocal.so') printf 'local diversion from: /usr/lib/liblocal.so\\nlocal diversion to: /usr/lib/liblocal-old.so\\n' ;;
+        '*/liborphan.so') printf 'diversion by unused-pkg from: /usr/lib/liborphan.so\\n' ;;
+        *) exit 1 ;;
+    esac
+elif [ "$1" = --show ]; then
+    [ "$DPKG_TEST_FAILURE" != show ] || exit 2
+    shift 2
+    for owner do printf '  candidate-package: %s\\t1.2\\tsource-pkg\\t1.2-src\\n' "$owner"; done
+else
+    exit 2
+fi
+""")
+    query.chmod(0o755)
+    return root, {"RUNNER_TEMP": str(tmp_path), "LC_ALL": "C",
+                  "PATH": str(tools) + os.pathsep + os.environ["PATH"], "DPKG_TEST_FAILURE": ""}
+
+
+def run_library_listing(case):
+    root, env = case
+    return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", library_listing_script()],
+                          env=env, capture_output=True, text=True)
+
+
+def test_packaged_library_listing_preserves_spaces_ambiguity_and_unknowns(library_listing_case):
+    root, env = library_listing_case
+    libs = root / "usr/lib"
+    libs.mkdir(parents=True)
+    for name in ("libsame.so.1", "lib spaced.so", "libunknown.so.2", "notice.txt"):
+        (libs / name).write_bytes(b"unchanged fixture")
+    (libs / "libalias.so").symlink_to("libsame.so.1")
+    before = {item.name: item.read_bytes() for item in libs.iterdir()}
+    result = run_library_listing(library_listing_case)
+    assert result.returncode == 0, result.stderr
+    report = (Path(env["RUNNER_TEMP"]) / "appimage-library-packages.txt").read_text()
+    assert 'library_entries: 4' in report and "notice.txt" not in report
+    assert "lib\\ spaced.so" in report and "libalias.so" in report
+    assert "pkg-a:amd64\t1.2\tsource-pkg\t1.2-src" in report
+    assert "pkg-b\t" in report and "pkg-c\t" in report and "pkg-space\t" in report
+    assert report.count("candidate-package: unknown") == 2
+    assert "by basename only" in report and "Not source verification" in report
+    assert str(root) not in report and ": /usr/lib/libsame" not in report
+    assert all(line.startswith("library: ./") for line in report.splitlines() if line.startswith("library:"))
+    assert before == {item.name: item.read_bytes() for item in libs.iterdir()}
+    assert (libs / "libalias.so").is_symlink()
+
+
+def test_empty_packaged_library_listing_is_explicit(library_listing_case):
+    _, env = library_listing_case
+    result = run_library_listing(library_listing_case)
+    assert result.returncode == 0, result.stderr
+    assert "library_entries: 0" in (Path(env["RUNNER_TEMP"]) / "appimage-library-packages.txt").read_text()
+
+
+@pytest.mark.parametrize("name,package", [
+    ("libreadline.so.8", "libreadline8t64:amd64"),
+    ("liblocal.so", "unknown"),
+    ("liborphan.so", "unknown"),
+])
+def test_library_listing_distinguishes_diversions_from_owners(library_listing_case, name, package):
+    root, env = library_listing_case
+    (root / name).write_bytes(b"fixture")
+    result = run_library_listing(library_listing_case)
+    assert result.returncode == 0, result.stderr
+    report = (Path(env["RUNNER_TEMP"]) / "appimage-library-packages.txt").read_text()
+    assert f"candidate-package: {package}" in report and "library_entries: 1" in report
+    assert "diversion" not in report and "/usr/lib/" not in report
+
+
+@pytest.mark.parametrize("failure", ["search", "show"])
+def test_packaged_library_listing_does_not_hide_package_tool_errors(library_listing_case, failure):
+    root, env = library_listing_case
+    (root / "libsame.so.1").write_bytes(b"fixture")
+    env["DPKG_TEST_FAILURE"] = failure
+    assert run_library_listing(library_listing_case).returncode != 0
