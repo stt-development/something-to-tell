@@ -1,6 +1,7 @@
 # Disposable native signing test: no project key, release or persistent trust.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable signing test requires GitHub-hosted CI' }
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('stt-sign-test-' + [Guid]::NewGuid().ToString('N'))
 $certificate = $null
 $oldPfx = $env:STT_WINDOWS_PFX_BASE64
@@ -30,8 +31,8 @@ try {
     if (-not $record.signature_valid -or -not $record.self_signed -or $record.timestamped) { throw 'Invalid signing receipt' }
     if ($record.package_sha256 -cne (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Package hash did not follow signing' }
     if ($record.certificate_sha256 -cne $sha -or (Get-FileHash (Join-Path $output 'windows.cer') -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) { throw 'Wrong exported certificate' }
-    foreach ($store in @('My', 'Root')) {
-        if (Test-Path -LiteralPath "Cert:\CurrentUser\$store\$thumbprint") { throw 'Signing leaked a certificate into the runner store' }
+    foreach ($path in @("Cert:\CurrentUser\My\$thumbprint", "Cert:\LocalMachine\Root\$thumbprint")) {
+        if (Test-Path -LiteralPath $path) { throw 'Signing leaked a certificate into the runner store' }
     }
     $before = (Get-FileHash $installer -Algorithm SHA256).Hash
     $rejected = $false
@@ -43,14 +44,13 @@ try {
     $env:STT_WINDOWS_PFX_BASE64 = $oldPfx
     $env:STT_WINDOWS_PFX_PASSWORD = $oldPassword
     if ($null -ne $certificate) {
-        foreach ($store in @('My', 'Root')) {
-            $path = "Cert:\CurrentUser\$store\$($certificate.Thumbprint)"
-            if (Test-Path -LiteralPath $path) {
-                if ($store -eq 'My') { Remove-Item -LiteralPath $path -DeleteKey -Force -Confirm:$false }
-                else {
-                    & certutil.exe -f -user -delstore Root $certificate.Thumbprint | Out-Null
-                    if ($LASTEXITCODE -ne 0) { throw 'Disposable test trust cleanup failed' }
-                }
+        try {
+            $path = "Cert:\CurrentUser\My\$($certificate.Thumbprint)"
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -DeleteKey -Force -Confirm:$false }
+        } finally {
+            if (Test-Path -LiteralPath "Cert:\LocalMachine\Root\$($certificate.Thumbprint)") {
+                & certutil.exe -f -delstore Root $certificate.Thumbprint | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw 'Disposable test trust cleanup failed' }
             }
         }
         $certificate.Dispose()

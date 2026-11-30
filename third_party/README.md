@@ -72,6 +72,11 @@ stable native-build identity, source review, exact generated legal-file hashes,
   public certificate's DER `certificate_sha256`.
 - macOS: `adhoc`; no paid signing or notarization is implied.
 
+Windows signing refuses execution outside an elevated disposable GitHub-hosted
+runner. Only on that VM it uses the machine Root store for the exact temporary
+signer, with cleanup; it never changes a user's Root policy or asks an installer
+recipient to trust the preview certificate.
+
 Explicit draft signing uses four repository Actions Secrets:
 `STT_WINDOWS_PFX_BASE64`, `STT_WINDOWS_PFX_PASSWORD`, `STT_GPG_PRIVATE_KEY` and
 `STT_GPG_PASSPHRASE`. No organization-wide token is required. Private keys never

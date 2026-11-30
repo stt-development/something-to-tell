@@ -7,6 +7,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Preview signing requires a disposable GitHub-hosted runner' }
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Hosted signing requires an elevated runner' }
 $myStore = $null
 $rootStore = $null
 $certificate = $null
@@ -30,7 +33,7 @@ try {
     if ($eku.Count -ne 1 -or '1.3.6.1.5.5.7.3.3' -notin @($eku[0].EnhancedKeyUsages | ForEach-Object { $_.Value })) { throw 'Certificate is not for code signing' }
     $thumbprint = $inspected.Thumbprint
     $myStore = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
-    $rootStore = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+    $rootStore = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
     $myStore.Open('ReadWrite')
     $rootStore.Open('ReadOnly')
     foreach ($store in @($myStore, $rootStore)) {
@@ -46,11 +49,11 @@ try {
     $receipt = Join-Path $Output 'windows-signature.json'
     if ((Test-Path -LiteralPath $public) -or (Test-Path -LiteralPath $receipt)) { throw 'Refusing to overwrite signing output' }
     [IO.File]::WriteAllBytes($public, $certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
-    # Root-store provider operations can show a native confirmation dialog even
-    # under noninteractive PowerShell. Use the supported forced CLI on this owned
-    # disposable CI identity instead of waiting for an inaccessible GUI prompt.
+    # CurrentUser Root protection prompts even through certutil. GitHub-hosted
+    # Windows VMs run elevated; use machine trust only there, with an exact owned
+    # thumbprint and finally cleanup. Never change user trust/security policies.
     Write-Output '[preview-signing] Adding owned temporary trust without UI.'
-    & certutil.exe -f -user -addstore Root $public | Out-Null
+    & certutil.exe -f -addstore Root $public | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Noninteractive temporary trust import failed (certutil exit $LASTEXITCODE)" }
     $addedRoot = $true
     Write-Output '[preview-signing] Signing installer and verifying Authenticode.'
@@ -67,7 +70,7 @@ try {
     try {
         if ($addedRoot) {
             Write-Output '[preview-signing] Removing owned temporary trust without UI.'
-            & certutil.exe -f -user -delstore Root $thumbprint | Out-Null
+            & certutil.exe -f -delstore Root $thumbprint | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Noninteractive temporary trust cleanup failed (certutil exit $LASTEXITCODE)" }
         }
     } finally {
