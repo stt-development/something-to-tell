@@ -8,15 +8,18 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+from http.client import IncompleteRead
 import io
 import json
 from pathlib import Path
 import re
 import subprocess
+import ssl
 import tarfile
 import tempfile
+import time
 from urllib.parse import urlsplit
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -61,19 +64,28 @@ def download(url: str) -> bytes:
     request = Request(public_url(url), headers={
         "User-Agent": "SomethingToTellEngine-notice-builder/1.0 (+https://github.com/stt-development/something-to-tell)",
     })
-    try:
-        with urlopen(request, timeout=60) as response:
-            # GitHub's public release assets redirect to expiring signed HTTPS
-            # CDN URLs. Never persist/log those queries in the source recipes.
-            public_url(response.geturl(), redirected=True)
-            data = response.read(MAX_INPUT + 1)
-    except HTTPError as error:
-        # URL is validated public metadata: include it so CI can identify the
-        # failed input rather than reporting an anonymous 403 among many recipes.
-        raise ValueError(f"notice_input_http_{error.code}: {url}") from error
-    if len(data) > MAX_INPUT:
-        raise ValueError("notice_input_too_large")
-    return data
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=60) as response:
+                # GitHub's public release assets redirect to expiring signed HTTPS
+                # CDN URLs. Never persist/log those queries in the source recipes.
+                public_url(response.geturl(), redirected=True)
+                data = response.read(MAX_INPUT + 1)
+            if len(data) > MAX_INPUT:
+                raise ValueError("notice_input_too_large")
+            return data
+        except HTTPError as error:
+            # Retry only temporary upstream failures, not missing/forbidden inputs.
+            if attempt == 2 or error.code not in (429, 500, 502, 503, 504):
+                raise ValueError(f"notice_input_http_{error.code}: {url}") from error
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
+            reason = error.reason if isinstance(error, URLError) else error
+            if isinstance(reason, ssl.SSLCertVerificationError) or attempt == 2:
+                raise ValueError(f"notice_input_network_failed: {url}") from error
+        # Idempotent public GET only. Hash validation happens after download and
+        # is never retried, skipped or replaced with another source's bytes.
+        time.sleep(attempt + 1)
+    raise AssertionError("unreachable notice download attempt")
 
 
 def input_bytes(recipe: dict, cache: Path, fetch=download) -> bytes:

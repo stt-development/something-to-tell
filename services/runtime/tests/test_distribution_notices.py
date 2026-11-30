@@ -9,6 +9,8 @@ import shutil
 import tarfile
 from zipfile import ZipFile, ZipInfo
 from urllib.error import HTTPError
+from urllib.error import URLError
+import ssl
 
 import pytest
 
@@ -278,6 +280,44 @@ def test_signed_https_cdn_redirect_is_not_a_persisted_source_url(monkeypatch, re
     else:
         with pytest.raises(ValueError, match="notice_url_invalid"):
             notices.download("https://example.com/public-release")
+
+
+def test_transient_connection_reset_retries_a_bounded_get(monkeypatch):
+    attempts, delays = [], []
+
+    def open_url(request, timeout):
+        attempts.append(request.full_url)
+        if len(attempts) < 3:
+            raise URLError(ConnectionResetError("synthetic connection reset"))
+        response = io.BytesIO(b"supplier input")
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", delays.append)
+    assert notices.download("https://example.com/archive") == b"supplier input"
+    assert len(attempts) == 3 and delays == [1, 2]
+
+
+@pytest.mark.parametrize("error,expected_attempts", [
+    (HTTPError("https://example.com/archive", 403, "Forbidden", {}, None), 1),
+    (HTTPError("https://example.com/archive", 404, "Missing", {}, None), 1),
+    (HTTPError("https://example.com/archive", 503, "Unavailable", {}, None), 3),
+    (URLError(ConnectionResetError("synthetic reset")), 3),
+    (URLError(ssl.SSLCertVerificationError(1, "synthetic certificate failure")), 1),
+])
+def test_retry_limit_never_waives_forbidden_inputs_or_tls_validation(monkeypatch, error, expected_attempts):
+    attempts = []
+
+    def open_url(*args, **kwargs):
+        attempts.append(1)
+        raise error
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", lambda seconds: None)
+    with pytest.raises(ValueError, match="notice_input_(http|network)"):
+        notices.download("https://example.com/archive")
+    assert len(attempts) == expected_attempts
 
 
 def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
