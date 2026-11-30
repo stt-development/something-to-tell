@@ -7,16 +7,19 @@ $oldPfx = $env:STT_WINDOWS_PFX_BASE64
 $oldPassword = $env:STT_WINDOWS_PFX_PASSWORD
 try {
     [IO.Directory]::CreateDirectory($temporary) | Out-Null
+    Write-Output '[preview-signing-test] Generating disposable certificate.'
     $certificate = New-SelfSignedCertificate -Subject ('CN=Disposable STT test ' + [Guid]::NewGuid()) -Type CodeSigningCert -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -NotAfter ([DateTime]::UtcNow.AddDays(1))
     $thumbprint = $certificate.Thumbprint
     $sha = $certificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256).ToLowerInvariant()
     $password = [Guid]::NewGuid().ToString('N')
     $env:STT_WINDOWS_PFX_BASE64 = [Convert]::ToBase64String($certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $password))
     $env:STT_WINDOWS_PFX_PASSWORD = $password
-    Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey -Force
+    Write-Output '[preview-signing-test] Removing the initial owned certificate/key.'
+    Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey -Force -Confirm:$false
     $installer = Join-Path $temporary 'test-installer.exe'
     Copy-Item -LiteralPath "$env:WINDIR/System32/where.exe" -Destination $installer
     $output = Join-Path $temporary 'legal-signing-output'
+    Write-Output '[preview-signing-test] Exercising the installer signing helper.'
     & "$PSScriptRoot/sign-preview-windows.ps1" -Installer $installer -CertificateSha256 $sha -Output $output
     $record = Get-Content -Raw (Join-Path $output 'windows-signature.json') | ConvertFrom-Json
     if (-not $record.signature_valid -or -not $record.self_signed -or $record.timestamped) { throw 'Invalid signing receipt' }
@@ -38,8 +41,11 @@ try {
         foreach ($store in @('My', 'Root')) {
             $path = "Cert:\CurrentUser\$store\$($certificate.Thumbprint)"
             if (Test-Path -LiteralPath $path) {
-                if ($store -eq 'My') { Remove-Item -LiteralPath $path -DeleteKey -Force }
-                else { Remove-Item -LiteralPath $path -Force }
+                if ($store -eq 'My') { Remove-Item -LiteralPath $path -DeleteKey -Force -Confirm:$false }
+                else {
+                    & certutil.exe -silent -f -user -delstore Root $certificate.Thumbprint | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw 'Disposable test trust cleanup failed' }
+                }
             }
         }
         $certificate.Dispose()

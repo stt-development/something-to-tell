@@ -67,6 +67,7 @@ jobs:
           uv sync --all-extras --group build --locked
           if ($LASTEXITCODE -ne 0) { throw 'runtime install failed' }
       - name: Test disposable Authenticode signing without project secrets
+        timeout-minutes: 3
         run: ./tools/test-preview-windows.ps1
       - name: Build and verify native runtime resources
         run: |
@@ -139,6 +140,7 @@ jobs:
           Copy-Item $env:STT_RUNTIME_SOURCE_MANIFEST "$env:RUNNER_TEMP/source-manifest.json"
           @{ schema_version = 1; source_commit = $env:GITHUB_SHA; runner_image = $env:ImageVersion; architecture = 'x64'; signed = $false; windows_11_acceptance = 'pending'; webview_install_mode = 'offlineInstaller'; package_sha256 = (Get-FileHash $installers[0].FullName -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/package-verification.json"
       - name: Sign only the approved preview installer
+        timeout-minutes: 3
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
         env:
           GH_TOKEN: ${{ github.token }}

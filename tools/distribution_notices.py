@@ -16,7 +16,8 @@ import subprocess
 import tarfile
 import tempfile
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 LOCKS = ("uv.lock", "pnpm-lock.yaml", "apps/desktop/src-tauri/Cargo.lock")
@@ -37,10 +38,10 @@ def checked_sha(value: str) -> str:
     return value
 
 
-def public_url(value: str) -> str:
+def public_url(value: str, *, redirected=False) -> str:
     url = urlsplit(value)
     if (url.scheme != "https" or not url.hostname or url.username or url.password
-            or url.port not in (None, 443) or url.query or url.fragment
+            or url.port not in (None, 443) or (url.query and not redirected) or url.fragment
             or any(ord(char) < 33 for char in value)):
         raise ValueError("notice_url_invalid")
     return value
@@ -55,9 +56,21 @@ def safe_member(name: str) -> str:
 
 
 def download(url: str) -> bytes:
-    with urlopen(public_url(url), timeout=60) as response:
-        public_url(response.geturl())
-        data = response.read(MAX_INPUT + 1)
+    # Public archive hosts may reject Python's generic default user agent. Identify
+    # this build client, without adding credentials or weakening hash/TLS checks.
+    request = Request(public_url(url), headers={
+        "User-Agent": "SomethingToTellEngine-notice-builder/1.0 (+https://github.com/stt-development/something-to-tell)",
+    })
+    try:
+        with urlopen(request, timeout=60) as response:
+            # GitHub's public release assets redirect to expiring signed HTTPS
+            # CDN URLs. Never persist/log those queries in the source recipes.
+            public_url(response.geturl(), redirected=True)
+            data = response.read(MAX_INPUT + 1)
+    except HTTPError as error:
+        # URL is validated public metadata: include it so CI can identify the
+        # failed input rather than reporting an anonymous 403 among many recipes.
+        raise ValueError(f"notice_input_http_{error.code}: {url}") from error
     if len(data) > MAX_INPUT:
         raise ValueError("notice_input_too_large")
     return data

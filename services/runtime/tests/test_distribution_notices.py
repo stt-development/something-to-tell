@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import tarfile
 from zipfile import ZipFile, ZipInfo
+from urllib.error import HTTPError
 
 import pytest
 
@@ -228,6 +229,55 @@ def test_verifies_installed_payload_bytes_and_rejects_extras_and_symlinks(case, 
 def test_only_public_https_references(url):
     with pytest.raises(ValueError, match="notice_url_invalid"):
         notices.public_url(url)
+
+
+def test_download_identifies_project_and_keeps_https_and_size_checks(monkeypatch):
+    calls = []
+
+    def open_url(request, timeout):
+        calls.append((request, timeout))
+        response = io.BytesIO(b"supplier input")
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    assert notices.download("https://example.com/input") == b"supplier input"
+    assert calls[0][0].get_header("User-agent").startswith("SomethingToTellEngine-notice-builder/")
+    assert calls[0][1] == 60
+    with pytest.raises(ValueError, match="notice_url_invalid"):
+        notices.download("http://example.com/input")
+
+
+def test_download_http_failure_identifies_only_the_validated_public_input(monkeypatch):
+    url = "https://example.com/archive"
+
+    def forbidden(*args, **kwargs):
+        raise HTTPError(url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(notices, "urlopen", forbidden)
+    with pytest.raises(ValueError, match="notice_input_http_403: https://example.com/archive"):
+        notices.download(url)
+
+
+@pytest.mark.parametrize("redirect,accepted", [
+    ("https://release-assets.githubusercontent.com/archive?signature=temporary", True),
+    ("http://release-assets.githubusercontent.com/archive?signature=temporary", False),
+    ("https://user:password@release-assets.githubusercontent.com/archive", False),
+])
+def test_signed_https_cdn_redirect_is_not_a_persisted_source_url(monkeypatch, redirect, accepted):
+    def open_url(*args, **kwargs):
+        response = io.BytesIO(b"supplier archive")
+        response.geturl = lambda: redirect
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    if accepted:
+        assert notices.download("https://example.com/public-release") == b"supplier archive"
+        with pytest.raises(ValueError, match="notice_url_invalid"):
+            notices.public_url(redirect)
+    else:
+        with pytest.raises(ValueError, match="notice_url_invalid"):
+            notices.download("https://example.com/public-release")
 
 
 def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():

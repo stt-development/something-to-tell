@@ -175,10 +175,25 @@ def test_secrets_only_exist_in_explicit_draft_signing_steps(platform):
 
 def test_windows_script_cleans_owned_certificates_and_never_timestamps_or_signs_runtime():
     source = (ROOT / "tools/sign-preview-windows.ps1").read_text()
-    assert "finally" in source and "$rootStore.Remove($inspected)" in source
+    assert "finally" in source and "certutil.exe -silent -f -user -delstore Root $thumbprint" in source
     assert "-DeleteKey -Force" in source and "$myStore.Close()" in source
     assert "EphemeralKeySet" in source
     assert source.index("$sha -cne $CertificateSha256") < source.index("$myStore.Add($certificate)")
     assert "Get-AuthenticodeSignature -LiteralPath $item.FullName" in source
     assert "-HashAlgorithm SHA256" in source
     assert "-TimestampServer" not in source and "runtime/" not in source
+
+
+def test_native_signing_is_noninteractive_bounded_and_keeps_real_verification():
+    workflow = yaml.load((ROOT / ".github/workflows/windows-candidate.yml").read_text(), Loader=yaml.BaseLoader)
+    steps = workflow["jobs"]["windows-candidate"]["steps"]
+    for name in ("Test disposable Authenticode signing without project secrets", "Sign only the approved preview installer"):
+        step = next(step for step in steps if step.get("name") == name)
+        assert step["timeout-minutes"] == "3"
+        assert "continue-on-error" not in step
+    source = (ROOT / "tools/sign-preview-windows.ps1").read_text()
+    assert "$rootStore.Add(" not in source and "$rootStore.Remove(" not in source
+    assert "certutil.exe -silent -f -user -addstore Root $public" in source
+    assert "Get-AuthenticodeSignature -LiteralPath $item.FullName" in source
+    assert "$verified.Status -ne 'Valid'" in source
+    assert "-Confirm:$false" in source
