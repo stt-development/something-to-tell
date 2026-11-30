@@ -175,7 +175,7 @@ def test_secrets_only_exist_in_explicit_draft_signing_steps(platform):
 
 def test_windows_script_cleans_owned_certificates_and_never_timestamps_or_signs_runtime():
     source = (ROOT / "tools/sign-preview-windows.ps1").read_text()
-    assert "finally" in source and "certutil.exe -silent -f -user -delstore Root $thumbprint" in source
+    assert "finally" in source and "certutil.exe -f -user -delstore Root $thumbprint" in source
     assert "-DeleteKey -Force" in source and "$myStore.Close()" in source
     assert "EphemeralKeySet" in source
     assert source.index("$sha -cne $CertificateSha256") < source.index("$myStore.Add($certificate)")
@@ -193,7 +193,11 @@ def test_native_signing_is_noninteractive_bounded_and_keeps_real_verification():
         assert "continue-on-error" not in step
     source = (ROOT / "tools/sign-preview-windows.ps1").read_text()
     assert "$rootStore.Add(" not in source and "$rootStore.Remove(" not in source
-    assert "certutil.exe -silent -f -user -addstore Root $public" in source
+    assert "certutil.exe -f -user -addstore Root $public" in source
+    assert "certutil.exe -silent" not in source
     assert "Get-AuthenticodeSignature -LiteralPath $item.FullName" in source
     assert "$verified.Status -ne 'Valid'" in source
     assert "-Confirm:$false" in source
+    fixture = (ROOT / "tools/test-preview-windows.ps1").read_text()
+    assert "/target:exe" in fixture and "SigningFixture.cs" in fixture
+    assert "System32/where.exe" not in fixture

@@ -17,7 +17,12 @@ try {
     Write-Output '[preview-signing-test] Removing the initial owned certificate/key.'
     Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey -Force -Confirm:$false
     $installer = Join-Path $temporary 'test-installer.exe'
-    Copy-Item -LiteralPath "$env:WINDIR/System32/where.exe" -Destination $installer
+    # Build our own tiny PE: Windows catalog signatures on copied system binaries
+    # can take precedence over the embedded test signature being verified.
+    $source = Join-Path $temporary 'SigningFixture.cs'
+    [IO.File]::WriteAllText($source, 'public static class SigningFixture { public static void Main() {} }')
+    & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:exe "/out:$installer" $source
+    if ($LASTEXITCODE -ne 0) { throw 'Disposable PE fixture compilation failed' }
     $output = Join-Path $temporary 'legal-signing-output'
     Write-Output '[preview-signing-test] Exercising the installer signing helper.'
     & "$PSScriptRoot/sign-preview-windows.ps1" -Installer $installer -CertificateSha256 $sha -Output $output
@@ -43,7 +48,7 @@ try {
             if (Test-Path -LiteralPath $path) {
                 if ($store -eq 'My') { Remove-Item -LiteralPath $path -DeleteKey -Force -Confirm:$false }
                 else {
-                    & certutil.exe -silent -f -user -delstore Root $certificate.Thumbprint | Out-Null
+                    & certutil.exe -f -user -delstore Root $certificate.Thumbprint | Out-Null
                     if ($LASTEXITCODE -ne 0) { throw 'Disposable test trust cleanup failed' }
                 }
             }

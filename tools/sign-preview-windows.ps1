@@ -47,11 +47,11 @@ try {
     if ((Test-Path -LiteralPath $public) -or (Test-Path -LiteralPath $receipt)) { throw 'Refusing to overwrite signing output' }
     [IO.File]::WriteAllBytes($public, $certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
     # Root-store provider operations can show a native confirmation dialog even
-    # under noninteractive PowerShell. Use the supported silent CLI on this owned
+    # under noninteractive PowerShell. Use the supported forced CLI on this owned
     # disposable CI identity instead of waiting for an inaccessible GUI prompt.
     Write-Output '[preview-signing] Adding owned temporary trust without UI.'
-    & certutil.exe -silent -f -user -addstore Root $public | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Noninteractive temporary trust import failed' }
+    & certutil.exe -f -user -addstore Root $public | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Noninteractive temporary trust import failed (certutil exit $LASTEXITCODE)" }
     $addedRoot = $true
     Write-Output '[preview-signing] Signing installer and verifying Authenticode.'
     $signed = Set-AuthenticodeSignature -LiteralPath $item.FullName -Certificate $certificate -HashAlgorithm SHA256 -IncludeChain Signer
@@ -67,8 +67,8 @@ try {
     try {
         if ($addedRoot) {
             Write-Output '[preview-signing] Removing owned temporary trust without UI.'
-            & certutil.exe -silent -f -user -delstore Root $thumbprint | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Noninteractive temporary trust cleanup failed' }
+            & certutil.exe -f -user -delstore Root $thumbprint | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Noninteractive temporary trust cleanup failed (certutil exit $LASTEXITCODE)" }
         }
     } finally {
         try {
