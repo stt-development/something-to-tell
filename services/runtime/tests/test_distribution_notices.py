@@ -407,6 +407,27 @@ def test_installer_notices_retain_full_supplier_texts_without_cross_platform_lea
             assert "sha256" in metadata["inputs"][recipe["input"]]
 
 
+def test_rust_library_notice_matches_pinned_native_toolchains_and_excludes_toolchain_report():
+    import yaml
+
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    component, = [item for item in metadata["components"] if item["ecosystem"] == "rust-standard-library"]
+    assert component["version"] == "1.100.0"
+    assert set(component["platforms"]) == notices.SYSTEMS.keys()
+    recipe = metadata["notices"]["626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"]
+    assert recipe["member"].endswith("/COPYRIGHT-library.html")
+    assert "transform" not in recipe
+    assert metadata["inputs"][recipe["input"]]["sha256"] == "f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b"
+    assert not any(item.get("member", "").endswith("/COPYRIGHT.html") for item in metadata["notices"].values())
+    for platform in component["platforms"]:
+        workflow = yaml.safe_load((root / f".github/workflows/{platform}-candidate.yml").read_text())
+        steps = workflow["jobs"][f"{platform}-candidate"]["steps"]
+        toolchain = next(i for i, step in enumerate(steps) if step.get("uses") == "dtolnay/rust-toolchain@1.100.0")
+        record = next(i for i, step in enumerate(steps) if "rustc --version" in step.get("run", ""))
+        assert toolchain < record
+
+
 @pytest.mark.parametrize("platform", ["linux", "macos", "windows"])
 def test_ci_generates_and_stages_before_packaging_without_uploading_on_pr(platform):
     import yaml

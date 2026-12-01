@@ -10,6 +10,9 @@ inputs are pinned by SHA-256 or npm's locked SHA-512. Individual notice bytes
 are checked separately. Shared texts are rendered once, with component links.
 The conservative input list includes build-time and supplier-SBOM candidates;
 it is not a claim that every listed package is shipped.
+Rust standard-library notices come from the release's `COPYRIGHT-library.html`,
+not the full compiler/tool/documentation report. Native candidate jobs select
+the matching Rust1.100.0 toolchain instead of the runner's moving default.
 
 Each native candidate job uses its fresh runtime reports and this recipe:
 
