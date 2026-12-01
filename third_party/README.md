@@ -49,6 +49,11 @@ SHA-256 `617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46`.
 The upstream `continuous` asset is mutable: a changed download fails before the
 output plugin executes, rather than silently changing the shipped native input.
 This input pin does not itself close its static-library notice/source review.
+The recipe includes the runtime's MIT notice and static libfuse3.15.0,
+squashfuse0.5.2, musl1.2.5-r11, mimalloc2.1.7-r0, zstd1.5.6-r2 and zlib1.3.2-r1
+notices. Exact historical Alpine recipes/patches are linked separately from the
+upstream source archives. Libfuse library/include copyright headers and complete
+supplier license terms are preserved, not replaced with a generic MIT notice.
 PR builds validate packaging but upload diagnostics only, never installers.
 Generation or packaging parity does not approve redistribution or establish
 corresponding-source/relinking compliance. Native, installer and source review

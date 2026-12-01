@@ -428,6 +428,30 @@ def test_rust_library_notice_matches_pinned_native_toolchains_and_excludes_toolc
         assert toolchain < record
 
 
+def test_appimage_static_inputs_preserve_exact_versions_and_library_notices():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    components = {item["name"]: item for item in metadata["components"] if item["ecosystem"] == "appimage-runtime-static"}
+    assert {name: item["version"] for name, item in components.items()} == {
+        "type2-runtime": "fedfad51acc2860b2916a1eef32ba4a500ff31ef", "libfuse": "3.15.0",
+        "squashfuse": "0.5.2", "musl": "1.2.5-r11", "mimalloc2": "2.1.7-r0",
+        "zstd": "1.5.6-r2", "zlib": "1.3.2-r1",
+    }
+    for item in components.values():
+        assert item["platforms"] == ["linux"] and item["notices"]
+        assert "sha256" in item["sources"][0]
+    assert "aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1" in components["type2-runtime"]["notices"]
+    assert {"dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "b8832d9caaa075bbbd2aef24efa09f8b7ab66a832812d88c602da0c7b4397fad"} <= set(components["libfuse"]["notices"])
+    fuse_headers = [metadata["notices"][sha] for sha in components["libfuse"]["notices"]
+                   if metadata["notices"][sha].get("transform") == "leading-c-comment"]
+    assert len(fuse_headers) >= 20  # Preserve original library/include copyright headers, not source bodies.
+    assert any("patches/libfuse" in source["url"] for source in components["libfuse"]["sources"])
+    assert any("c973d294927355eac1d2a6e97d86e41fbab8ffda" in source["url"] for source in components["zlib"]["sources"])
+    workflow = (root / ".github/workflows/linux-candidate.yml").read_text()
+    assert "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46" in workflow
+
+
 @pytest.mark.parametrize("platform", ["linux", "macos", "windows"])
 def test_ci_generates_and_stages_before_packaging_without_uploading_on_pr(platform):
     import yaml
