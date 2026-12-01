@@ -47,6 +47,8 @@ Windows also generates `licenses/WEBVIEW2_INSTALLATION_TERMS.txt` from the pinne
 official Microsoft Evergreen EULA JSON response. The original HTML bytes remain
 in the notices; a plain-text presentation and EN/RU privacy/SmartScreen cover are
 used by the standard NSIS license page with an unchecked acceptance checkbox.
+The presentation uses UTF-8 BOM and CRLF for NSIS's independent license-file
+reader; the original vendor HTML bytes in the notices remain unchanged.
 This concerns only the separate Microsoft component, not the original GPL source.
 The runtime remains an offline installer input. The existing Windows package
 report records its SHA256, size, supplier file version, download GUID and verified

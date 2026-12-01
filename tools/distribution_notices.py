@@ -283,7 +283,10 @@ def windows_terms_payload(metadata: dict, texts: dict[str, bytes]) -> dict[str, 
         "Ниже приведены полные условия поставщика на английском языке. "
         "Это уведомление не заменяет и не переводит соглашение Microsoft.\n\n"
     )
-    return {WINDOWS_TERMS: (cover + "\n\n".join(paragraphs) + "\n").encode("utf-8")}
+    # NSIS LicenseData detects its own encoding, independent of -INPUTCHARSET.
+    # Use an explicit BOM and Windows line endings for the native RichEdit page.
+    presentation = cover + "\n\n".join(paragraphs) + "\n"
+    return {WINDOWS_TERMS: presentation.replace("\n", "\r\n").encode("utf-8-sig")}
 
 
 def render(components: list[dict], texts: dict[str, bytes]) -> dict[str, bytes]:

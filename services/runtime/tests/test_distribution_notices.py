@@ -267,7 +267,10 @@ def test_windows_terms_plain_presentation_preserves_scope_and_rejects_active_con
     sha = notices.digest(html)
     setting = {"windows_runtime_terms": {"notice_sha256": sha, "locale": "en-us"}}
     result = notices.windows_terms_payload(setting, {sha: html})[notices.WINDOWS_TERMS]
-    assert b"Synthetic terms\n\nClause & warranty." in result
+    assert result.startswith(b"\xef\xbb\xbf")
+    assert b"\n" not in result.replace(b"\r\n", b"")
+    assert b"Synthetic terms\r\n\r\nClause & warranty." in result
+    assert "УСЛОВИЯ" in result.decode("utf-8-sig")
     assert b"https://example.com/privacy" in result
     assert b"WebView2 Runtime only" in result and b"GPL-3.0-or-later" in result
     assert b"SmartScreen" in result and b"https://aka.ms/privacy" in result
