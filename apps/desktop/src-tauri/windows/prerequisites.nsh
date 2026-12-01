@@ -81,8 +81,11 @@ Function STT_CheckUnattendedWebviewTerms
   IfErrors stt_webview_terms_done
 stt_webview_terms_required:
   ClearErrors
+  StrCpy $R1 ""
   ${GetOptions} $R0 "/ACCEPTWEBVIEW2TERMS=" $R1
+  IfErrors stt_webview_terms_rejected
   StrCmp $R1 "1" stt_webview_terms_done
+stt_webview_terms_rejected:
   Pop $R1
   Pop $R0
   ; Silent/passive page skipping must not silently accept the supplier agreement.

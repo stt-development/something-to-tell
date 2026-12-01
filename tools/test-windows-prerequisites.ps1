@@ -45,6 +45,10 @@ SilentInstall silent
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Russian.nlf"
 !include "@HOOK@"
+Function .onInit
+  ; A preexisting register value must never be treated as consent to absent options.
+  StrCpy $R1 "1"
+FunctionEnd
 Section
   !insertmacro NSIS_HOOK_PREINSTALL
   SetErrorLevel 0
