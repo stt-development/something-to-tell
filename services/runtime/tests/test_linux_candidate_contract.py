@@ -1,5 +1,6 @@
 """Linux job contracts do not claim real Ubuntu or SteamOS acceptance."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import shlex
@@ -79,12 +80,45 @@ def test_packaging_discovers_manifest_library_directories_without_changing_probe
 def test_finalized_image_is_repacked_before_unchanged_extracted_integrity_probes():
     script = commands()
     for value in ["node --test tools/linux-runtime-finalizer.test.mjs", "node tools/linux-runtime-finalizer.mjs",
-                  'test "${#appdirs[@]}" = 1', 'LDAI_OUTPUT="$output" ARCH=x86_64 "$plugin" --appdir "$appdir"',
+                  'test "${#appdirs[@]}" = 1', 'LDAI_RUNTIME_FILE="$appimage_runtime" LDAI_OUTPUT="$output" ARCH=x86_64 "$plugin" --appdir "$appdir"',
                   'image="$STT_VERIFIED_APPIMAGE"', '"$image" --appimage-extract']:
         assert value in script
     assert script.index("tauri build") < script.index("node tools/linux-runtime-finalizer.mjs")
     assert script.index("node tools/linux-runtime-finalizer.mjs") < script.index('probe appimage')
     assert script.index('probe appimage') < script.index('sha256sum "$image" "$package"')
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_appimage_runtime_pin_is_verified_before_plugin_execution(tmp_path, corrupt):
+    script = commands()
+    digest = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+    assert script.count(digest) == 1
+    assert "fedfad51acc2860b2916a1eef32ba4a500ff31ef" in script
+    start = script.index('appimage_runtime="$RUNNER_TEMP/')
+    end = script.index('test -s "$output"', start)
+    acquisition = script[start:end]
+    assert "--proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 15 --max-time 120" in acquisition
+    assert "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64" in acquisition
+    assert acquisition.index("sha256sum -c") < acquisition.index('LDAI_RUNTIME_FILE=')
+    # Substitute only the pinned digest, so the real workflow shell verifies owned fixture bytes.
+    expected = b"owned AppImage runtime fixture\n"
+    fixture = tmp_path / "download"
+    fixture.write_bytes(expected + (b"corrupted" if corrupt else b""))
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    curl = tools / "curl"
+    curl.write_text('#!/bin/sh\nfor last; do :; done\ncp "$FIXTURE" "$last"\n')
+    curl.chmod(0o755)
+    plugin = tools / "plugin"
+    plugin.write_text('#!/bin/sh\ntest "$LDAI_RUNTIME_FILE" = "$RUNNER_TEMP/appimage-runtime-x86_64" || exit 3\nprintf invoked > "$MARKER"\n')
+    plugin.chmod(0o755)
+    marker = tmp_path / "invoked"
+    result = subprocess.run(["bash", "-e", "-c", acquisition.replace(digest, hashlib.sha256(expected).hexdigest())],
+                            capture_output=True, text=True, env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
+                            "RUNNER_TEMP": str(tmp_path), "FIXTURE": str(fixture), "MARKER": str(marker),
+                            "plugin": str(plugin), "output": str(tmp_path / "output"), "appdir": str(tmp_path)})
+    assert (result.returncode == 0) is not corrupt, result.stderr
+    assert marker.exists() is not corrupt
 
 
 def library_listing_script():

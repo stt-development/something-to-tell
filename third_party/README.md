@@ -40,6 +40,12 @@ python tools/distribution_notices.py linux --verify /installed/resources/license
 ```
 
 Windows NSIS installed-content acceptance remains a separate manual gate.
+The final Linux AppImage uses the type2-runtime x86_64 input from upstream build
+39320578745, source commit `fedfad51acc2860b2916a1eef32ba4a500ff31ef`, verified as
+SHA-256 `617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46`.
+The upstream `continuous` asset is mutable: a changed download fails before the
+output plugin executes, rather than silently changing the shipped native input.
+This input pin does not itself close its static-library notice/source review.
 PR builds validate packaging but upload diagnostics only, never installers.
 Generation or packaging parity does not approve redistribution or establish
 corresponding-source/relinking compliance. Native, installer and source review
