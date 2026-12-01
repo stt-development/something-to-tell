@@ -51,6 +51,7 @@ test("Windows checks external x64 VC runtime before installation and opens only 
   assert.match(hook, /!macro NSIS_HOOK_PREINSTALL\s+Call STT_CheckVCRuntime/);
   assert.match(hook, /\$WINDIR\\Sysnative/);
   assert.match(hook, /VersionCompare\} \$R0 "14\.40\.33810\.0"/);
+  assert.match(hook, /IntOp \$R4 \$R1 >> 16\s+;[^\n]*\n\s*IntOp \$R4 \$R4 & 0xFFFF/);
   for (const dll of ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]) {
     assert.ok(hook.includes(`!insertmacro STT_CHECK_VC_DLL "${dll}"`));
   }

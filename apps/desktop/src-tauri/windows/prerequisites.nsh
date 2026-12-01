@@ -10,8 +10,11 @@ LangString STT_VC_RUNTIME_REQUIRED 1049 "Пакет Microsoft Visual C++ v14 Red
   GetDLLVersion "$R6\${FILE}" $R0 $R1
   IfErrors stt_vc_runtime_missing
   IntOp $R2 $R0 >> 16
+  IntOp $R2 $R2 & 0xFFFF
   IntOp $R3 $R0 & 0xFFFF
   IntOp $R4 $R1 >> 16
+  ; NSIS integers are signed: build numbers above32767 need an unsigned WORD mask.
+  IntOp $R4 $R4 & 0xFFFF
   IntOp $R5 $R1 & 0xFFFF
   StrCpy $R0 "$R2.$R3.$R4.$R5"
   ${VersionCompare} $R0 "14.40.33810.0" $R1
