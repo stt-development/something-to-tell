@@ -3,6 +3,18 @@
 Start with a small event and two possible endings. You do not need a Scene to
 write a story; add Scenes later when grouping becomes useful.
 
+## Install on Windows
+
+Windows11 x64 needs the **Microsoft Visual C++ v14 Redistributable (x64)**.
+If the installer reports that it is missing or outdated, choose **Yes** to open
+[Microsoft's download page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Download and install the latest **x64** package, then run the app installer again.
+The x86 package alone is not enough. You do not need to install Visual Studio.
+
+Choosing **No** stops installation without opening the browser. The app installer
+does not download or install this prerequisite for you. Once it is installed,
+local projects can be used offline.
+
 ## Create a project
 
 ![Start menu with Create, Open and User guides](assets/getting-started/start.en.png)

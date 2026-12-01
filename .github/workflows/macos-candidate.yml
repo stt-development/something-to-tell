@@ -48,6 +48,8 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      # Match the standard-library notice/source input, rather than the runner's moving default.
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Admit an explicitly requested tagged draft
         if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
         env:

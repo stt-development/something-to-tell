@@ -40,6 +40,7 @@ def case(tmp_path):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"locked\n")
+    (root / "LICENSE").write_bytes(b"Synthetic application license\r\n")
     report_text = b"Synthetic runtime notice\r\n"
     source_text = b"Synthetic source notice\n```\n"
     report_sha, source_sha = map(notices.digest, (report_text, source_text))
@@ -73,6 +74,11 @@ def test_generates_deterministic_inline_texts_without_approval_or_committed_corp
     assert result["texts"] == 2
     assert set(result["files"]) == {"THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md"}
     body = (args["output"] / "THIRD_PARTY_NOTICES.md").read_bytes()
+    assert body.startswith(b"# Application License And Source\n")
+    assert b"GPL-3.0-or-later" in body
+    assert b"https://github.com/stt-development/something-to-tell" in body
+    assert b"same GitHub release as this installer" in body
+    assert b"Synthetic application license\r\n" in body
     assert b"Synthetic runtime notice\r\n" in body
     assert b"````text\nSynthetic source notice\n```\n" in body
     again = dict(args, output=args["output"].with_name("linux-again"),
@@ -81,6 +87,20 @@ def test_generates_deterministic_inline_texts_without_approval_or_committed_corp
     assert not list((args["root"] / "third_party").glob("*.txt"))
     with pytest.raises(FileExistsError):
         notices.assemble(**args)
+
+
+@pytest.mark.parametrize("mutation", ["missing", "empty", "symlink"])
+def test_missing_or_invalid_application_license_blocks_complete_output(case, mutation):
+    args, _, _ = case
+    path = args["root"] / "LICENSE"
+    path.unlink()
+    if mutation == "empty":
+        path.write_bytes(b"")
+    elif mutation == "symlink":
+        path.symlink_to(args["root"] / "uv.lock")
+    with pytest.raises(ValueError, match="notice_(application_license|text)_"):
+        notices.assemble(**dict(args, fetch=lambda url: pytest.fail("must fail before download")))
+    assert not args["output"].exists()
 
 
 @pytest.mark.parametrize("mutation,code", [
@@ -322,7 +342,10 @@ def test_retry_limit_never_waives_forbidden_inputs_or_tls_validation(monkeypatch
 
 def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
     root = Path(__file__).parents[3]
-    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    def unique_keys(pairs):
+        assert len(pairs) == len(dict(pairs)), "duplicate recipe key"
+        return dict(pairs)
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes(), object_pairs_hook=unique_keys)
     assert metadata["schema_version"] == 1
     assert metadata["distribution_approved"] is False
     assert metadata["components"] and metadata["inputs"] and metadata["notices"]
@@ -359,6 +382,50 @@ def test_gnu_archive_mirror_retains_exact_previously_reviewed_text_hashes():
     actual = {item["url"]: item["sha256"] for item in metadata["inputs"].values() if item["url"].startswith("https://ftp.gnu.org/")}
     assert actual == expected
     assert not any("www.gnu.org" in item["url"] for item in metadata["inputs"].values())
+
+
+def test_installer_notices_retain_full_supplier_texts_without_cross_platform_leakage():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    installers = {item["name"]: item for item in metadata["components"] if item["ecosystem"] == "installer"}
+    expected = {
+        "NSIS": ("3.11", {"e7dd514003ab96cb3ddccbc028fe5c795fccf57dc41f21cfb9d4dd16ead23bf5": "nsis-3.11/COPYING"}),
+        "nsis-tauri-utils": ("0.5.3", {
+            "1c1020fa10a6bf318717e82c911bcc54ebdfb9bb280460ae332bcb2f82f57fbe": "LICENSE_MIT",
+            # Identical Apache bytes share the already pinned supplier recipe.
+            "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594": "LICENSE-APACHE",
+        }),
+    }
+    for name, (version, members) in expected.items():
+        component = installers[name]
+        assert component["version"] == version and component["platforms"] == ["windows"]
+        assert set(component["notices"]) == members.keys()
+        for sha, member in members.items():
+            recipe = metadata["notices"][sha]
+            assert recipe["member"].endswith(member)
+            assert "transform" not in recipe  # Retain copyright, all terms and the LZMA exception verbatim.
+            assert "sha256" in metadata["inputs"][recipe["input"]]
+
+
+def test_rust_library_notice_matches_pinned_native_toolchains_and_excludes_toolchain_report():
+    import yaml
+
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    component, = [item for item in metadata["components"] if item["ecosystem"] == "rust-standard-library"]
+    assert component["version"] == "1.100.0"
+    assert set(component["platforms"]) == notices.SYSTEMS.keys()
+    recipe = metadata["notices"]["626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"]
+    assert recipe["member"].endswith("/COPYRIGHT-library.html")
+    assert "transform" not in recipe
+    assert metadata["inputs"][recipe["input"]]["sha256"] == "f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b"
+    assert not any(item.get("member", "").endswith("/COPYRIGHT.html") for item in metadata["notices"].values())
+    for platform in component["platforms"]:
+        workflow = yaml.safe_load((root / f".github/workflows/{platform}-candidate.yml").read_text())
+        steps = workflow["jobs"][f"{platform}-candidate"]["steps"]
+        toolchain = next(i for i, step in enumerate(steps) if step.get("uses") == "dtolnay/rust-toolchain@1.100.0")
+        record = next(i for i, step in enumerate(steps) if "rustc --version" in step.get("run", ""))
+        assert toolchain < record
 
 
 @pytest.mark.parametrize("platform", ["linux", "macos", "windows"])

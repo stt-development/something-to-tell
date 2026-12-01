@@ -42,6 +42,8 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      # Match the standard-library notice/source input, rather than the runner's moving default.
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Admit an explicitly requested tagged draft
         if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
         env:
@@ -107,7 +109,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'icon conversion failed' }
           $configuration = Get-Content -Raw $env:STT_RUNTIME_STAGE | ConvertFrom-Json -AsHashtable
           $configuration.bundle.icon = @((Join-Path $icons 'icon.ico'))
-          $configuration.bundle.windows = @{ webviewInstallMode = @{ type = 'offlineInstaller'; silent = $true } }
+          $configuration.bundle.windows = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json -AsHashtable).bundle.windows
+          $configuration.bundle.windows.webviewInstallMode = @{ type = 'offlineInstaller'; silent = $true }
+          $configuration.bundle.windows.nsis.installerHooks = (Resolve-Path apps/desktop/src-tauri/windows/prerequisites.nsh).Path
           $configuration | ConvertTo-Json -Depth 20 | Set-Content -Encoding utf8 $env:STT_RUNTIME_STAGE
           "STT_WINDOWS_ICON=$(Join-Path $icons 'icon.ico')" >> $env:GITHUB_ENV
           python tools/distribution_notices.py windows --reports $env:RUNNER_TEMP --cache "$env:RUNNER_TEMP/notice-input-cache" --configuration $env:STT_RUNTIME_STAGE
@@ -133,12 +137,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
       - name: Verify fresh NSIS package without distributing binaries
         run: |
+          ./tools/test-windows-prerequisites.ps1 -Compiler (Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe')
           $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*.exe')
           if ($installers.Count -ne 1) { throw 'Expected one fresh NSIS installer' }
           # Build-only evidence, not installers. Tagged-draft distribution still needs reviewed notices.
           Copy-Item $env:STT_RUNTIME_MANIFEST "$env:RUNNER_TEMP/runtime-manifest.json"
           Copy-Item $env:STT_RUNTIME_SOURCE_MANIFEST "$env:RUNNER_TEMP/source-manifest.json"
-          @{ schema_version = 1; source_commit = $env:GITHUB_SHA; runner_image = $env:ImageVersion; architecture = 'x64'; signed = $false; windows_11_acceptance = 'pending'; webview_install_mode = 'offlineInstaller'; package_sha256 = (Get-FileHash $installers[0].FullName -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/package-verification.json"
+          @{ schema_version = 1; source_commit = $env:GITHUB_SHA; runner_image = $env:ImageVersion; architecture = 'x64'; signed = $false; windows_11_acceptance = 'pending'; vc_runtime = 'external-user-installed-x64'; webview_install_mode = 'offlineInstaller'; package_sha256 = (Get-FileHash $installers[0].FullName -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/package-verification.json"
       - name: Sign only the approved preview installer
         timeout-minutes: 3
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''

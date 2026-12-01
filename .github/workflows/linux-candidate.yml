@@ -47,6 +47,8 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      # Match the standard-library notice/source input, rather than the runner's moving default.
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Admit an explicitly requested tagged draft
         if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
         env:
@@ -116,7 +118,13 @@ jobs:
           plugin="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-plugin-appimage.AppImage"
           test -x "$plugin"
           output="$(dirname "$appdir")/SomethingToTellEngine-x86_64.AppImage"
-          LDAI_OUTPUT="$output" ARCH=x86_64 "$plugin" --appdir "$appdir"
+          # Upstream build39320578745: type2-runtime commit fedfad51acc2860b2916a1eef32ba4a500ff31ef.
+          # Fail closed if its rolling release asset changes; never silently change the shipped native input.
+          appimage_runtime="$RUNNER_TEMP/appimage-runtime-x86_64"
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 15 --max-time 120 \
+            https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 --output "$appimage_runtime"
+          printf '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  %s\n' "$appimage_runtime" | sha256sum -c -
+          LDAI_RUNTIME_FILE="$appimage_runtime" LDAI_OUTPUT="$output" ARCH=x86_64 "$plugin" --appdir "$appdir"
           test -s "$output"
           printf 'STT_VERIFIED_APPIMAGE=%s\n' "$output" >> "$GITHUB_ENV"
       - name: Verify both extracted payloads before artifact collection

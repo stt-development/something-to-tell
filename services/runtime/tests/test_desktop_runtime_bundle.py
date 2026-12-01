@@ -54,6 +54,65 @@ def test_manifest_rejects_symlink_to_outside_bundle(tmp_path):
         bundle.artifact_manifest(candidate)
 
 
+@pytest.mark.parametrize("name", [
+    "VCRUNTIME140.dll", "_internal/vcruntime140_1.dll", r"nested\MSVCP140.dll",
+    "msvcp140_atomic_wait.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll",
+    "api-ms-win-core-console-l1-1-0.dll", "concrt140.dll", "vcomp140.dll",
+])
+def test_windows_system_libraries_are_external_prerequisites(name):
+    assert bundle.windows_system_library(name)
+
+
+@pytest.mark.parametrize("name", ["python313.dll", "libpq.dll", "libcrypto-3-x64.dll", "sqlite3.dll",
+                                       "vcruntime140.dll.txt", "msvcp140_custom.dll", "ucrtbase.so"])
+def test_windows_policy_preserves_application_and_supplier_libraries(name):
+    assert not bundle.windows_system_library(name)
+
+
+def test_windows_spec_filters_before_freezer_collects_and_preserves_every_other_input():
+    entries = [("VCRUNTIME140.dll", "external", "BINARY"),
+               ("wheel/MSVCP140.dll", "external", "BINARY"), ("python313.dll", "python", "BINARY")]
+    data = [("api-ms-win-crt-runtime-l1-1-0.dll", "external", "DATA"), ("migration.py", "source", "DATA")]
+    analysis = type("AnalysisFixture", (), {"binaries": entries, "datas": data, "pure": []})()
+    observed = []
+    namespace = {"Analysis": lambda: analysis, "PYZ": lambda pure: None,
+                 "COLLECT": lambda *args: observed.append(args)}
+    spec = bundle.windows_spec("a = Analysis()\npyz = PYZ(a.pure)\ncoll = COLLECT(a.binaries, a.datas)\n")
+    exec(compile(spec, "owned-fixture.spec", "exec"), namespace)
+    assert observed == [([entries[-1]], [data[-1]])]
+    assert entries[0][0] == "VCRUNTIME140.dll"  # Never rewrite the supplier inputs.
+    with pytest.raises(ValueError, match="spec_analysis_changed"):
+        bundle.windows_spec("a = OtherAnalysis()\n")
+
+
+@pytest.mark.parametrize("system", ["Windows", "Darwin", "Linux"])
+def test_freeze_windows_policy_runs_before_build_without_changing_other_platforms(tmp_path, monkeypatch, system):
+    monkeypatch.setattr(bundle.platform, "system", lambda: system)
+    calls = []
+    spec = tmp_path / "work/spec/stt-runtime.spec"
+    def run(arguments, **kwargs):
+        calls.append((arguments, kwargs))
+        if "PyInstaller.utils.cliutils.makespec" in arguments:
+            spec.parent.mkdir(parents=True)
+            spec.write_text("a = Analysis([])\npyz = PYZ(a.pure)\n")
+        elif system == "Windows":
+            assert "windows_system_library" in spec.read_text()
+            assert arguments[-1] == str(spec)
+    monkeypatch.setattr(bundle.subprocess, "run", run)
+    bundle.freeze_runtime(tmp_path / "dist", tmp_path / "work")
+    assert len(calls) == (2 if system == "Windows" else 1)
+    assert all(kwargs["check"] and kwargs["cwd"] == bundle.ROOT for _, kwargs in calls)
+    if system != "Windows":
+        assert calls[0][0] == bundle.build_arguments(tmp_path / "dist", tmp_path / "work")
+
+
+def test_windows_manifest_rejects_a_system_library_reintroduced_after_analysis(tmp_path, monkeypatch):
+    monkeypatch.setattr(bundle.platform, "system", lambda: "Windows")
+    (tmp_path / "VCRUNTIME140.dll").write_bytes(b"not allowed")
+    with pytest.raises(ValueError, match="runtime_windows_system_library_bundled"):
+        bundle.artifact_manifest(tmp_path)
+
+
 def test_offline_self_check_round_trips_only_owned_temporary_project(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("STT_RUNTIME_STORAGE_PROFILES_FILE", str(tmp_path / "must-not-read.json"))
