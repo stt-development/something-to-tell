@@ -186,6 +186,31 @@ def report_texts(root: Path, reports: Path, platform: str) -> dict[str, bytes]:
     return texts
 
 
+def fenced_text(raw: bytes) -> bytes:
+    # Upstream Markdown must not be able to terminate its enclosing notice block.
+    fence = b"`" * max(3, max((len(m[0]) + 1 for m in re.finditer(rb"`+", raw)), default=0))
+    return fence + b"text\n" + raw + b"\n" + fence + b"\n"
+
+
+def application_notice(root: Path) -> bytes:
+    path = root / "LICENSE"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_TEXT:
+        raise ValueError("notice_application_license_missing_or_invalid")
+    raw = path.read_bytes()
+    validate_text(raw, digest(raw))
+    # The draft gate binds the tag/commit separately. Keeping this notice stable
+    # avoids a self-referential hash when its review is committed to that source.
+    return (b"# Application License And Source\n\n"
+            b"Something To Tell Engine's original application source is licensed under "
+            b"GPL-3.0-or-later: GNU GPL version 3 or, at your option, any later version.\n\n"
+            b"Application source and build instructions: "
+            b"<https://github.com/stt-development/something-to-tell>. "
+            b"Obtain the matching source from the Source code downloads and README "
+            b"of the same GitHub release as this installer. Third-party components "
+            b"retain their separate licenses and notices below.\n\n"
+            + fenced_text(raw) + b"\n")
+
+
 def render(components: list[dict], texts: dict[str, bytes]) -> dict[str, bytes]:
     notices = [b"# Third-Party Notices\n\nGenerated from pinned legal inputs. "
                b"Conservative input scope is not a claim that every listed component is shipped.\n\n"]
@@ -213,10 +238,8 @@ def render(components: list[dict], texts: dict[str, bytes]) -> dict[str, bytes]:
                 sources.append(f"  Build recipe: <{public_url(source['build_recipe'])}>\n")
         sources.append("\n")
     for sha, raw in sorted(texts.items()):
-        # Fences cannot terminate early if an upstream notice contains Markdown.
-        fence = b"`" * max(3, max((len(m[0]) + 1 for m in re.finditer(rb"`+", raw)), default=0))
         notices.extend([f'\n<a id="notice-{sha}"></a>\n\n## {sha}\n\n'.encode(),
-                        fence + b"text\n", raw, b"\n" + fence + b"\n"])
+                        fenced_text(raw)])
     return {"THIRD_PARTY_NOTICES.md": b"".join(notices),
             "DEPENDENCY_SOURCES.md": "".join(sources).encode("utf-8")}
 
@@ -238,6 +261,7 @@ def assemble(root: Path, manifest: Path, platform: str, reports: Path, cache: Pa
     required = {checked_sha(sha) for item in components for sha in item["notices"]}
     if not components or not required or any(not item["notices"] or not item["sources"] for item in components):
         raise ValueError("notice_components_missing")
+    application = application_notice(root)
     texts = report_texts(root, reports, platform)
     if not texts.keys() <= required:
         raise ValueError("notice_report_text_unreviewed")
@@ -250,6 +274,7 @@ def assemble(root: Path, manifest: Path, platform: str, reports: Path, cache: Pa
         data = input_bytes(metadata["inputs"][recipe["input"]], cache, fetch)
         texts[sha] = notice_bytes(data, recipe)
     payload = render(components, {sha: texts[sha] for sha in sorted(required)})
+    payload["THIRD_PARTY_NOTICES.md"] = application + payload["THIRD_PARTY_NOTICES.md"]
     # Resolve everything before creating output, so failures never look complete.
     output.mkdir(parents=True, exist_ok=False)
     for name, data in payload.items():

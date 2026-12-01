@@ -40,6 +40,7 @@ def case(tmp_path):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"locked\n")
+    (root / "LICENSE").write_bytes(b"Synthetic application license\r\n")
     report_text = b"Synthetic runtime notice\r\n"
     source_text = b"Synthetic source notice\n```\n"
     report_sha, source_sha = map(notices.digest, (report_text, source_text))
@@ -73,6 +74,11 @@ def test_generates_deterministic_inline_texts_without_approval_or_committed_corp
     assert result["texts"] == 2
     assert set(result["files"]) == {"THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md"}
     body = (args["output"] / "THIRD_PARTY_NOTICES.md").read_bytes()
+    assert body.startswith(b"# Application License And Source\n")
+    assert b"GPL-3.0-or-later" in body
+    assert b"https://github.com/stt-development/something-to-tell" in body
+    assert b"same GitHub release as this installer" in body
+    assert b"Synthetic application license\r\n" in body
     assert b"Synthetic runtime notice\r\n" in body
     assert b"````text\nSynthetic source notice\n```\n" in body
     again = dict(args, output=args["output"].with_name("linux-again"),
@@ -81,6 +87,20 @@ def test_generates_deterministic_inline_texts_without_approval_or_committed_corp
     assert not list((args["root"] / "third_party").glob("*.txt"))
     with pytest.raises(FileExistsError):
         notices.assemble(**args)
+
+
+@pytest.mark.parametrize("mutation", ["missing", "empty", "symlink"])
+def test_missing_or_invalid_application_license_blocks_complete_output(case, mutation):
+    args, _, _ = case
+    path = args["root"] / "LICENSE"
+    path.unlink()
+    if mutation == "empty":
+        path.write_bytes(b"")
+    elif mutation == "symlink":
+        path.symlink_to(args["root"] / "uv.lock")
+    with pytest.raises(ValueError, match="notice_(application_license|text)_"):
+        notices.assemble(**dict(args, fetch=lambda url: pytest.fail("must fail before download")))
+    assert not args["output"].exists()
 
 
 @pytest.mark.parametrize("mutation,code", [
