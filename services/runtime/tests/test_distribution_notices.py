@@ -342,7 +342,10 @@ def test_retry_limit_never_waives_forbidden_inputs_or_tls_validation(monkeypatch
 
 def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
     root = Path(__file__).parents[3]
-    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    def unique_keys(pairs):
+        assert len(pairs) == len(dict(pairs)), "duplicate recipe key"
+        return dict(pairs)
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes(), object_pairs_hook=unique_keys)
     assert metadata["schema_version"] == 1
     assert metadata["distribution_approved"] is False
     assert metadata["components"] and metadata["inputs"] and metadata["notices"]
@@ -379,6 +382,29 @@ def test_gnu_archive_mirror_retains_exact_previously_reviewed_text_hashes():
     actual = {item["url"]: item["sha256"] for item in metadata["inputs"].values() if item["url"].startswith("https://ftp.gnu.org/")}
     assert actual == expected
     assert not any("www.gnu.org" in item["url"] for item in metadata["inputs"].values())
+
+
+def test_installer_notices_retain_full_supplier_texts_without_cross_platform_leakage():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    installers = {item["name"]: item for item in metadata["components"] if item["ecosystem"] == "installer"}
+    expected = {
+        "NSIS": ("3.11", {"e7dd514003ab96cb3ddccbc028fe5c795fccf57dc41f21cfb9d4dd16ead23bf5": "nsis-3.11/COPYING"}),
+        "nsis-tauri-utils": ("0.5.3", {
+            "1c1020fa10a6bf318717e82c911bcc54ebdfb9bb280460ae332bcb2f82f57fbe": "LICENSE_MIT",
+            # Identical Apache bytes share the already pinned supplier recipe.
+            "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594": "LICENSE-APACHE",
+        }),
+    }
+    for name, (version, members) in expected.items():
+        component = installers[name]
+        assert component["version"] == version and component["platforms"] == ["windows"]
+        assert set(component["notices"]) == members.keys()
+        for sha, member in members.items():
+            recipe = metadata["notices"][sha]
+            assert recipe["member"].endswith(member)
+            assert "transform" not in recipe  # Retain copyright, all terms and the LZMA exception verbatim.
+            assert "sha256" in metadata["inputs"][recipe["input"]]
 
 
 @pytest.mark.parametrize("platform", ["linux", "macos", "windows"])
