@@ -1,10 +1,12 @@
 """Generate one host-native runtime candidate; never publish or overwrite an artifact."""
 
+import ast
 from hashlib import sha256
 from importlib.metadata import version
 import json
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 from tempfile import mkdtemp
@@ -13,6 +15,50 @@ import tomllib
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def windows_system_library(path: str) -> bool:
+    """Windows11 provides API sets/UCRT; users install Microsoft's x64 VC runtime."""
+    name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return bool(re.fullmatch(
+        r"(?:api-ms-win-[a-z0-9-]+|ucrtbase|vcruntime140(?:_[0-9]+)?|"
+        r"msvcp140(?:_[0-9]+|_atomic_wait|_codecvt_ids)?|concrt140|vcomp140)\.dll", name))
+
+
+def windows_spec(source: str) -> str:
+    """Filter Analysis inputs before EXE/COLLECT, never mutate an attested bundle."""
+    tree = ast.parse(source)
+    analyses = [index for index, node in enumerate(tree.body)
+                if isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "a"
+                and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name)
+                and node.value.func.id == "Analysis"]
+    if len(analyses) != 1:
+        raise ValueError("runtime_windows_spec_analysis_changed")
+    policy = ast.parse(
+        "from services.runtime.scripts.build_desktop_runtime import windows_system_library\n"
+        "a.binaries = [entry for entry in a.binaries if not windows_system_library(entry[0])]\n"
+        "a.datas = [entry for entry in a.datas if not windows_system_library(entry[0])]\n")
+    tree.body[analyses[0] + 1:analyses[0] + 1] = policy.body
+    return ast.unparse(tree) + "\n"
+
+
+def freeze_runtime(destination: Path, work: Path) -> None:
+    arguments = build_arguments(destination, work)
+    if platform.system() != "Windows":
+        subprocess.run(arguments, cwd=ROOT, check=True)
+        return
+    # Use the freezer's own CLI recipe; only the Windows native-library policy differs.
+    options = arguments[3:]
+    for flag in ("--distpath", "--workpath"):
+        index = options.index(flag)
+        del options[index:index + 2]
+    subprocess.run([sys.executable, "-m", "PyInstaller.utils.cliutils.makespec", *options],
+                   cwd=ROOT, check=True, stdout=sys.stderr)
+    spec = work / "spec/stt-runtime.spec"
+    spec.write_text(windows_spec(spec.read_text(encoding="utf-8")), encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "PyInstaller", "--distpath", str(destination),
+                    "--workpath", str(work / "work"), str(spec)], cwd=ROOT, check=True)
 
 
 def build_arguments(destination: Path, work: Path) -> list[str]:
@@ -44,6 +90,8 @@ def artifact_manifest(candidate: Path) -> dict:
     """Record actual distributable bytes without machine paths or private Git history."""
     files = []
     for path in sorted(candidate.rglob("*")):
+        if platform.system() == "Windows" and windows_system_library(path.name):
+            raise ValueError("runtime_windows_system_library_bundled")
         if path.is_symlink():
             # PyInstaller emits relative native-library aliases on some platforms.
             target = path.resolve()
@@ -79,7 +127,7 @@ def main() -> None:
     work = ROOT / "build/desktop-runtime"
     work.mkdir(parents=True, exist_ok=True)
     workspace = Path(mkdtemp(prefix="build-", dir=work))
-    subprocess.run(build_arguments(destination, workspace), cwd=ROOT, check=True)
+    freeze_runtime(destination, workspace)
     candidate = destination / "stt-runtime"
     report = artifact_manifest(candidate)
     (destination / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")

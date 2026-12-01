@@ -34,6 +34,12 @@
   "bundle": {
     "active": true,
     "icon": ["icons/icon.png"],
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/prerequisites.nsh",
+        "languages": ["English", "Russian"]
+      }
+    },
     "targets": "all"
   }
 }

@@ -44,3 +44,22 @@ test("the desktop prebuild produces the same web workspace used by packaging", (
   const web = JSON.parse(readFileSync(resolve(root, "apps/web/package.json"), "utf8"));
   assert.match(web.scripts.build, /vite build/);
 });
+
+test("Windows checks external x64 VC runtime before installation and opens only Microsoft's page", () => {
+  assert.deepEqual(config.bundle.windows.nsis.languages, ["English", "Russian"]);
+  const hook = readFileSync(resolve(configDirectory, config.bundle.windows.nsis.installerHooks), "utf8");
+  assert.match(hook, /!macro NSIS_HOOK_PREINSTALL\s+Call STT_CheckVCRuntime/);
+  assert.match(hook, /\$WINDIR\\Sysnative/);
+  assert.match(hook, /VersionCompare\} \$R0 "14\.40\.33810\.0"/);
+  for (const dll of ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]) {
+    assert.ok(hook.includes(`!insertmacro STT_CHECK_VC_DLL "${dll}"`));
+  }
+  assert.match(hook, /LangString STT_VC_RUNTIME_REQUIRED 1033/);
+  assert.match(hook, /LangString STT_VC_RUNTIME_REQUIRED 1049/);
+  const silent = hook.indexOf("IfSilent stt_vc_runtime_exit");
+  assert.ok(silent > 0 && silent < hook.indexOf("MessageBox"));
+  assert.match(hook, /MB_YESNO\|MB_DEFBUTTON2/);
+  assert.match(hook, /ExecShell "open" "https:\/\/learn\.microsoft\.com\/en-us\/cpp\/windows\/latest-supported-vc-redist"/);
+  assert.match(hook, /SetErrorLevel 1603\s+Quit/);
+  assert.doesNotMatch(hook, /ExecWait|NSISdl|inetc|URLDownloadToFile|WriteReg/);
+});

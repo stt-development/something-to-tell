@@ -90,6 +90,11 @@ require the backend separately. Experimental packaged candidates start a verifie
 bundled runtime through a private connection; bundling requires a verified runtime
 resource override. Native lifecycle and platform acceptance remain in progress.
 Standalone installers are still being prepared.
+Windows11 x64 packages require the separately user-installed
+[Microsoft Visual C++ v14 Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+If it is missing or outdated, the installer offers to open Microsoft's page and
+stops. Install the latest x64 package and rerun the app installer. There is no
+automatic download/install, and Visual Studio itself is not required.
 Native package verification runs on pull requests or manual dispatch and uploads
 only diagnostic reports, never installers or bundled runtimes. Downloadable
 packages require a separately approved tagged draft release and reviewed

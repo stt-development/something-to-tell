@@ -1,0 +1,68 @@
+# Execute the real NSIS prerequisite logic against owned DLL-version fixtures.
+param([Parameter(Mandatory = $true)][string]$Compiler)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$temporary = Join-Path ([IO.Path]::GetTempPath()) ('stt-prerequisites-' + [Guid]::NewGuid().ToString('N'))
+$hook = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../apps/desktop/src-tauri/windows/prerequisites.nsh'))
+try {
+    [IO.Directory]::CreateDirectory($temporary) | Out-Null
+    foreach ($fixture in @(@('current', '14.40.33810.0'), @('old', '14.39.0.0'))) {
+        $directory = Join-Path $temporary $fixture[0]
+        [IO.Directory]::CreateDirectory($directory) | Out-Null
+        $source = Join-Path $directory 'Fixture.cs'
+        [IO.File]::WriteAllText($source, ('[assembly: System.Reflection.AssemblyFileVersion("' + $fixture[1] + '")] public class Fixture {}'))
+        $dll = Join-Path $directory 'vcruntime140.dll'
+        & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:library /platform:x64 "/out:$dll" $source
+        if ($LASTEXITCODE -ne 0) { throw 'Prerequisite fixture compilation failed' }
+        Copy-Item $dll (Join-Path $directory 'vcruntime140_1.dll')
+        Copy-Item $dll (Join-Path $directory 'msvcp140.dll')
+    }
+    $partial = Join-Path $temporary 'partial'
+    [IO.Directory]::CreateDirectory($partial) | Out-Null
+    Copy-Item (Join-Path $temporary 'current/vcruntime140.dll') $partial
+    Copy-Item (Join-Path $temporary 'current/vcruntime140_1.dll') $partial
+    foreach ($case in @(@('system', 0), @('current', 0), @('old', 1603), @('partial', 1603), @('missing', 1603))) {
+        $name = $case[0]
+        $caseHook = $hook
+        if ($name -ne 'system') {
+            # Only replace the owned test's lookup directory, not version/decision/UI logic.
+            $directory = Join-Path $temporary $name
+            foreach ($original in @('$WINDIR\Sysnative', '$SYSDIR')) {
+                $needle = 'StrCpy $R6 "' + $original + '"'
+                if (-not $caseHook.Contains($needle)) { throw 'Prerequisite directory contract changed' }
+                $caseHook = $caseHook.Replace($needle, ('StrCpy $R6 "' + $directory + '"'))
+            }
+        }
+        $include = Join-Path $temporary "$name.nsh"
+        [IO.File]::WriteAllText($include, $caseHook)
+        $output = Join-Path $temporary "$name.exe"
+        $script = @'
+Unicode true
+OutFile "@OUTPUT@"
+RequestExecutionLevel user
+SilentInstall silent
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Russian.nlf"
+!include "@HOOK@"
+Section
+  !insertmacro NSIS_HOOK_PREINSTALL
+  SetErrorLevel 0
+SectionEnd
+'@
+        $nsi = Join-Path $temporary "$name.nsi"
+        [IO.File]::WriteAllText($nsi, $script.Replace('@OUTPUT@', $output).Replace('@HOOK@', $include))
+        & $Compiler -V2 -INPUTCHARSET UTF8 $nsi
+        if ($LASTEXITCODE -ne 0) { throw "Prerequisite harness compilation failed: $name" }
+        $process = Start-Process -FilePath $output -ArgumentList '/S' -PassThru
+        try {
+            if (-not $process.WaitForExit(30000)) {
+                $process.Kill()
+                throw "Prerequisite harness timed out: $name"
+            }
+            if ($process.ExitCode -ne $case[1]) { throw "Unexpected prerequisite result: $name / $($process.ExitCode)" }
+        } finally { $process.Dispose() }
+        Write-Output "Windows prerequisite case passed: $name"
+    }
+} finally {
+    if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force }
+}

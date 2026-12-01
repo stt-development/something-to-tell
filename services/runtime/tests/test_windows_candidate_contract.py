@@ -78,3 +78,19 @@ def test_nsis_invokes_node_directly_to_preserve_cargo_separator_on_windows():
     assert "node node_modules/@tauri-apps/cli/tauri.js build --bundles nsis" in package["run"]
     assert "--config $env:STT_RUNTIME_STAGE -- --locked" in package["run"]
     assert "pnpm" not in package["run"].splitlines()[1]
+
+
+def test_native_prerequisite_matrix_runs_with_real_nsis_before_delivery():
+    script = commands()
+    assert ".bundle.windows.nsis.installerHooks = (Resolve-Path apps/desktop/src-tauri/windows/prerequisites.nsh).Path" in script
+    assert "test-windows-prerequisites.ps1 -Compiler (Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe')" in script
+    assert script.index("tauri.js build --bundles nsis") < script.index("test-windows-prerequisites.ps1")
+    assert script.index("test-windows-prerequisites.ps1") < script.index("preview_signing.py windows-installer")
+    assert "vc_runtime = 'external-user-installed-x64'" in script
+    tests = (ROOT / "tools/test-windows-prerequisites.ps1").read_text()
+    for case in ("@('system', 0)", "@('current', 0)", "@('old', 1603)", "@('partial', 1603)", "@('missing', 1603)"):
+        assert case in tests
+    for value in ("-INPUTCHARSET UTF8", "'/S'", "WaitForExit(30000)", "finally", "Remove-Item -LiteralPath $temporary"):
+        assert value in tests
+    assert "Start-Process -FilePath $output" in tests
+    assert "Invoke-WebRequest" not in tests and "Start-Process 'https" not in tests
