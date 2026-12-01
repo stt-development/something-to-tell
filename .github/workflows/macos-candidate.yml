@@ -3,20 +3,34 @@ name: Apple Silicon package verification
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      draft_release_id:
+        description: Existing preview draft ID; empty means build verification only
+        type: string
+        default: ""
+      expected_commit:
+        description: Full commit SHA of the existing tag selected in Run workflow
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
   group: macos-package-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}
 
 jobs:
   macos-candidate:
     runs-on: macos-15
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     env:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
+      STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
+      STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure disposable runtime paths
@@ -34,6 +48,11 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      - name: Admit an explicitly requested tagged draft
+        if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/draft_release.py gate macos
       - name: Assert native Apple Silicon and record tools
         run: |
           test "$(uname -m)" = arm64
@@ -63,6 +82,7 @@ jobs:
           uv run --group build python -m services.runtime.scripts.runtime_build_notices "$raw" "$(dirname "$raw")/manifest.json" > "$RUNNER_TEMP/runtime-build-notices.json"
           configuration=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).configuration' "$RUNNER_TEMP/runtime-stage.json")
           node -e 'const fs=require("fs"), path=process.argv[1], config=JSON.parse(fs.readFileSync(path)); config.bundle.macOS={minimumSystemVersion:"15.0"}; fs.writeFileSync(path, JSON.stringify(config));' "$configuration"
+          python tools/distribution_notices.py macos --reports "$RUNNER_TEMP" --cache "$RUNNER_TEMP/notice-input-cache" --configuration "$configuration"
           # The finalizer, not Tauri's resource materializer, owns inner/outer signing.
           pnpm --dir apps/desktop exec tauri build --bundles app --no-sign --config "$configuration" -- --locked
       - name: Finalize fresh ad-hoc candidate
@@ -96,6 +116,8 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs"; import {verifyCandidate} from "./tools/desktop-runtime-resources.mjs"; verifyCandidate(process.argv[1], JSON.parse(fs.readFileSync(process.argv[2])));' "$runtime" "$manifest"
           uv run python tools/macos_candidate.py verify "$runtime" --app "$mount/Something To Tell Engine.app"
           env PATH=/nonexistent "$runtime/stt-runtime" --self-check
+          python tools/distribution_notices.py macos --verify "$mount/Something To Tell Engine.app/Contents/Resources/licenses"
+          if [ -n "$STT_DRAFT_RELEASE_ID" ]; then python tools/draft_release.py verify macos "$mount/Something To Tell Engine.app/Contents/Resources/licenses"; fi
           bash tools/detach-macos-image.sh "$mount"
           trap - EXIT
           # Upload only build evidence. Future binary distribution requires reviewed notices.
@@ -106,6 +128,20 @@ jobs:
           cp "$staged" "$RUNNER_TEMP/staged-runtime-manifest.json"
           node -e 'require("fs").writeFileSync(process.argv[1],JSON.stringify({schema_version:1,source_commit:process.env.GITHUB_SHA,runner_image:process.env.ImageVersion,architecture:"arm64",minimum_macos:"15.0",signing:"adhoc",notarized:false,installed_gui_acceptance:"pending"},null,2));' "$RUNNER_TEMP/package-verification.json"
           shasum -a 256 "$destination/SomethingToTellEngine-arm64.dmg" > "$RUNNER_TEMP/package-SHA256SUMS"
+      - name: Collect reviewed tagged-draft packages
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/draft_release.py gate macos
+          python tools/draft_release.py collect macos "$RUNNER_TEMP/draft-packages" "$STT_FINAL_APP/Contents/Resources/licenses" "$RUNNER_TEMP" "$GITHUB_WORKSPACE/dist/macos-candidate/SomethingToTellEngine-arm64.dmg"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        with:
+          name: draft-packages-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-packages
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -121,3 +157,26 @@ jobs:
             ${{ runner.temp }}/runtime-build-notices.json
             ${{ runner.temp }}/package-SHA256SUMS
           retention-days: 7
+
+  attach-draft:
+    needs: macos-candidate
+    if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: draft-packages-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-packages
+      - name: Revalidate and attach without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: python3 tools/draft_release.py upload macos "$RUNNER_TEMP/draft-packages"

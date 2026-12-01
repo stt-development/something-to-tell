@@ -7,8 +7,26 @@ import test from "node:test";
 import { exportPublicSource, isPublicSourcePath, publicReadme } from "./public-source-export.mjs";
 
 test("publication excludes all agent/master-plan files and only admits docs/guides", () => {
-  for (const path of ["AGENTS.md", "nested/AGENTS.md", "narrative_graph_agent_system_master_plan.md", "docs/adr/a.md", "docs/examples/a.md", "docs/verification/a.json", "docs/orchestrator.md", "docs/guides/AGENTS.md", "/absolute", "../file", "x/.git/config"]) assert.equal(isPublicSourcePath(path), false, path);
+  for (const path of ["AGENTS.md", "nested/AGENTS.md", "narrative_graph_agent_system_master_plan.md", "docs/adr/a.md", "docs/examples/a.md", "docs/verification/a.json", "docs/orchestrator.md", "docs/guides/AGENTS.md", ".release-signing/windows.pfx", "docs/guides/.release-signing/gpg-private.asc", "nested/.RELEASE-SIGNING/password.txt", "docs/release/signing/manage_keys.py", "/absolute", "../file", "x/.git/config"]) assert.equal(isPublicSourcePath(path), false, path);
   for (const path of [".env.example", "LICENSE", "apps/web/src/App.tsx", "docs/guides/catalog.json", "docs/guides/assets/start/a.png", "tools/phase-loop.mjs"]) assert.equal(isPublicSourcePath(path), true, path);
+});
+
+test("force-tracked local signing material is never a public export input", () => {
+  const directory = mkdtempSync(join(tmpdir(), "stt-signing-export-"));
+  const source = join(directory, "source"), target = join(directory, "public");
+  try {
+    for (const path of [source, target]) { mkdirSync(path); execFileSync("git", ["init", "-b", "main", path], { stdio: "ignore" }); }
+    writeFileSync(join(source, ".gitignore"), ".release-signing/\n");
+    execFileSync("git", ["-C", source, "add", ".gitignore"]);
+    execFileSync("git", ["-C", source, "-c", "user.name=Export Test", "-c", "user.email=export-test@example.invalid", "commit", "-m", "test"], { stdio: "ignore" });
+    mkdirSync(join(source, ".release-signing"));
+    writeFileSync(join(source, ".release-signing/windows.pfx"), "synthetic private material");
+    execFileSync("git", ["-C", source, "add", "-f", ".release-signing/windows.pfx"]);
+    const result = exportPublicSource({ source, target, write: true });
+    assert.equal(result.files, 1);
+    assert.equal(result.excluded, 1);
+    assert.equal(existsSync(join(target, ".release-signing")), false);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("public README contains guides/license links, not private documentation references", () => {

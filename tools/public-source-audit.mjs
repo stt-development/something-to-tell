@@ -25,6 +25,7 @@ function fileInfo(root, path) {
 }
 
 function exclusionReason(path) {
+  if (path.split("/").some(part => part.toLowerCase() === ".release-signing")) return "private-signing-material";
   if (path.split("/").includes("AGENTS.md")) return "agent-instructions";
   if (path.split("/").includes("narrative_graph_agent_system_master_plan.md")) return "master-plan";
   if (path.startsWith("docs/")) return "documentation-outside-guides";
@@ -95,6 +96,7 @@ ${report.extra_public_files.map(file => `| \`${file.path}\` | extra-public | No 
 ## Exclusion Policy
 
 Every AGENTS.md and narrative_graph_agent_system_master_plan.md is excluded.
+The .release-signing directory is always excluded, including force-tracked files.
 Only docs/guides is copied from docs. Git history/metadata and ignored local
 projects, secrets, dependencies and build artifacts are not copied. File hashes
 do not prove a complete secret, dependency-license or publication audit.

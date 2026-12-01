@@ -3,18 +3,33 @@ name: Linux package verification
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      draft_release_id:
+        description: Existing preview draft ID; empty means build verification only
+        type: string
+        default: ""
+      expected_commit:
+        description: Full commit SHA of the existing tag selected in Run workflow
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
   group: linux-package-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}
 
 jobs:
   linux-candidate:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
+      STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure disposable runtime paths
@@ -32,6 +47,13 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      - name: Admit an explicitly requested tagged draft
+        if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: python tools/draft_release.py gate linux
       - name: Assert native architecture and record tools
         run: |
           test "$(uname -m)" = x86_64
@@ -61,6 +83,7 @@ jobs:
           uv run --group build python -m services.runtime.scripts.runtime_build_notices "$raw" "$(dirname "$raw")/manifest.json" > "$RUNNER_TEMP/runtime-build-notices.json"
           staged=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).manifest' "$RUNNER_TEMP/runtime-stage.json")
           configuration=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).configuration' "$RUNNER_TEMP/runtime-stage.json")
+          python tools/distribution_notices.py linux --reports "$RUNNER_TEMP" --cache "$RUNNER_TEMP/notice-input-cache" --configuration "$configuration"
           printf 'STT_TEST_DESKTOP_RUNTIME_EXECUTABLE=%s\nSTT_STAGED_MANIFEST=%s\nSTT_RUNTIME_CONFIGURATION=%s\n' "$raw/stt-runtime" "$staged" "$configuration" >> "$GITHUB_ENV"
       - name: Probe frozen runtime and native owner
         run: |
@@ -125,6 +148,8 @@ jobs:
               return 1
             fi
             env PATH=/nonexistent "$runtime" --self-check
+            python tools/distribution_notices.py linux --verify "$(dirname "$(dirname "$runtime")")/licenses"
+            if [ -n "$STT_DRAFT_RELEASE_ID" ]; then python tools/draft_release.py verify linux "$(dirname "$(dirname "$runtime")")/licenses"; fi
           }
           probe appimage "$RUNNER_TEMP/appimage-extracted/squashfs-root"
           probe deb "$RUNNER_TEMP/deb-extracted"
@@ -165,6 +190,25 @@ jobs:
             done < "$RUNNER_TEMP/appimage-library-paths.nul"
             printf 'library_entries: %s\n' "$count"
           } > "$RUNNER_TEMP/appimage-library-packages.txt"
+      - name: Collect reviewed tagged-draft packages
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/draft_release.py gate linux
+          mapfile -d '' packages < <(find apps/desktop/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print0)
+          test "${#packages[@]}" = 1
+          mapfile -d '' runtimes < <(find "$RUNNER_TEMP/appimage-extracted/squashfs-root" -type f -path '*/runtime/stt-runtime' -print0)
+          test "${#runtimes[@]}" = 1
+          notices="$(dirname "$(dirname "${runtimes[0]}")")/licenses"
+          python tools/draft_release.py collect linux "$RUNNER_TEMP/draft-packages" "$notices" "$RUNNER_TEMP" "$STT_VERIFIED_APPIMAGE" "${packages[0]}"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+        with:
+          name: draft-packages-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-packages
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -182,3 +226,34 @@ jobs:
             ${{ runner.temp }}/package-SHA256SUMS
             ${{ runner.temp }}/appimage-library-packages.txt
           retention-days: 7
+
+  attach-draft:
+    needs: linux-candidate
+    if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: draft-packages-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-packages
+      - name: Sign and verify preview checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          STT_GPG_PRIVATE_KEY: ${{ secrets.STT_GPG_PRIVATE_KEY }}
+          STT_GPG_PASSPHRASE: ${{ secrets.STT_GPG_PASSPHRASE }}
+        run: python3 tools/preview_signing.py checksums linux "$RUNNER_TEMP/draft-packages"
+      - name: Revalidate and attach without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: python3 tools/draft_release.py upload linux "$RUNNER_TEMP/draft-packages"

@@ -1,0 +1,382 @@
+"""CI recipes contain only metadata; legal bodies stay in temporary build output."""
+from copy import deepcopy
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import tarfile
+from zipfile import ZipFile, ZipInfo
+from urllib.error import HTTPError
+from urllib.error import URLError
+import ssl
+
+import pytest
+
+from tools import distribution_notices as notices
+
+
+def put(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+
+def tar(members):
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as archive:
+        for name, raw, kind in members:
+            item = tarfile.TarInfo(name)
+            item.type = kind
+            item.size = len(raw)
+            archive.addfile(item, io.BytesIO(raw))
+    return data.getvalue()
+
+
+@pytest.fixture
+def case(tmp_path):
+    root = tmp_path / "repo"
+    for name in notices.LOCKS:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"locked\n")
+    report_text = b"Synthetic runtime notice\r\n"
+    source_text = b"Synthetic source notice\n```\n"
+    report_sha, source_sha = map(notices.digest, (report_text, source_text))
+    archive = tar([("package/LICENSE", source_text, tarfile.REGTYPE)])
+    input_sha = notices.digest(archive)
+    metadata = {
+        "schema_version": 1, "distribution_approved": False,
+        "lock_sha256": {name: [notices.digest(b"locked\n"), notices.digest(b"locked\r\n")] for name in notices.LOCKS},
+        "components": [{"name": "synthetic", "version": "1.0", "ecosystem": "test",
+                        "platforms": ["linux"], "sources": [{"url": "https://example.com/source.tgz", "sha256": input_sha}],
+                        "notices": [source_sha, report_sha]}],
+        "inputs": {"source": {"url": "https://example.com/source.tgz", "sha256": input_sha}},
+        "notices": {source_sha: {"input": "source", "format": "tar", "member": "package/LICENSE", "notice_sha256": source_sha}},
+    }
+    manifest = root / "third_party/recipes.json"
+    put(manifest, metadata)
+    reports = tmp_path / "reports"
+    for index, name in enumerate(("runtime-notice-evidence.json", "runtime-build-notices.json")):
+        put(reports / name, {"schema_version": 1, "distribution_approved": False,
+                            "runtime": {"system": "Linux", "lock_sha256": notices.digest(b"locked\n")},
+                            "notice_texts": ([{"sha256": report_sha, "text": report_text.decode()}] if not index else [])})
+    return {"root": root, "manifest": manifest, "platform": "linux", "reports": reports,
+            "cache": tmp_path / "cache", "output": root / "build/distribution-notices/linux",
+            "fetch": lambda url: archive}, metadata, archive
+
+
+def test_generates_deterministic_inline_texts_without_approval_or_committed_corpus(case):
+    args, metadata, _ = case
+    result = notices.assemble(**args)
+    assert result["distribution_approved"] is False
+    assert result["texts"] == 2
+    assert set(result["files"]) == {"THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md"}
+    body = (args["output"] / "THIRD_PARTY_NOTICES.md").read_bytes()
+    assert b"Synthetic runtime notice\r\n" in body
+    assert b"````text\nSynthetic source notice\n```\n" in body
+    again = dict(args, output=args["output"].with_name("linux-again"),
+                 fetch=lambda url: pytest.fail("cached input was downloaded again"))
+    assert notices.assemble(**again)["files"] == result["files"]
+    assert not list((args["root"] / "third_party").glob("*.txt"))
+    with pytest.raises(FileExistsError):
+        notices.assemble(**args)
+
+
+@pytest.mark.parametrize("mutation,code", [
+    (lambda m: m.update(distribution_approved=True), "notice_recipe_scope_invalid"),
+    (lambda m: m["lock_sha256"].update({"uv.lock": ["a" * 64]}), "notice_recipe_lock_changed"),
+    (lambda m: m.update(components=[]), "notice_components_missing"),
+    (lambda m: m["components"][0].update(sources=[]), "notice_components_missing"),
+    (lambda m: m["components"][0].update(notices=[next(iter(m["notices"]))]), "notice_report_text_unreviewed"),
+    (lambda m: next(iter(m["notices"].values())).update(notice_sha256="a" * 64), "notice_recipe_identity_changed"),
+])
+def test_rejects_changed_recipe_before_output(case, mutation, code):
+    args, metadata, _ = case
+    metadata = deepcopy(metadata)
+    mutation(metadata)
+    put(args["manifest"], metadata)
+    with pytest.raises(ValueError, match=code):
+        notices.assemble(**args)
+    assert not args["output"].exists()
+
+
+def test_bad_download_never_creates_complete_output_or_poisoned_cache(case):
+    args, _, _ = case
+    with pytest.raises(ValueError, match="notice_input_changed"):
+        notices.assemble(**dict(args, fetch=lambda url: b"modified source"))
+    assert not args["output"].exists()
+    assert not list(args["cache"].iterdir())
+
+
+def test_checks_report_identity_and_exact_text_bytes(case):
+    args, _, _ = case
+    path = args["reports"] / "runtime-notice-evidence.json"
+    report = json.loads(path.read_bytes())
+    report["runtime"]["lock_sha256"] = notices.digest(b"locked\r\n")
+    put(path, report)
+    with pytest.raises(ValueError, match="notice_report_identity_changed"):
+        notices.assemble(**args)
+    report["runtime"]["lock_sha256"] = notices.digest(b"locked\n")
+    report["notice_texts"][0]["text"] = "different bytes"
+    put(path, report)
+    with pytest.raises(ValueError, match="notice_text_changed"):
+        notices.assemble(**args)
+
+
+def test_explicit_crlf_checkout_receipt_does_not_normalize_native_report(case):
+    args, _, _ = case
+    (args["root"] / "uv.lock").write_bytes(b"locked\r\n")
+    for path in args["reports"].iterdir():
+        report = json.loads(path.read_bytes())
+        report["runtime"]["lock_sha256"] = notices.digest(b"locked\r\n")
+        put(path, report)
+    assert notices.assemble(**args)["texts"] == 2
+
+
+@pytest.mark.parametrize("name", ["../LICENSE", "/LICENSE", "a/../LICENSE", "a\\LICENSE", "C:/LICENSE", "a//LICENSE"])
+def test_archive_recipe_paths_cannot_escape(name):
+    with pytest.raises(ValueError, match="notice_member_invalid"):
+        notices.notice_bytes(tar([]), {"format": "tar", "member": name})
+
+
+@pytest.mark.parametrize("kind", [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.DIRTYPE])
+def test_tar_links_and_directories_rejected(kind):
+    raw = tar([("LICENSE", b"", kind)])
+    with pytest.raises(ValueError, match="notice_archive_member_invalid"):
+        notices.notice_bytes(raw, {"format": "tar", "member": "LICENSE"})
+
+
+def test_duplicate_tar_member_is_not_implicitly_selected():
+    raw = tar([("LICENSE", b"one", tarfile.REGTYPE), ("LICENSE", b"two", tarfile.REGTYPE)])
+    with pytest.raises(ValueError, match="notice_archive_member_invalid"):
+        notices.notice_bytes(raw, {"format": "tar", "member": "LICENSE"})
+
+
+def test_zip_and_leading_c_header_preserve_verbatim_bytes():
+    data = io.BytesIO()
+    header = b"/* Synthetic copyright\r\n * terms */\r\n"
+    with ZipFile(data, "w") as archive:
+        archive.writestr("file.c", header + b"int example;\n")
+    # Whitespace after the comment is not part of the header extraction rule.
+    expected = header.rstrip(b"\r\n")
+    recipe = {"format": "zip", "member": "file.c", "transform": "leading-c-comment", "notice_sha256": notices.digest(expected)}
+    assert notices.notice_bytes(data.getvalue(), recipe) == expected
+
+
+def test_zip_symlink_rejected():
+    data = io.BytesIO()
+    with ZipFile(data, "w") as archive:
+        item = ZipInfo("LICENSE")
+        item.create_system = 3
+        item.external_attr = 0o120777 << 16
+        archive.writestr(item, "../outside")
+    with pytest.raises(ValueError, match="notice_archive_member_invalid"):
+        notices.notice_bytes(data.getvalue(), {"format": "zip", "member": "LICENSE"})
+
+
+def test_git_parses_legacy_debian_diff_without_applying_other_paths(tmp_path):
+    text = b"Synthetic Debian notice\n"
+    patch = b"--- package.orig/debian/copyright\n+++ package/debian/copyright\n@@ -0,0 +1 @@\n+" + text
+    patch += b"--- package.orig/unrelated\n+++ package/unrelated\n@@ -0,0 +1 @@\n+unrelated\n"
+    assert notices.notice_bytes(gzip.compress(patch), {"format": "debian-diff", "notice_sha256": notices.digest(text)}) == text
+    assert not (tmp_path / "unrelated").exists()
+
+
+def test_sha512_npm_pin_and_cache_symlink(case):
+    args, _, archive = case
+    recipe = {"url": "https://example.com/archive", "sha512": hashlib.sha512(archive).hexdigest()}
+    assert notices.input_bytes(recipe, args["cache"], lambda url: archive) == archive
+    path = args["cache"] / recipe["sha512"]
+    path.unlink()
+    path.symlink_to(args["manifest"])
+    with pytest.raises(ValueError, match="notice_cache_symlink"):
+        notices.input_bytes(recipe, args["cache"])
+
+
+def test_stages_legal_resources_without_overwriting_runtime_resources(case):
+    args, _, _ = case
+    notices.assemble(**args)
+    configuration = args["root"] / "build/config.json"
+    put(configuration, {"bundle": {"resources": {"runtime/": "runtime/"}}})
+    notices.stage(args["output"], configuration)
+    resources = json.loads(configuration.read_bytes())["bundle"]["resources"]
+    assert resources == {"runtime/": "runtime/", args["output"].resolve().as_posix() + "/": "licenses/"}
+    with pytest.raises(ValueError, match="notice_resource_conflict"):
+        notices.stage(args["output"], configuration)
+
+
+def test_verifies_installed_payload_bytes_and_rejects_extras_and_symlinks(case, tmp_path):
+    args, _, _ = case
+    notices.assemble(**args)
+    installed = tmp_path / "installed/licenses"
+    shutil.copytree(args["output"], installed)
+    notices.verify(args["output"], installed)
+    path = installed / "THIRD_PARTY_NOTICES.md"
+    path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    with pytest.raises(ValueError, match="notice_installed_content_changed"):
+        notices.verify(args["output"], installed)
+    shutil.copyfile(args["output"] / path.name, path)
+    extra = installed / "unexpected.txt"
+    extra.write_bytes(b"not part of generated payload")
+    with pytest.raises(ValueError, match="notice_payload_incomplete"):
+        notices.verify(args["output"], installed)
+    extra.unlink()
+    extra.symlink_to(path)
+    with pytest.raises(ValueError, match="notice_payload_invalid"):
+        notices.verify(args["output"], installed)
+
+
+@pytest.mark.parametrize("url", ["http://example.com/a", "file:///LICENSE", "https://user:pass@example.com/a", "https://example.com/a?token=x", "https://example.com/a#secret", "https://example.com:8443/a"])
+def test_only_public_https_references(url):
+    with pytest.raises(ValueError, match="notice_url_invalid"):
+        notices.public_url(url)
+
+
+def test_download_identifies_project_and_keeps_https_and_size_checks(monkeypatch):
+    calls = []
+
+    def open_url(request, timeout):
+        calls.append((request, timeout))
+        response = io.BytesIO(b"supplier input")
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    assert notices.download("https://example.com/input") == b"supplier input"
+    assert calls[0][0].get_header("User-agent").startswith("SomethingToTellEngine-notice-builder/")
+    assert calls[0][1] == 60
+    with pytest.raises(ValueError, match="notice_url_invalid"):
+        notices.download("http://example.com/input")
+
+
+def test_download_http_failure_identifies_only_the_validated_public_input(monkeypatch):
+    url = "https://example.com/archive"
+
+    def forbidden(*args, **kwargs):
+        raise HTTPError(url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(notices, "urlopen", forbidden)
+    with pytest.raises(ValueError, match="notice_input_http_403: https://example.com/archive"):
+        notices.download(url)
+
+
+@pytest.mark.parametrize("redirect,accepted", [
+    ("https://release-assets.githubusercontent.com/archive?signature=temporary", True),
+    ("http://release-assets.githubusercontent.com/archive?signature=temporary", False),
+    ("https://user:password@release-assets.githubusercontent.com/archive", False),
+])
+def test_signed_https_cdn_redirect_is_not_a_persisted_source_url(monkeypatch, redirect, accepted):
+    def open_url(*args, **kwargs):
+        response = io.BytesIO(b"supplier archive")
+        response.geturl = lambda: redirect
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    if accepted:
+        assert notices.download("https://example.com/public-release") == b"supplier archive"
+        with pytest.raises(ValueError, match="notice_url_invalid"):
+            notices.public_url(redirect)
+    else:
+        with pytest.raises(ValueError, match="notice_url_invalid"):
+            notices.download("https://example.com/public-release")
+
+
+def test_transient_connection_reset_retries_a_bounded_get(monkeypatch):
+    attempts, delays = [], []
+
+    def open_url(request, timeout):
+        attempts.append(request.full_url)
+        if len(attempts) < 3:
+            raise URLError(ConnectionResetError("synthetic connection reset"))
+        response = io.BytesIO(b"supplier input")
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", delays.append)
+    assert notices.download("https://example.com/archive") == b"supplier input"
+    assert len(attempts) == 3 and delays == [1, 2]
+
+
+@pytest.mark.parametrize("error,expected_attempts", [
+    (HTTPError("https://example.com/archive", 403, "Forbidden", {}, None), 1),
+    (HTTPError("https://example.com/archive", 404, "Missing", {}, None), 1),
+    (HTTPError("https://example.com/archive", 503, "Unavailable", {}, None), 3),
+    (URLError(ConnectionResetError("synthetic reset")), 3),
+    (URLError(ssl.SSLCertVerificationError(1, "synthetic certificate failure")), 1),
+])
+def test_retry_limit_never_waives_forbidden_inputs_or_tls_validation(monkeypatch, error, expected_attempts):
+    attempts = []
+
+    def open_url(*args, **kwargs):
+        attempts.append(1)
+        raise error
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", lambda seconds: None)
+    with pytest.raises(ValueError, match="notice_input_(http|network)"):
+        notices.download("https://example.com/archive")
+    assert len(attempts) == expected_attempts
+
+
+def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    assert metadata["schema_version"] == 1
+    assert metadata["distribution_approved"] is False
+    assert metadata["components"] and metadata["inputs"] and metadata["notices"]
+    required = {sha for item in metadata["components"] for sha in item["notices"]}
+    assert required == metadata["notices"].keys()
+    assert set(metadata["lock_sha256"]) == set(notices.LOCKS)
+    for item in metadata["components"]:
+        assert item["sources"] and item["notices"]
+        assert set(item) <= {"ecosystem", "name", "version", "platforms", "sources", "notices", "scope"}
+        assert set(item["platforms"]) <= notices.SYSTEMS.keys()
+        for source in item["sources"]:
+            notices.public_url(source["url"])
+    for sha, recipe in metadata["notices"].items():
+        assert recipe["notice_sha256"] == notices.checked_sha(sha)
+        assert set(recipe) <= {"input", "format", "notice_sha256", "member", "transform"}
+        if recipe["format"] == "report":
+            assert "input" not in recipe
+        else:
+            assert recipe["input"] in metadata["inputs"]
+        if "member" in recipe:
+            notices.safe_member(recipe["member"])
+    for item in metadata["inputs"].values():
+        assert set(item) in ({"url", "sha256"}, {"url", "sha512"})
+        notices.public_url(item["url"])
+
+
+def test_gnu_archive_mirror_retains_exact_previously_reviewed_text_hashes():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    expected = {
+        "https://ftp.gnu.org/gnu/Licenses/lgpl-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+        "https://ftp.gnu.org/gnu/Licenses/fdl-1.2.txt": "2652c22ba086f92e55ae4a9f9c890ad4766ffd7814a73d318e22a597edf857a4",
+    }
+    actual = {item["url"]: item["sha256"] for item in metadata["inputs"].values() if item["url"].startswith("https://ftp.gnu.org/")}
+    assert actual == expected
+    assert not any("www.gnu.org" in item["url"] for item in metadata["inputs"].values())
+
+
+@pytest.mark.parametrize("platform", ["linux", "macos", "windows"])
+def test_ci_generates_and_stages_before_packaging_without_uploading_on_pr(platform):
+    import yaml
+
+    root = Path(__file__).parents[3]
+    workflow = yaml.safe_load((root / f".github/workflows/{platform}-candidate.yml").read_text())
+    native = next(job for name, job in workflow["jobs"].items() if name != "attach-draft")
+    steps = native["steps"]
+    generation = next(step for step in steps if f"distribution_notices.py {platform} --reports" in step.get("run", ""))
+    assert "if" not in generation
+    assert "--configuration" in generation["run"]
+    scripts = "\n".join(step.get("run", "") for step in steps)
+    assert scripts.index("scripts.runtime_build_notices") < scripts.index(f"distribution_notices.py {platform} --reports")
+    assert scripts.index(f"distribution_notices.py {platform} --reports") < scripts.index("tauri.js build" if platform == "windows" else "tauri build")
+    if platform != "windows":
+        assert f"distribution_notices.py {platform} --verify" in scripts
+    for step in steps:
+        if step.get("uses", "").startswith("actions/upload-artifact") and "draft-packages" in step["with"]["path"]:
+            assert "workflow_dispatch" in step["if"] and "draft_release_id != ''" in step["if"]
