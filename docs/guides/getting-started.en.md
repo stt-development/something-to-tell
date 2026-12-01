@@ -15,6 +15,15 @@ Choosing **No** stops installation without opening the browser. The app installe
 does not download or install this prerequisite for you. Once it is installed,
 local projects can be used offline.
 
+The installer includes **Microsoft WebView2 Runtime** for offline installation
+when it is missing. Read its separate Microsoft terms and select the acceptance
+checkbox to continue, or cancel. Those terms apply to WebView2, not to the app's
+GPL-licensed original source. WebView2 includes Microsoft Defender SmartScreen,
+which collects and sends information to Microsoft. See
+[Microsoft privacy](https://aka.ms/privacy) and
+[SmartScreen details](https://learn.microsoft.com/en-us/microsoft-edge/privacy-whitepaper#smartscreen).
+Offline installation does not disable WebView2's network services or updates.
+
 ## Create a project
 
 ![Start menu with Create, Open and User guides](assets/getting-started/start.en.png)

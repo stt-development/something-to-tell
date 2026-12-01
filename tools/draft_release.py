@@ -31,7 +31,8 @@ def signing_review(entry: dict, platform: str) -> dict:
 
 def evidence_names(platform: str) -> tuple[str, ...]:
     names = ("runtime-native-provenance.json", "runtime-notice-evidence.json", "runtime-build-notices.json")
-    return names + (("appimage-library-packages.txt",) if platform == "linux" else ())
+    extra = {"linux": ("appimage-library-packages.txt",), "windows": ("package-verification.json",)}
+    return names + extra.get(platform, ())
 
 
 def digest(path: Path) -> str:
@@ -81,8 +82,8 @@ def review(root: Path, platform: str) -> dict:
     return entry
 
 
-def verify_build(reports: Path, entry: dict, platform: str) -> None:
-    """Compare stable identities from existing reports; do not run another probe."""
+def build_identity(reports: Path, platform: str) -> str:
+    """Use the same stable input fingerprint for review preparation and verification."""
     native = json.loads((reports / "runtime-native-provenance.json").read_text())
     python = json.loads((reports / "runtime-notice-evidence.json").read_text())
     build = json.loads((reports / "runtime-build-notices.json").read_text())
@@ -101,8 +102,24 @@ def verify_build(reports: Path, entry: dict, platform: str) -> None:
     }
     if platform == "linux":
         identity["appimage_library_listing_sha256"] = digest(reports / "appimage-library-packages.txt")
-    sha = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    if sha != entry.get("build_identity_sha256"):
+    if platform == "windows":
+        record = json.loads((reports / "package-verification.json").read_text(encoding="utf-8-sig"))
+        webview = record.get("webview2_installer", {})
+        if (record.get("webview_install_mode") != "offlineInstaller"
+                or not re.fullmatch(r"[a-f0-9]{64}", webview.get("sha256", ""))
+                or not re.fullmatch(r"[a-f0-9-]{36}", webview.get("download_guid", ""))
+                or not isinstance(webview.get("bytes"), int) or webview["bytes"] <= 0
+                or not isinstance(webview.get("installer_file_version"), str) or not webview["installer_file_version"]
+                or webview.get("signature_valid") is not True
+                or "O=Microsoft Corporation" not in webview.get("publisher", "")):
+            raise ValueError("release_webview2_input_unidentified")
+        identity["webview2_installer"] = webview
+    return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_build(reports: Path, entry: dict, platform: str) -> None:
+    """Compare current inputs to the reviewed fingerprint, never infer approval."""
+    if build_identity(reports, platform) != entry.get("build_identity_sha256"):
         raise ValueError("release_build_inputs_changed")
 
 

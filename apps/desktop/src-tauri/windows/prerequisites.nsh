@@ -1,5 +1,12 @@
 ; Windows11 supplies UCRT/API sets. VC++ v14 x64 is installed separately by the user.
 !include "WordFunc.nsh"
+!include "FileFunc.nsh"
+
+; Tauri's generated component-terms page requires an explicit selection, not implicit Next.
+LangString STT_WEBVIEW2_ACCEPT 1033 "I accept the Microsoft WebView2 Runtime terms."
+LangString STT_WEBVIEW2_ACCEPT 1049 "Принимаю условия Microsoft WebView2 Runtime."
+!define MUI_LICENSEPAGE_CHECKBOX
+!define MUI_LICENSEPAGE_CHECKBOX_TEXT "$(STT_WEBVIEW2_ACCEPT)"
 
 LangString STT_VC_RUNTIME_REQUIRED 1033 "Microsoft Visual C++ v14 Redistributable (x64) is missing or outdated. Install the latest x64 package from Microsoft, then run this installer again.$\r$\n$\r$\nOpen Microsoft's download page? This installation will stop."
 LangString STT_VC_RUNTIME_REQUIRED 1049 "Пакет Microsoft Visual C++ v14 Redistributable (x64) отсутствует или устарел. Установите актуальный пакет x64 от Microsoft и снова запустите этот установщик.$\r$\n$\r$\nОткрыть страницу загрузки Microsoft? Эта установка будет остановлена."
@@ -63,6 +70,34 @@ stt_vc_runtime_exit:
   SetErrorLevel 1603
   Quit
 FunctionEnd
+
+Function STT_CheckUnattendedWebviewTerms
+  Push $R0
+  Push $R1
+  ${GetParameters} $R0
+  IfSilent stt_webview_terms_required
+  ClearErrors
+  ${GetOptions} $R0 "/P" $R1
+  IfErrors stt_webview_terms_done
+stt_webview_terms_required:
+  ClearErrors
+  ${GetOptions} $R0 "/ACCEPTWEBVIEW2TERMS=" $R1
+  StrCmp $R1 "1" stt_webview_terms_done
+  Pop $R1
+  Pop $R0
+  ; Silent/passive page skipping must not silently accept the supplier agreement.
+  SetErrorLevel 1603
+  Quit
+stt_webview_terms_done:
+  Pop $R1
+  Pop $R0
+FunctionEnd
+
+; Hooks are included before Tauri's sections. PREINSTALL runs after WebView2,
+; so the consent boundary must be an earlier, mandatory hidden section.
+Section "-STT_WebviewTerms"
+  Call STT_CheckUnattendedWebviewTerms
+SectionEnd
 
 !macro NSIS_HOOK_PREINSTALL
   Call STT_CheckVCRuntime

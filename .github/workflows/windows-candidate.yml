@@ -143,7 +143,13 @@ jobs:
           # Build-only evidence, not installers. Tagged-draft distribution still needs reviewed notices.
           Copy-Item $env:STT_RUNTIME_MANIFEST "$env:RUNNER_TEMP/runtime-manifest.json"
           Copy-Item $env:STT_RUNTIME_SOURCE_MANIFEST "$env:RUNNER_TEMP/source-manifest.json"
-          @{ schema_version = 1; source_commit = $env:GITHUB_SHA; runner_image = $env:ImageVersion; architecture = 'x64'; signed = $false; windows_11_acceptance = 'pending'; vc_runtime = 'external-user-installed-x64'; webview_install_mode = 'offlineInstaller'; package_sha256 = (Get-FileHash $installers[0].FullName -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/package-verification.json"
+          # Read the one supplier input from Tauri's native x64 cache; never upload its binary on PR.
+          $webviews = @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'tauri/x64') -Recurse -File -Filter 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe')
+          if ($webviews.Count -ne 1 -or $webviews[0].Directory.Name -notmatch '^[a-f0-9-]{36}$') { throw 'Expected one native WebView2 offline input' }
+          $webviewSignature = Get-AuthenticodeSignature -FilePath $webviews[0].FullName
+          if ($webviewSignature.Status -ne 'Valid' -or $webviewSignature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation(,|$)') { throw 'WebView2 supplier signature is not verified' }
+          $webview = @{ sha256 = (Get-FileHash $webviews[0].FullName -Algorithm SHA256).Hash.ToLower(); bytes = $webviews[0].Length; installer_file_version = $webviews[0].VersionInfo.FileVersion; download_guid = $webviews[0].Directory.Name.ToLower(); signature_valid = $true; publisher = $webviewSignature.SignerCertificate.Subject }
+          @{ schema_version = 1; source_commit = $env:GITHUB_SHA; runner_image = $env:ImageVersion; architecture = 'x64'; signed = $false; windows_11_acceptance = 'pending'; vc_runtime = 'external-user-installed-x64'; webview_install_mode = 'offlineInstaller'; webview2_installer = $webview; package_sha256 = (Get-FileHash $installers[0].FullName -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/package-verification.json"
       - name: Sign only the approved preview installer
         timeout-minutes: 3
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''

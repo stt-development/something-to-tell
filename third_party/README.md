@@ -43,6 +43,21 @@ python tools/distribution_notices.py linux --verify /installed/resources/license
 ```
 
 Windows NSIS installed-content acceptance remains a separate manual gate.
+Windows also generates `licenses/WEBVIEW2_INSTALLATION_TERMS.txt` from the pinned
+official Microsoft Evergreen EULA JSON response. The original HTML bytes remain
+in the notices; a plain-text presentation and EN/RU privacy/SmartScreen cover are
+used by the standard NSIS license page with an unchecked acceptance checkbox.
+This concerns only the separate Microsoft component, not the original GPL source.
+The runtime remains an offline installer input. The existing Windows package
+report records its SHA256, size, supplier file version, download GUID and verified
+Microsoft Authenticode identity; the draft build fingerprint binds those inputs.
+The file version is the installer wrapper's version, not an inferred browser
+version. Publisher obligations and clean-Windows installed-content acceptance
+still require review; generation does not accept an agreement for the publisher.
+Unattended `/S` or passive `/P` installs require `/ACCEPTWEBVIEW2TERMS=1`; an early
+hidden section rejects missing consent before Tauri's WebView2 installation
+section. Supply that flag only after reviewing and accepting the component terms.
+There is no automatic acceptance, registry trust change or agreement click in CI.
 The final Linux AppImage uses the type2-runtime x86_64 input from upstream build
 39320578745, source commit `fedfad51acc2860b2916a1eef32ba4a500ff31ef`, verified as
 SHA-256 `617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46`.

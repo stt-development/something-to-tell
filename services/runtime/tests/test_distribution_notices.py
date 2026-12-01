@@ -247,6 +247,79 @@ def test_verifies_installed_payload_bytes_and_rejects_extras_and_symlinks(case, 
         notices.verify(args["output"], installed)
 
 
+def test_localized_vendor_json_retains_original_field_bytes():
+    html = "<h2>Synthetic supplier</h2><p>Terms &amp; warranty.</p>"
+    recipe = {"format": "json-field", "field": "evergreenHtml", "locale": "en-us",
+              "notice_sha256": notices.digest(html.encode())}
+    raw = json.dumps({"locale": "en-us", "evergreenHtml": html}).encode()
+    assert notices.notice_bytes(raw, recipe) == html.encode()
+    for changed in ({"locale": "ru-ru", "evergreenHtml": html}, {"locale": "en-us", "evergreenHtml": None}, []):
+        with pytest.raises(ValueError, match="notice_json_field_invalid"):
+            notices.notice_bytes(json.dumps(changed).encode(), recipe)
+    with pytest.raises(ValueError, match="notice_text_changed"):
+        notices.notice_bytes(raw, {**recipe, "notice_sha256": "0" * 64})
+    with pytest.raises(ValueError, match="notice_json_field_invalid"):
+        notices.notice_bytes(raw, {**recipe, "field": "../terms"})
+
+
+def test_windows_terms_plain_presentation_preserves_scope_and_rejects_active_content():
+    html = b"<h2>Synthetic terms</h2><p>Clause &amp; warranty.</p><p>https://example.com/privacy</p>"
+    sha = notices.digest(html)
+    setting = {"windows_runtime_terms": {"notice_sha256": sha, "locale": "en-us"}}
+    result = notices.windows_terms_payload(setting, {sha: html})[notices.WINDOWS_TERMS]
+    assert b"Synthetic terms\n\nClause & warranty." in result
+    assert b"https://example.com/privacy" in result
+    assert b"WebView2 Runtime only" in result and b"GPL-3.0-or-later" in result
+    assert b"SmartScreen" in result and b"https://aka.ms/privacy" in result
+    assert notices.windows_terms_payload({}, {}) == {}
+    with pytest.raises(ValueError, match="notice_windows_terms_unreviewed"):
+        notices.windows_terms_payload(setting, {})
+    with pytest.raises(ValueError, match="notice_terms_active_content"):
+        notices.windows_terms_payload(setting, {sha: b"<script>active()</script>"})
+
+
+def test_windows_terms_are_generated_staged_and_checked_without_changing_application_license(case, tmp_path):
+    args, metadata, archive = case
+    html = b"<h2>Synthetic supplier terms</h2><p>Preserve every clause.</p>"
+    sha = notices.digest(html)
+    raw = json.dumps({"locale": "en-us", "evergreenHtml": html.decode()}).encode()
+    metadata["windows_runtime_terms"] = {"notice_sha256": sha, "locale": "en-us"}
+    metadata["components"][0]["platforms"] = ["windows"]
+    metadata["components"][0]["notices"].append(sha)
+    metadata["inputs"]["terms"] = {"url": "https://example.com/terms.json", "sha256": notices.digest(raw)}
+    metadata["notices"][sha] = {"input": "terms", "format": "json-field", "field": "evergreenHtml",
+                               "locale": "en-us", "notice_sha256": sha}
+    put(args["manifest"], metadata)
+    for path in args["reports"].iterdir():
+        report = json.loads(path.read_bytes())
+        report["runtime"]["system"] = "Windows"
+        put(path, report)
+    args = {**args, "platform": "windows", "output": tmp_path / "generated",
+            "fetch": lambda url: raw if url.endswith("terms.json") else archive}
+    license_before = (args["root"] / "LICENSE").read_bytes()
+    result = notices.assemble(**args)
+    assert set(result["files"]) == {"THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md", notices.WINDOWS_TERMS}
+    assert html in (args["output"] / "THIRD_PARTY_NOTICES.md").read_bytes()
+    configuration = tmp_path / "config.json"
+    put(configuration, {"bundle": {"resources": {"runtime/": "runtime/"}}})
+    notices.stage(args["output"], configuration)
+    config = json.loads(configuration.read_bytes())
+    assert config["bundle"]["licenseFile"] == (args["output"] / notices.WINDOWS_TERMS).resolve().as_posix()
+    assert config["bundle"]["resources"]["runtime/"] == "runtime/"
+    assert (args["root"] / "LICENSE").read_bytes() == license_before
+    installed = tmp_path / "installed"
+    shutil.copytree(args["output"], installed)
+    notices.verify(args["output"], installed)
+    (installed / notices.WINDOWS_TERMS).write_bytes(b"changed terms")
+    with pytest.raises(ValueError, match="notice_installed_content_changed"):
+        notices.verify(args["output"], installed)
+    put(configuration, {"bundle": {"licenseFile": "another-page.txt"}})
+    before = configuration.read_bytes()
+    with pytest.raises(ValueError, match="notice_installer_license_conflict"):
+        notices.stage(args["output"], configuration)
+    assert configuration.read_bytes() == before
+
+
 @pytest.mark.parametrize("url", ["http://example.com/a", "file:///LICENSE", "https://user:pass@example.com/a", "https://example.com/a?token=x", "https://example.com/a#secret", "https://example.com:8443/a"])
 def test_only_public_https_references(url):
     with pytest.raises(ValueError, match="notice_url_invalid"):
@@ -360,7 +433,9 @@ def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
             notices.public_url(source["url"])
     for sha, recipe in metadata["notices"].items():
         assert recipe["notice_sha256"] == notices.checked_sha(sha)
-        assert set(recipe) <= {"input", "format", "notice_sha256", "member", "transform"}
+        assert set(recipe) <= {"input", "format", "notice_sha256", "member", "transform", "field", "locale"}
+        if recipe["format"] == "json-field":
+            assert recipe["field"] == "evergreenHtml" and recipe["locale"] == "en-us"
         if recipe["format"] == "report":
             assert "input" not in recipe
         else:

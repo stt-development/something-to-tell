@@ -59,6 +59,12 @@ def test_verification_preserves_provenance_and_hash_without_uploading_installer(
     assert len(uploads) == 1
     assert "dist/windows-candidate" not in uploads[0]["with"]["path"]
     assert "${{ runner.temp }}/package-verification.json" in uploads[0]["with"]["path"]
+    for value in ("tauri/x64", "MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
+                  "Get-AuthenticodeSignature -FilePath $webviews[0].FullName",
+                  "webview2_installer = $webview", "installer_file_version", "download_guid"):
+        assert value in script
+    assert "$webviewSignature.Status -ne 'Valid'" in script
+    assert "MicrosoftEdgeWebView2RuntimeInstallerX64.exe" not in uploads[0]["with"]["path"]
 
 
 def test_native_tests_receive_temporary_icon_before_compilation_without_source_overwrites():
@@ -94,3 +100,5 @@ def test_native_prerequisite_matrix_runs_with_real_nsis_before_delivery():
         assert value in tests
     assert "Start-Process -FilePath $output" in tests
     assert "Invoke-WebRequest" not in tests and "Start-Process 'https" not in tests
+    assert "@('terms-declined', 1603)" in tests and "@('terms-accepted', 0)" in tests
+    assert "'/ACCEPTWEBVIEW2TERMS=1'" in tests

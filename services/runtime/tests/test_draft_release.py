@@ -305,6 +305,14 @@ def test_pr_jobs_never_receive_release_write_or_upload_packages(platform):
 def test_windows_delivery_requires_bound_native_signature_and_gpg_assets(case, monkeypatch):
     from tools import preview_signing
 
+    put(case.reports / "package-verification.json", {
+        "webview_install_mode": "offlineInstaller", "webview2_installer": {
+            "sha256": "1" * 64, "download_guid": "12345678-1234-1234-1234-123456789abc",
+            "bytes": 100, "installer_file_version": "1.2.3.4", "signature_valid": True,
+            "publisher": "CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
+        },
+    })
+    case.entry["build_identity_sha256"] = release.build_identity(case.reports, "windows")
     case.entry["signing"] = {"mode": release.SIGNING["windows"], "gpg_fingerprint": "A" * 40,
                              "certificate_sha256": hashlib.sha256(b"synthetic certificate").hexdigest()}
     case.record["platforms"] = {"windows": case.entry}
@@ -344,3 +352,23 @@ def test_windows_delivery_requires_bound_native_signature_and_gpg_assets(case, m
         release.upload(case.root, "windows", case.output, case.env, case.request,
                        lambda *args, **kwargs: uploads.append(args))
     assert not uploads
+
+
+def test_windows_vendor_input_is_required_and_bound_to_review(case):
+    path = case.reports / "package-verification.json"
+    record = {"webview_install_mode": "offlineInstaller", "webview2_installer": {
+        "sha256": "1" * 64, "download_guid": "12345678-1234-1234-1234-123456789abc",
+        "bytes": 100, "installer_file_version": "1.2.3.4", "signature_valid": True,
+        "publisher": "O=Microsoft Corporation, C=US",
+    }}
+    put(path, record)
+    entry = {"build_identity_sha256": release.build_identity(case.reports, "windows")}
+    release.verify_build(case.reports, entry, "windows")
+    record["webview2_installer"]["sha256"] = "2" * 64
+    put(path, record)
+    with pytest.raises(ValueError, match="release_build_inputs_changed"):
+        release.verify_build(case.reports, entry, "windows")
+    record["webview2_installer"]["signature_valid"] = False
+    put(path, record)
+    with pytest.raises(ValueError, match="release_webview2_input_unidentified"):
+        release.build_identity(case.reports, "windows")
