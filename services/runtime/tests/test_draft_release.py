@@ -372,3 +372,56 @@ def test_windows_vendor_input_is_required_and_bound_to_review(case):
     put(path, record)
     with pytest.raises(ValueError, match="release_webview2_input_unidentified"):
         release.build_identity(case.reports, "windows")
+
+
+def test_required_sources_are_separate_checked_assets_not_installer_resources(case):
+    data = b"synthetic corresponding source, not a supplier archive"
+    recipe = {"name": "fixture-1.0.tar.xz", "url": "https://example.org/fixture-1.0.tar.xz",
+              "sha256": hashlib.sha256(data).hexdigest(), "component": "fixture 1.0",
+              "obligation": "Synthetic required corresponding source and patches"}
+    case.entry["required_sources"] = [recipe]
+    put(case.review_path, case.record)
+    requests = []
+    release.collect(case.root, "macos", case.output, [case.package], case.notices, case.reports,
+                    fetch=lambda url: requests.append(url) or data)
+    name = "SomethingToTellEngine-0.1.0-macos-SOURCE-fixture-1.0.tar.xz"
+    assert requests == [recipe["url"]]
+    assert (case.output / name).read_bytes() == data
+    assert name in release.verify_assets(case.root, "macos", case.output)
+    assert not list((case.output / "licenses").rglob("*.tar.xz"))
+    (case.output / name).write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="release_source_asset_changed"):
+        release.verify_assets(case.root, "macos", case.output)
+
+
+@pytest.mark.parametrize("mutation", ["path", "url", "sha", "purpose", "duplicate", "type"])
+def test_unreviewed_or_unsafe_source_recipes_fail_before_fetch(case, mutation):
+    item = {"name": "fixture.tar.xz", "url": "https://example.org/fixture.tar.xz",
+            "sha256": "1" * 64, "component": "fixture", "obligation": "required source"}
+    sources = [item]
+    if mutation == "path":
+        item["name"] = "../secret"
+    elif mutation == "url":
+        item["url"] = "http://example.org/source"
+    elif mutation == "sha":
+        item["sha256"] = ""
+    elif mutation == "purpose":
+        item["obligation"] = " "
+    elif mutation == "duplicate":
+        sources.append(item.copy())
+    else:
+        sources = {}
+    case.entry["required_sources"] = sources
+    put(case.review_path, case.record)
+    with pytest.raises(ValueError, match="release_source_recipe|notice_url_invalid"):
+        release.review(case.root, "macos")
+
+
+def test_changed_source_download_never_becomes_a_deliverable(case):
+    case.entry["required_sources"] = [{"name": "fixture.tar.xz", "url": "https://example.org/source",
+                                       "sha256": "1" * 64, "component": "fixture", "obligation": "required source"}]
+    put(case.review_path, case.record)
+    with pytest.raises(ValueError, match="notice_input_changed"):
+        release.collect(case.root, "macos", case.output, [case.package], case.notices, case.reports,
+                        fetch=lambda url: b"unexpected source bytes")
+    assert not list(case.output.glob("*-SOURCE-*"))

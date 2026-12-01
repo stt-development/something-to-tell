@@ -101,6 +101,18 @@ does not create approval. The review binds version, raw platform lock hashes,
 stable native-build identity, source review, exact generated legal-file hashes,
 `preview_signing_approved` and these platform signing modes:
 
+Where corresponding-source obligations require our own copy, each platform review
+lists `required_sources`: individual `name`, public HTTPS `url`, `sha256`, exact
+`component` and `obligation`. The existing draft collector retrieves and hashes
+those files into ignored output using the notice downloader; the upload gate
+rechecks them and includes them in the signed checksum set. Platform-prefixed
+`-SOURCE-` files are optional downloads beside the installer, never installer
+resources or committed source/legal corpora. There is no combined dependency
+archive or automatic expansion from the conservative notice list. Empty/missing
+source lists mean only that the human review found no copies required for that
+platform, not that supplier links automatically satisfy every license. Collection
+still requires the independent approved review and explicit tagged-draft path.
+
 - Linux: `gpg-checksums`, with a full pinned `gpg_fingerprint`.
 - Windows: `self-signed-authenticode+gpg-checksums`, with that fingerprint and the
   public certificate's DER `certificate_sha256`.

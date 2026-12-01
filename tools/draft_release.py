@@ -39,6 +39,32 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def source_assets(entry: dict, stem: str) -> dict[str, dict]:
+    """Only individually reviewed mandatory sources, never a dependency mega-archive."""
+    try:
+        from .distribution_notices import public_url
+    except ImportError:
+        from distribution_notices import public_url
+    sources = entry.get("required_sources", [])
+    if not isinstance(sources, list):
+        raise ValueError("release_source_recipe_invalid")
+    assets = {}
+    for item in sources:
+        if (not isinstance(item, dict) or set(item) != {"name", "url", "sha256", "component", "obligation"}
+                or not isinstance(item["name"], str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,159}", item["name"])
+                or not isinstance(item["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+                or any(not isinstance(item[key], str) or not item[key].strip()
+                       for key in ("component", "obligation", "url"))):
+            raise ValueError("release_source_recipe_invalid")
+        public_url(item["url"])
+        name = f"{stem}-SOURCE-{item['name']}"
+        if name in assets:
+            raise ValueError("release_source_recipe_duplicate")
+        assets[name] = item
+    return assets
+
+
 def version(root: Path) -> str:
     values = {
         json.loads((root / "package.json").read_text())["version"],
@@ -79,6 +105,7 @@ def review(root: Path, platform: str) -> dict:
                 or not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha)):
             raise ValueError("release_notice_path_invalid")
     signing_review(entry, platform)
+    source_assets(entry, f"SomethingToTellEngine-{version(root)}-{platform}")
     return entry
 
 
@@ -193,7 +220,8 @@ def stage(root: Path, platform: str, configuration: Path) -> None:
     configuration.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-def collect(root: Path, platform: str, destination: Path, packages: list[Path], installed: Path, reports: Path) -> None:
+def collect(root: Path, platform: str, destination: Path, packages: list[Path], installed: Path, reports: Path,
+            *, fetch=None) -> None:
     entry = review(root, platform)
     verify_build(reports, entry, platform)
     verify_notices(installed, entry)
@@ -210,6 +238,15 @@ def collect(root: Path, platform: str, destination: Path, packages: list[Path], 
     for name in evidence_names(platform):
         shutil.copyfile(reports / name, destination / "build-evidence" / name)
     stem = f"SomethingToTellEngine-{version(root)}-{platform}"
+    # Source files travel beside packages only. Never stage them as installer resources.
+    try:
+        from .distribution_notices import input_bytes, download
+    except ImportError:
+        from distribution_notices import input_bytes, download
+    for name, item in source_assets(entry, stem).items():
+        data = input_bytes({"url": item["url"], "sha256": item["sha256"]},
+                           root / "build/required-source-cache", fetch or download)
+        (destination / name).write_bytes(data)
     for path in packages:
         shutil.copyfile(path, destination / f"{stem}.{path.suffix[1:]}")
     if platform == "windows":
@@ -250,6 +287,10 @@ def verify_assets(root: Path, platform: str, directory: Path, *, signed=True) ->
     verify_build(directory / "build-evidence", entry, platform)
     stem = f"SomethingToTellEngine-{version(root)}-{platform}"
     names = [f"{stem}.{extension}" for extension in PLATFORMS[platform]]
+    for name, item in source_assets(entry, stem).items():
+        if digest(directory / name) != item["sha256"]:
+            raise ValueError("release_source_asset_changed")
+        names.append(name)
     evidence = list(evidence_names(platform))
     if platform == "windows":
         names.append(f"{stem}.cer")
