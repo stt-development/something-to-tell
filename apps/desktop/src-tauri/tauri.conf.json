@@ -35,6 +35,10 @@
     "active": true,
     "icon": ["icons/icon.png"],
     "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
       "nsis": {
         "installerHooks": "windows/prerequisites.nsh",
         "languages": ["English", "Russian"]

@@ -74,7 +74,15 @@ def case(tmp_path):
     draft = {"id": 42, "tag_name": "v0.1.0-preview.1", "draft": True, "prerelease": True, "assets": []}
     run = {"head_sha": SHA, "event": "push", "head_repository": {"full_name": "owner/repo"},
            "run_number": 2, "run_attempt": 1, "status": "completed", "conclusion": "success"}
-    state = {"draft": draft, "sha": SHA, "runs": [run]}
+    tag = draft["tag_name"]
+    source_prefix = f"repos/{release.SOURCE_REPOSITORY}"
+    draft["body"] = f"Dependency sources: https://github.com/{release.SOURCE_REPOSITORY}/releases/tag/{tag}"
+    state = {"draft": draft, "sha": SHA, "runs": [run], "source_repo": {"private": False},
+             "source_release": {"id": 43, "tag_name": tag, "draft": False},
+             "source_assets": [
+                 {"name": f"SomethingToTellEngine-0.1.0-macos-{name}", "state": "uploaded",
+                  "digest": "sha256:" + entry["files"][name]} for name in release.SOURCE_DOCUMENTS
+             ]}
     calls = []
 
     def request(endpoint):
@@ -85,6 +93,13 @@ def case(tmp_path):
             return {"sha": state["sha"]}
         if "/actions/workflows/functional-tests.yml/runs?" in endpoint:
             return {"workflow_runs": deepcopy(state["runs"])}
+        if endpoint == source_prefix:
+            return deepcopy(state["source_repo"])
+        if endpoint == f"{source_prefix}/releases/tags/{tag}":
+            return deepcopy(state["source_release"])
+        if endpoint.startswith(f"{source_prefix}/releases/43/assets?per_page=100&page="):
+            page = int(endpoint.rsplit("=", 1)[-1])
+            return deepcopy(state["source_assets"][(page - 1) * 100:page * 100])
         raise AssertionError(endpoint)
 
     package = tmp_path / "installer.dmg"
@@ -96,7 +111,38 @@ def case(tmp_path):
 
 def test_matching_tagged_draft_is_admitted_without_mutating_github(case):
     assert release.gate(case.root, "macos", case.env, case.request)["id"] == 42
-    assert len(case.calls) == 3
+    assert len(case.calls) == 6
+
+
+@pytest.mark.parametrize("failure,error", [
+    ("link", "link_missing"), ("private", "repository_not_public"),
+    ("draft", "release_invalid"), ("tag", "release_invalid"),
+    ("missing", "assets_missing"), ("digest", "asset_changed"), ("state", "asset_changed"),
+])
+def test_unavailable_or_unreviewed_companion_blocks_binary_upload(case, failure, error):
+    if failure == "link":
+        case.state["draft"]["body"] = "Source landing page without the version link."
+    elif failure == "private":
+        case.state["source_repo"]["private"] = True
+    elif failure == "draft":
+        case.state["source_release"]["draft"] = True
+    elif failure == "tag":
+        case.state["source_release"]["tag_name"] = "v0.1.0-preview.2"
+    elif failure == "missing":
+        case.state["source_assets"].pop()
+    else:
+        case.state["source_assets"][0][failure] = "wrong"
+    commands = []
+    with pytest.raises(ValueError, match=f"release_source_{error}"):
+        release.upload(case.root, "macos", collected(case), case.env, case.request,
+                       lambda args, **kwargs: commands.append(args))
+    assert not commands
+
+
+def test_source_assets_can_span_github_pages(case):
+    case.state["source_assets"][:0] = [{"name": f"other-{index}"} for index in range(100)]
+    release.gate(case.root, "macos", case.env, case.request)
+    assert case.calls[-1].endswith("per_page=100&page=2")
 
 
 @pytest.mark.parametrize("key,value", [("GITHUB_EVENT_NAME", "pull_request"),
@@ -228,15 +274,15 @@ def test_collection_and_upload_keep_platform_names_checksums_and_draft(case):
     commands = []
     release.upload(case.root, "macos", output, case.env, case.request,
                    lambda args, **kwargs: commands.append(args))
-    assert len(commands) == 4
+    assert len(commands) == 2
     assert all(command[:3] == ["gh", "release", "upload"] for command in commands)
     assert all("--clobber" not in command for command in commands)
     assert all(command[-2:] == ["--repo", "owner/repo"] for command in commands)
     assert all("macos" in Path(command[4]).name for command in commands)
-    assert len(case.calls) == 15  # Before each file and once after the final upload.
+    assert len(case.calls) == 18  # Before each file and once after the final upload.
     sums = (output / "SHA256SUMS-macos.txt").read_text()
     assert "licenses/" not in sums  # Every listed file is a public downloadable asset.
-    assert "DEPENDENCY_SOURCES.md" in sums
+    assert "DEPENDENCY_SOURCES.md" not in sums
     assert case.state["draft"]["draft"] is True
 
 
@@ -247,7 +293,7 @@ def test_invalid_or_preexisting_assets_never_overwrite_or_publish(case, mutation
     if mutation == "package":
         package.write_bytes(b"changed")
     elif mutation == "notice":
-        next(output.glob("*-DEPENDENCY_SOURCES.md")).write_bytes(b"changed")
+        (output / "licenses/DEPENDENCY_SOURCES.md").write_bytes(b"changed")
     elif mutation == "extra":
         (output / "secret.txt").write_bytes(b"not allowed")
     elif mutation == "symlink":
@@ -306,16 +352,14 @@ def test_windows_delivery_requires_bound_native_signature_and_gpg_assets(case, m
     from tools import preview_signing
 
     put(case.reports / "package-verification.json", {
-        "webview_install_mode": "offlineInstaller", "webview2_installer": {
-            "sha256": "1" * 64, "download_guid": "12345678-1234-1234-1234-123456789abc",
-            "bytes": 100, "installer_file_version": "1.2.3.4", "signature_valid": True,
-            "publisher": "CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
-        },
+        "webview_install_mode": "downloadBootstrapper",
     })
     case.entry["build_identity_sha256"] = release.build_identity(case.reports, "windows")
     case.entry["signing"] = {"mode": release.SIGNING["windows"], "gpg_fingerprint": "A" * 40,
                              "certificate_sha256": hashlib.sha256(b"synthetic certificate").hexdigest()}
     case.record["platforms"] = {"windows": case.entry}
+    for asset in case.state["source_assets"]:
+        asset["name"] = asset["name"].replace("-macos-", "-windows-")
     put(case.review_path, case.record)
     installer = case.package.with_suffix(".exe")
     installer.write_bytes(b"synthetic signed installer")
@@ -342,8 +386,6 @@ def test_windows_delivery_requires_bound_native_signature_and_gpg_assets(case, m
     assert verified == [("windows", "A" * 40)]
     assert set(uploads) == {
         "SomethingToTellEngine-0.1.0-windows.exe", "SomethingToTellEngine-0.1.0-windows.cer",
-        "SomethingToTellEngine-0.1.0-windows-THIRD_PARTY_NOTICES.md",
-        "SomethingToTellEngine-0.1.0-windows-DEPENDENCY_SOURCES.md",
         "PREVIEW-SIGNING-KEY-windows.asc", "SHA256SUMS-windows.txt", "SHA256SUMS-windows.txt.asc",
     }
     (case.output / "SomethingToTellEngine-0.1.0-windows.exe").write_bytes(b"modified after native signing")
@@ -354,27 +396,20 @@ def test_windows_delivery_requires_bound_native_signature_and_gpg_assets(case, m
     assert not uploads
 
 
-def test_windows_vendor_input_is_required_and_bound_to_review(case):
+def test_windows_webview_mode_is_required_and_bound_to_review(case):
     path = case.reports / "package-verification.json"
-    record = {"webview_install_mode": "offlineInstaller", "webview2_installer": {
-        "sha256": "1" * 64, "download_guid": "12345678-1234-1234-1234-123456789abc",
-        "bytes": 100, "installer_file_version": "1.2.3.4", "signature_valid": True,
-        "publisher": "O=Microsoft Corporation, C=US",
-    }}
-    put(path, record)
+    mode = {"webview_install_mode": "downloadBootstrapper"}
+    put(path, mode)
     entry = {"build_identity_sha256": release.build_identity(case.reports, "windows")}
     release.verify_build(case.reports, entry, "windows")
-    record["webview2_installer"]["sha256"] = "2" * 64
-    put(path, record)
-    with pytest.raises(ValueError, match="release_build_inputs_changed"):
-        release.verify_build(case.reports, entry, "windows")
-    record["webview2_installer"]["signature_valid"] = False
-    put(path, record)
-    with pytest.raises(ValueError, match="release_webview2_input_unidentified"):
-        release.build_identity(case.reports, "windows")
+    assert entry["build_identity_sha256"] != release.build_identity(case.reports, "macos")
+    for record in ({}, {"webview_install_mode": "offlineInstaller"}, {**mode, "webview2_installer": {}}):
+        put(path, record)
+        with pytest.raises(ValueError, match="release_webview2_install_mode_invalid"):
+            release.verify_build(case.reports, entry, "windows")
 
 
-def test_required_sources_are_separate_checked_assets_not_installer_resources(case):
+def test_required_sources_are_staged_for_companion_only_and_must_match(case):
     data = b"synthetic corresponding source, not a supplier archive"
     recipe = {"name": "fixture-1.0.tar.xz", "url": "https://example.org/fixture-1.0.tar.xz",
               "sha256": hashlib.sha256(data).hexdigest(), "component": "fixture 1.0",
@@ -382,16 +417,26 @@ def test_required_sources_are_separate_checked_assets_not_installer_resources(ca
     case.entry["required_sources"] = [recipe]
     put(case.review_path, case.record)
     requests = []
-    release.collect(case.root, "macos", case.output, [case.package], case.notices, case.reports,
-                    fetch=lambda url: requests.append(url) or data)
+    companion = case.output.with_name("companion")
+    release.collect_sources(case.root, "macos", companion, case.notices,
+                            fetch=lambda url: requests.append(url) or data)
     name = "SomethingToTellEngine-0.1.0-macos-SOURCE-fixture-1.0.tar.xz"
     assert requests == [recipe["url"]]
-    assert (case.output / name).read_bytes() == data
-    assert name in release.verify_assets(case.root, "macos", case.output)
-    assert not list((case.output / "licenses").rglob("*.tar.xz"))
-    (case.output / name).write_bytes(b"corrupt")
+    assert (companion / name).read_bytes() == data
+    notices = {asset["name"] for asset in case.state["source_assets"]}
+    assert {path.name for path in companion.iterdir()} == notices | {name}
+    output = collected(case)
+    assert set(release.verify_assets(case.root, "macos", output)) == {
+        "SomethingToTellEngine-0.1.0-macos.dmg", "SHA256SUMS-macos.txt"}
+    assert not list(output.rglob("*.tar.xz"))
+    with pytest.raises(ValueError, match="release_source_assets_missing"):
+        release.gate(case.root, "macos", case.env, case.request)
+    asset = {"name": name, "state": "uploaded", "digest": "sha256:" + recipe["sha256"]}
+    case.state["source_assets"].append(asset)
+    release.gate(case.root, "macos", case.env, case.request)
+    asset["digest"] = "sha256:" + "0" * 64
     with pytest.raises(ValueError, match="release_source_asset_changed"):
-        release.verify_assets(case.root, "macos", case.output)
+        release.gate(case.root, "macos", case.env, case.request)
 
 
 @pytest.mark.parametrize("mutation", ["path", "url", "sha", "purpose", "duplicate", "type"])
@@ -422,6 +467,6 @@ def test_changed_source_download_never_becomes_a_deliverable(case):
                                        "sha256": "1" * 64, "component": "fixture", "obligation": "required source"}]
     put(case.review_path, case.record)
     with pytest.raises(ValueError, match="notice_input_changed"):
-        release.collect(case.root, "macos", case.output, [case.package], case.notices, case.reports,
-                        fetch=lambda url: b"unexpected source bytes")
+        release.collect_sources(case.root, "macos", case.output, case.notices,
+                                fetch=lambda url: b"unexpected source bytes")
     assert not list(case.output.glob("*-SOURCE-*"))

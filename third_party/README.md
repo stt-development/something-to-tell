@@ -45,17 +45,16 @@ python tools/distribution_notices.py linux --verify /installed/resources/license
 Windows NSIS installed-content acceptance remains a separate manual gate.
 Windows also generates `licenses/WEBVIEW2_INSTALLATION_TERMS.txt` from the pinned
 official Microsoft Evergreen EULA JSON response. The original HTML bytes remain
-in the notices; a plain-text presentation and EN/RU privacy/SmartScreen cover are
+in the notices; a plain-text presentation, application agreement and EN/RU privacy/SmartScreen cover are
 used by the standard NSIS license page with an unchecked acceptance checkbox.
 The presentation uses UTF-8 BOM and CRLF for NSIS's independent license-file
 reader; the original vendor HTML bytes in the notices remain unchanged.
-This concerns only the separate Microsoft component, not the original GPL source.
-The runtime remains an offline installer input. The existing Windows package
-report records its SHA256, size, supplier file version, download GUID and verified
-Microsoft Authenticode identity; the draft build fingerprint binds those inputs.
-The file version is the installer wrapper's version, not an inferred browser
-version. Publisher obligations and clean-Windows installed-content acceptance
-still require review; generation does not accept an agreement for the publisher.
+The checkbox concerns only WebView2, not the GPL application.
+Tauri reuses installed Evergreen WebView2 and downloads the bootstrapper from
+Microsoft only if needed. No WebView2 executable is bundled. The Windows package
+report records the effective on-demand mode and the draft fingerprint binds it.
+Clean-Windows installed-content acceptance remains separate; generation does not
+accept an agreement for the publisher.
 Unattended `/S` or passive `/P` installs require `/ACCEPTWEBVIEW2TERMS=1`; an early
 hidden section rejects missing consent before Tauri's WebView2 installation
 section. Supply that flag only after reviewing and accepting the component terms.
@@ -103,22 +102,34 @@ does not create approval. The review binds version, raw platform lock hashes,
 stable native-build identity, source review, exact generated legal-file hashes,
 `preview_signing_approved` and these platform signing modes:
 
-Where corresponding-source obligations require our own copy, each platform review
-lists `required_sources`: individual `name`, public HTTPS `url`, `sha256`, exact
-`component` and `obligation`. The existing draft collector retrieves and hashes
-those files into ignored output using the notice downloader; the upload gate
-rechecks them and includes them in the signed checksum set. Platform-prefixed
-`-SOURCE-` files are optional downloads beside the installer, never installer
-resources or committed source/legal corpora. There is no combined dependency
-archive or automatic expansion from the conservative notice list. Empty/missing
-source lists mean only that the human review found no copies required for that
-platform, not that supplier links automatically satisfy every license. Collection
-still requires the independent approved review and explicit tagged-draft path.
-
 - Linux: `gpg-checksums`, with a full pinned `gpg_fingerprint`.
 - Windows: `self-signed-authenticode+gpg-checksums`, with that fingerprint and the
   public certificate's DER `certificate_sha256`.
 - macOS: `adhoc`; no paid signing or notarization is implied.
+
+Where corresponding-source obligations require our own copy, each platform review
+lists `required_sources`: individual `name`, public HTTPS `url`, `sha256`, exact
+`component` and `obligation`. With an approved review and generated legal files,
+prepare the companion downloads in a fresh ignored directory, for example:
+
+```sh
+python tools/draft_release.py collect-sources linux build/companion/linux build/distribution-notices/linux
+```
+
+This command verifies the reviewed digests, stages only that platform's selected
+files and two generated documents, and never uploads. Use the same command for
+macOS and Windows with their matching notice outputs. When separately authorized,
+publish these files in the public `stt-development/something-to-tell-dependency-sources`
+release with the exact app tag. In its release notes, index the assets and include
+the reviewed build, extraction and relinking directions. No archive or generated
+notice bundle belongs in Git. Empty source lists are not blanket clearance of
+supplier links.
+
+Add a standalone `Dependency sources: https://github.com/stt-development/something-to-tell-dependency-sources/releases/tag/<tag>`
+line to the application draft's release notes. The draft gate uses GitHub's asset
+digests to verify the matching public release, each required archive and both
+documents. The app draft receives only installers and verification files; its
+installers still contain the reviewed notices.
 
 Windows signing refuses execution outside an elevated disposable GitHub-hosted
 runner. Only on that VM it uses the machine Root store for the exact temporary

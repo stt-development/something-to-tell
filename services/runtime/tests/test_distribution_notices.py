@@ -270,9 +270,13 @@ def test_windows_terms_plain_presentation_preserves_scope_and_rejects_active_con
     assert result.startswith(b"\xef\xbb\xbf")
     assert b"\n" not in result.replace(b"\r\n", b"")
     assert b"Synthetic terms\r\n\r\nClause & warranty." in result
-    assert "УСЛОВИЯ" in result.decode("utf-8-sig")
+    assert "УСЛОВИЯ УСТАНОВКИ В WINDOWS" in result.decode("utf-8-sig")
     assert b"https://example.com/privacy" in result
+    heading = b"SOMETHING TO TELL ENGINE - WINDOWS INSTALLATION AGREEMENT"
+    assert result.startswith(b"\xef\xbb\xbf" + heading)
+    assert b"does not add restrictions to your rights in the application under the GPL" in result
     assert b"WebView2 Runtime only" in result and b"GPL-3.0-or-later" in result
+    assert b"requirements for downstream agreement and notices" in result
     assert b"SmartScreen" in result and b"https://aka.ms/privacy" in result
     assert notices.windows_terms_payload({}, {}) == {}
     with pytest.raises(ValueError, match="notice_windows_terms_unreviewed"):
