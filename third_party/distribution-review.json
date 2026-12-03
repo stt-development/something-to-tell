@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "version": "0.1.0",
+  "distribution_approved": true,
+  "preview_signing_approved": true,
+  "platforms": {
+    "macos": {
+      "source_delivery_reviewed": true,
+      "signing": {
+        "mode": "adhoc"
+      },
+      "lock_sha256": {
+        "uv.lock": "fac817c875dca09508fb057ee35bd4d95a0c9ce5747a2651ea4c28b63a68bd72",
+        "pnpm-lock.yaml": "1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00",
+        "apps/desktop/src-tauri/Cargo.lock": "4171c9597d6558e145bba0bcdc4e766a8c51debeb6b9ae7550dda9001574fb14"
+      },
+      "files": {
+        "THIRD_PARTY_NOTICES.md": "ca94e645f23d621e308a052f2ebd0dc069e89309b6d972c63b6092edf5be470d",
+        "DEPENDENCY_SOURCES.md": "883c671f62e2f629cbd9f124a308fe889cd67f5f38b60ba311975338f6645191"
+      },
+      "build_identity_sha256": "81e3ac186c3595a40a768e84e021ac208b4ce73e150b364bb3394e05ec943988",
+      "required_sources": [
+        {
+          "name": "psycopg-3.3.9-source.tar.gz",
+          "url": "https://codeload.github.com/psycopg/psycopg/tar.gz/bced8a8993064a378d5ca852215d99f73f4c6cae",
+          "sha256": "4f2d829269920e7f55697b89d460adfdab8515e694769b29abd0430353b7fb4c",
+          "component": "psycopg 3.3.9",
+          "obligation": "LGPL source and wheel build recipe"
+        }
+      ]
+    },
+    "windows": {
+      "source_delivery_reviewed": true,
+      "signing": {
+        "mode": "self-signed-authenticode+gpg-checksums",
+        "gpg_fingerprint": "8AEB9E4C83ACF4A0D8278C634DBD49BBE1A28F10",
+        "certificate_sha256": "66e10e0f50a175380816601d0fe48e03d118271304f3255a914928f000ed89ea"
+      },
+      "lock_sha256": {
+        "uv.lock": "37674909c582d27e9f4211f0bb238999605581136bfc1f54b367dd802aee0420",
+        "pnpm-lock.yaml": "fea3740269ce90ed1fd890767dd81c166e285ca6f139b05884171c98b6733c1b",
+        "apps/desktop/src-tauri/Cargo.lock": "31c09e6b3104821f91a9d953233ce49c8495ca6c323482f0ab76a56c20d36fa1"
+      },
+      "files": {
+        "THIRD_PARTY_NOTICES.md": "4be0f8f28b993c52b1cc8c0234570920a49eb12119722428626e2ee380b3627c",
+        "DEPENDENCY_SOURCES.md": "0df36e4816a4583365d87cf1b1208b1fc0ffdf2db9e409a93013efb6e79c6f39",
+        "licenses/WEBVIEW2_INSTALLATION_TERMS.txt": "9ed8a917a29bd6e27af894690447e062e917a181976ee4193703b4186d6c17a9"
+      },
+      "build_identity_sha256": "ba9561713c23fe9f2b3731e73ee60bbc59c4b81e0619f75a1e0f778d17b73953",
+      "required_sources": [
+        {
+          "name": "psycopg-3.3.9-source.tar.gz",
+          "url": "https://codeload.github.com/psycopg/psycopg/tar.gz/bced8a8993064a378d5ca852215d99f73f4c6cae",
+          "sha256": "4f2d829269920e7f55697b89d460adfdab8515e694769b29abd0430353b7fb4c",
+          "component": "psycopg 3.3.9",
+          "obligation": "LGPL source and wheel build recipe"
+        },
+        {
+          "name": "nsis-3.11-src.tar.bz2",
+          "url": "https://distfiles.macports.org/nsis/nsis-3.11-src.tar.bz2",
+          "sha256": "19e72062676ebdc67c11dc032ba80b979cdbffd3886c60b04bb442cdd401ff4b",
+          "component": "NSIS 3.11",
+          "obligation": "Upstream LZMA installer source"
+        }
+      ]
+    }
+  }
+}
