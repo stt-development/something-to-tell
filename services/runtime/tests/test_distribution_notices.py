@@ -247,6 +247,86 @@ def test_verifies_installed_payload_bytes_and_rejects_extras_and_symlinks(case, 
         notices.verify(args["output"], installed)
 
 
+def test_localized_vendor_json_retains_original_field_bytes():
+    html = "<h2>Synthetic supplier</h2><p>Terms &amp; warranty.</p>"
+    recipe = {"format": "json-field", "field": "evergreenHtml", "locale": "en-us",
+              "notice_sha256": notices.digest(html.encode())}
+    raw = json.dumps({"locale": "en-us", "evergreenHtml": html}).encode()
+    assert notices.notice_bytes(raw, recipe) == html.encode()
+    for changed in ({"locale": "ru-ru", "evergreenHtml": html}, {"locale": "en-us", "evergreenHtml": None}, []):
+        with pytest.raises(ValueError, match="notice_json_field_invalid"):
+            notices.notice_bytes(json.dumps(changed).encode(), recipe)
+    with pytest.raises(ValueError, match="notice_text_changed"):
+        notices.notice_bytes(raw, {**recipe, "notice_sha256": "0" * 64})
+    with pytest.raises(ValueError, match="notice_json_field_invalid"):
+        notices.notice_bytes(raw, {**recipe, "field": "../terms"})
+
+
+def test_windows_terms_plain_presentation_preserves_scope_and_rejects_active_content():
+    html = b"<h2>Synthetic terms</h2><p>Clause &amp; warranty.</p><p>https://example.com/privacy</p>"
+    sha = notices.digest(html)
+    setting = {"windows_runtime_terms": {"notice_sha256": sha, "locale": "en-us"}}
+    result = notices.windows_terms_payload(setting, {sha: html})[notices.WINDOWS_TERMS]
+    assert result.startswith(b"\xef\xbb\xbf")
+    assert b"\n" not in result.replace(b"\r\n", b"")
+    assert b"Synthetic terms\r\n\r\nClause & warranty." in result
+    assert "УСЛОВИЯ УСТАНОВКИ В WINDOWS" in result.decode("utf-8-sig")
+    assert b"https://example.com/privacy" in result
+    heading = b"SOMETHING TO TELL ENGINE - WINDOWS INSTALLATION AGREEMENT"
+    assert result.startswith(b"\xef\xbb\xbf" + heading)
+    assert b"does not add restrictions to your rights in the application under the GPL" in result
+    assert b"WebView2 Runtime only" in result and b"GPL-3.0-or-later" in result
+    assert b"requirements for downstream agreement and notices" in result
+    assert b"SmartScreen" in result and b"https://aka.ms/privacy" in result
+    assert notices.windows_terms_payload({}, {}) == {}
+    with pytest.raises(ValueError, match="notice_windows_terms_unreviewed"):
+        notices.windows_terms_payload(setting, {})
+    with pytest.raises(ValueError, match="notice_terms_active_content"):
+        notices.windows_terms_payload(setting, {sha: b"<script>active()</script>"})
+
+
+def test_windows_terms_are_generated_staged_and_checked_without_changing_application_license(case, tmp_path):
+    args, metadata, archive = case
+    html = b"<h2>Synthetic supplier terms</h2><p>Preserve every clause.</p>"
+    sha = notices.digest(html)
+    raw = json.dumps({"locale": "en-us", "evergreenHtml": html.decode()}).encode()
+    metadata["windows_runtime_terms"] = {"notice_sha256": sha, "locale": "en-us"}
+    metadata["components"][0]["platforms"] = ["windows"]
+    metadata["components"][0]["notices"].append(sha)
+    metadata["inputs"]["terms"] = {"url": "https://example.com/terms.json", "sha256": notices.digest(raw)}
+    metadata["notices"][sha] = {"input": "terms", "format": "json-field", "field": "evergreenHtml",
+                               "locale": "en-us", "notice_sha256": sha}
+    put(args["manifest"], metadata)
+    for path in args["reports"].iterdir():
+        report = json.loads(path.read_bytes())
+        report["runtime"]["system"] = "Windows"
+        put(path, report)
+    args = {**args, "platform": "windows", "output": tmp_path / "generated",
+            "fetch": lambda url: raw if url.endswith("terms.json") else archive}
+    license_before = (args["root"] / "LICENSE").read_bytes()
+    result = notices.assemble(**args)
+    assert set(result["files"]) == {"THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md", notices.WINDOWS_TERMS}
+    assert html in (args["output"] / "THIRD_PARTY_NOTICES.md").read_bytes()
+    configuration = tmp_path / "config.json"
+    put(configuration, {"bundle": {"resources": {"runtime/": "runtime/"}}})
+    notices.stage(args["output"], configuration)
+    config = json.loads(configuration.read_bytes())
+    assert config["bundle"]["licenseFile"] == (args["output"] / notices.WINDOWS_TERMS).resolve().as_posix()
+    assert config["bundle"]["resources"]["runtime/"] == "runtime/"
+    assert (args["root"] / "LICENSE").read_bytes() == license_before
+    installed = tmp_path / "installed"
+    shutil.copytree(args["output"], installed)
+    notices.verify(args["output"], installed)
+    (installed / notices.WINDOWS_TERMS).write_bytes(b"changed terms")
+    with pytest.raises(ValueError, match="notice_installed_content_changed"):
+        notices.verify(args["output"], installed)
+    put(configuration, {"bundle": {"licenseFile": "another-page.txt"}})
+    before = configuration.read_bytes()
+    with pytest.raises(ValueError, match="notice_installer_license_conflict"):
+        notices.stage(args["output"], configuration)
+    assert configuration.read_bytes() == before
+
+
 @pytest.mark.parametrize("url", ["http://example.com/a", "file:///LICENSE", "https://user:pass@example.com/a", "https://example.com/a?token=x", "https://example.com/a#secret", "https://example.com:8443/a"])
 def test_only_public_https_references(url):
     with pytest.raises(ValueError, match="notice_url_invalid"):
@@ -360,7 +440,9 @@ def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
             notices.public_url(source["url"])
     for sha, recipe in metadata["notices"].items():
         assert recipe["notice_sha256"] == notices.checked_sha(sha)
-        assert set(recipe) <= {"input", "format", "notice_sha256", "member", "transform"}
+        assert set(recipe) <= {"input", "format", "notice_sha256", "member", "transform", "field", "locale"}
+        if recipe["format"] == "json-field":
+            assert recipe["field"] == "evergreenHtml" and recipe["locale"] == "en-us"
         if recipe["format"] == "report":
             assert "input" not in recipe
         else:
@@ -426,6 +508,30 @@ def test_rust_library_notice_matches_pinned_native_toolchains_and_excludes_toolc
         toolchain = next(i for i, step in enumerate(steps) if step.get("uses") == "dtolnay/rust-toolchain@1.100.0")
         record = next(i for i, step in enumerate(steps) if "rustc --version" in step.get("run", ""))
         assert toolchain < record
+
+
+def test_appimage_static_inputs_preserve_exact_versions_and_library_notices():
+    root = Path(__file__).parents[3]
+    metadata = json.loads((root / "third_party/distribution-notice-recipes.json").read_bytes())
+    components = {item["name"]: item for item in metadata["components"] if item["ecosystem"] == "appimage-runtime-static"}
+    assert {name: item["version"] for name, item in components.items()} == {
+        "type2-runtime": "fedfad51acc2860b2916a1eef32ba4a500ff31ef", "libfuse": "3.15.0",
+        "squashfuse": "0.5.2", "musl": "1.2.5-r11", "mimalloc2": "2.1.7-r0",
+        "zstd": "1.5.6-r2", "zlib": "1.3.2-r1",
+    }
+    for item in components.values():
+        assert item["platforms"] == ["linux"] and item["notices"]
+        assert "sha256" in item["sources"][0]
+    assert "aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1" in components["type2-runtime"]["notices"]
+    assert {"dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "b8832d9caaa075bbbd2aef24efa09f8b7ab66a832812d88c602da0c7b4397fad"} <= set(components["libfuse"]["notices"])
+    fuse_headers = [metadata["notices"][sha] for sha in components["libfuse"]["notices"]
+                   if metadata["notices"][sha].get("transform") == "leading-c-comment"]
+    assert len(fuse_headers) >= 20  # Preserve original library/include copyright headers, not source bodies.
+    assert any("patches/libfuse" in source["url"] for source in components["libfuse"]["sources"])
+    assert any("c973d294927355eac1d2a6e97d86e41fbab8ffda" in source["url"] for source in components["zlib"]["sources"])
+    workflow = (root / ".github/workflows/linux-candidate.yml").read_text()
+    assert "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46" in workflow
 
 
 @pytest.mark.parametrize("platform", ["linux", "macos", "windows"])

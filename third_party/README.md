@@ -43,12 +43,33 @@ python tools/distribution_notices.py linux --verify /installed/resources/license
 ```
 
 Windows NSIS installed-content acceptance remains a separate manual gate.
+Windows also generates `licenses/WEBVIEW2_INSTALLATION_TERMS.txt` from the pinned
+official Microsoft Evergreen EULA JSON response. The original HTML bytes remain
+in the notices; a plain-text presentation, application agreement and EN/RU privacy/SmartScreen cover are
+used by the standard NSIS license page with an unchecked acceptance checkbox.
+The presentation uses UTF-8 BOM and CRLF for NSIS's independent license-file
+reader; the original vendor HTML bytes in the notices remain unchanged.
+The checkbox concerns only WebView2, not the GPL application.
+Tauri reuses installed Evergreen WebView2 and downloads the bootstrapper from
+Microsoft only if needed. No WebView2 executable is bundled. The Windows package
+report records the effective on-demand mode and the draft fingerprint binds it.
+Clean-Windows installed-content acceptance remains separate; generation does not
+accept an agreement for the publisher.
+Unattended `/S` or passive `/P` installs require `/ACCEPTWEBVIEW2TERMS=1`; an early
+hidden section rejects missing consent before Tauri's WebView2 installation
+section. Supply that flag only after reviewing and accepting the component terms.
+There is no automatic acceptance, registry trust change or agreement click in CI.
 The final Linux AppImage uses the type2-runtime x86_64 input from upstream build
 39320578745, source commit `fedfad51acc2860b2916a1eef32ba4a500ff31ef`, verified as
 SHA-256 `617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46`.
 The upstream `continuous` asset is mutable: a changed download fails before the
 output plugin executes, rather than silently changing the shipped native input.
 This input pin does not itself close its static-library notice/source review.
+The recipe includes the runtime's MIT notice and static libfuse3.15.0,
+squashfuse0.5.2, musl1.2.5-r11, mimalloc2.1.7-r0, zstd1.5.6-r2 and zlib1.3.2-r1
+notices. Exact historical Alpine recipes/patches are linked separately from the
+upstream source archives. Libfuse library/include copyright headers and complete
+supplier license terms are preserved, not replaced with a generic MIT notice.
 PR builds validate packaging but upload diagnostics only, never installers.
 Generation or packaging parity does not approve redistribution or establish
 corresponding-source/relinking compliance. Native, installer and source review
@@ -85,6 +106,30 @@ stable native-build identity, source review, exact generated legal-file hashes,
 - Windows: `self-signed-authenticode+gpg-checksums`, with that fingerprint and the
   public certificate's DER `certificate_sha256`.
 - macOS: `adhoc`; no paid signing or notarization is implied.
+
+Where corresponding-source obligations require our own copy, each platform review
+lists `required_sources`: individual `name`, public HTTPS `url`, `sha256`, exact
+`component` and `obligation`. With an approved review and generated legal files,
+prepare the companion downloads in a fresh ignored directory, for example:
+
+```sh
+python tools/draft_release.py collect-sources linux build/companion/linux build/distribution-notices/linux
+```
+
+This command verifies the reviewed digests, stages only that platform's selected
+files and two generated documents, and never uploads. Use the same command for
+macOS and Windows with their matching notice outputs. When separately authorized,
+publish these files in the public `stt-development/something-to-tell-dependency-sources`
+release with the exact app tag. In its release notes, index the assets and include
+the reviewed build, extraction and relinking directions. No archive or generated
+notice bundle belongs in Git. Empty source lists are not blanket clearance of
+supplier links.
+
+Add a standalone `Dependency sources: https://github.com/stt-development/something-to-tell-dependency-sources/releases/tag/<tag>`
+line to the application draft's release notes. The draft gate uses GitHub's asset
+digests to verify the matching public release, each required archive and both
+documents. The app draft receives only installers and verification files; its
+installers still contain the reviewed notices.
 
 Windows signing refuses execution outside an elevated disposable GitHub-hosted
 runner. Only on that VM it uses the machine Root store for the exact temporary

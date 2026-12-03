@@ -15,6 +15,16 @@
 не скачивает и не устанавливает этот компонент автоматически. После установки
 зависимости с локальными проектами можно работать без интернета.
 
+Установщик использует **Microsoft WebView2 Runtime**, если он уже есть в Windows.
+Иначе установщик скачает его с сайта Microsoft; для этого нужен интернет.
+Прочитайте отдельные условия Microsoft
+и отметьте согласие для продолжения либо отмените установку. Эти условия относятся
+к WebView2, а не к исходному коду приложения под GPL. WebView2 включает Microsoft
+Defender SmartScreen, который собирает и передаёт сведения Microsoft. Подробнее:
+[конфиденциальность Microsoft](https://aka.ms/privacy) и
+[SmartScreen](https://learn.microsoft.com/en-us/microsoft-edge/privacy-whitepaper#smartscreen).
+WebView2 может и дальше получать обновления от Microsoft.
+
 ## Создайте проект
 
 ![Стартовое меню с кнопками создания, открытия и руководств](assets/getting-started/start.ru.png)

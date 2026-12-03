@@ -63,4 +63,13 @@ test("Windows checks external x64 VC runtime before installation and opens only 
   assert.match(hook, /ExecShell "open" "https:\/\/learn\.microsoft\.com\/en-us\/cpp\/windows\/latest-supported-vc-redist"/);
   assert.match(hook, /SetErrorLevel 1603\s+Quit/);
   assert.doesNotMatch(hook, /ExecWait|NSISdl|inetc|URLDownloadToFile|WriteReg/);
+  assert.match(hook, /!define MUI_LICENSEPAGE_CHECKBOX\s/);
+  assert.match(hook, /MUI_LICENSEPAGE_CHECKBOX_TEXT "\$\(STT_WEBVIEW2_ACCEPT\)"/);
+  assert.match(hook, /IfSilent stt_webview_terms_required/);
+  assert.match(hook, /GetOptions\} \$R0 "\/P"/);
+  assert.match(hook, /GetOptions\} \$R0 "\/ACCEPTWEBVIEW2TERMS="/);
+  assert.match(hook, /StrCpy \$R1 ""\s+\$\{GetOptions\} \$R0 "\/ACCEPTWEBVIEW2TERMS=" \$R1\s+IfErrors stt_webview_terms_rejected/);
+  assert.match(hook, /StrCmp \$R1 "1" stt_webview_terms_done/);
+  assert.match(hook, /Section "-STT_WebviewTerms"\s+Call STT_CheckUnattendedWebviewTerms\s+SectionEnd/);
+  assert.doesNotMatch(hook, /!macro NSIS_HOOK_PREINSTALL[\s\S]*Call STT_CheckUnattendedWebviewTerms/);
 });

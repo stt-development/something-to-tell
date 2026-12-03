@@ -21,12 +21,13 @@ try {
     [IO.Directory]::CreateDirectory($partial) | Out-Null
     Copy-Item (Join-Path $temporary 'current/vcruntime140.dll') $partial
     Copy-Item (Join-Path $temporary 'current/vcruntime140_1.dll') $partial
-    foreach ($case in @(@('system', 0), @('current', 0), @('old', 1603), @('partial', 1603), @('missing', 1603))) {
+    foreach ($case in @(@('system', 0), @('current', 0), @('old', 1603), @('partial', 1603), @('missing', 1603), @('terms-declined', 1603), @('terms-accepted', 0))) {
         $name = $case[0]
         $caseHook = $hook
         if ($name -ne 'system') {
             # Only replace the owned test's lookup directory, not version/decision/UI logic.
-            $directory = Join-Path $temporary $name
+            $fixtureName = if ($name.StartsWith('terms-')) { 'current' } else { $name }
+            $directory = Join-Path $temporary $fixtureName
             foreach ($original in @('$WINDIR\Sysnative', '$SYSDIR')) {
                 $needle = 'StrCpy $R6 "' + $original + '"'
                 if (-not $caseHook.Contains($needle)) { throw 'Prerequisite directory contract changed' }
@@ -44,6 +45,10 @@ SilentInstall silent
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Russian.nlf"
 !include "@HOOK@"
+Function .onInit
+  ; A preexisting register value must never be treated as consent to absent options.
+  StrCpy $R1 "1"
+FunctionEnd
 Section
   !insertmacro NSIS_HOOK_PREINSTALL
   SetErrorLevel 0
@@ -53,7 +58,9 @@ SectionEnd
         [IO.File]::WriteAllText($nsi, $script.Replace('@OUTPUT@', $output).Replace('@HOOK@', $include))
         & $Compiler -V2 -INPUTCHARSET UTF8 $nsi
         if ($LASTEXITCODE -ne 0) { throw "Prerequisite harness compilation failed: $name" }
-        $process = Start-Process -FilePath $output -ArgumentList '/S' -PassThru
+        # Synthetic harness has no vendor payload; this tests only the explicit flag.
+        $arguments = if ($name -eq 'terms-declined') { @('/S') } else { @('/S', '/ACCEPTWEBVIEW2TERMS=1') }
+        $process = Start-Process -FilePath $output -ArgumentList $arguments -PassThru
         try {
             if (-not $process.WaitForExit(30000)) {
                 $process.Kill()

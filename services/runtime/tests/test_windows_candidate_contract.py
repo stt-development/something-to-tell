@@ -1,4 +1,5 @@
 """Manual Windows candidate definition, not evidence of a Windows build/run."""
+import json
 from pathlib import Path
 
 import yaml
@@ -44,7 +45,10 @@ def test_candidate_builds_verified_runtime_before_probes_and_nsis():
     assert "cargo test --locked" in script
     assert "--config $env:STT_RUNTIME_STAGE -- --locked" in script
     assert script.count("ConvertFrom-Json") >= 3
-    assert "type = 'offlineInstaller'" in script and "icon.ico" in script
+    config = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())
+    assert config["bundle"]["windows"]["webviewInstallMode"] == {"type": "downloadBootstrapper", "silent": True}
+    assert ".bundle.windows = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json" in script
+    assert "icon.ico" in script
     assert "perf:baseline" not in script and "benchmark_storage" not in script
 
 
@@ -59,6 +63,11 @@ def test_verification_preserves_provenance_and_hash_without_uploading_installer(
     assert len(uploads) == 1
     assert "dist/windows-candidate" not in uploads[0]["with"]["path"]
     assert "${{ runner.temp }}/package-verification.json" in uploads[0]["with"]["path"]
+    for value in (".bundle.windows.webviewInstallMode", "$webview.type -cne 'downloadBootstrapper'",
+                  "$webview.silent -ne $true", "webview_install_mode = $webview.type"):
+        assert value in script
+    assert "MicrosoftEdgeWebView2RuntimeInstallerX64.exe" not in script
+    assert "webview2_installer =" not in script
 
 
 def test_native_tests_receive_temporary_icon_before_compilation_without_source_overwrites():
@@ -94,3 +103,5 @@ def test_native_prerequisite_matrix_runs_with_real_nsis_before_delivery():
         assert value in tests
     assert "Start-Process -FilePath $output" in tests
     assert "Invoke-WebRequest" not in tests and "Start-Process 'https" not in tests
+    assert "@('terms-declined', 1603)" in tests and "@('terms-accepted', 0)" in tests
+    assert "'/ACCEPTWEBVIEW2TERMS=1'" in tests

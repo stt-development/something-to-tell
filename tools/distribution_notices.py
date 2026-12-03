@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+from html.parser import HTMLParser
 from http.client import IncompleteRead
 import io
 import json
@@ -144,6 +145,20 @@ def notice_bytes(data: bytes, recipe: dict) -> bytes:
             if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_TEXT:
                 raise ValueError("notice_patch_invalid")
             data = path.read_bytes()
+    elif kind == "json-field":
+        # Vendor terms are served as a structured, localized document, not a page scrape.
+        if len(data) > MAX_TEXT:
+            raise ValueError("notice_text_invalid")
+        document = json.loads(data)
+        field = recipe.get("field")
+        if (not isinstance(document, dict) or not isinstance(field, str)
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", field)
+                or not isinstance(recipe.get("locale"), str)
+                or not re.fullmatch(r"[a-z]{2}-[a-z]{2}", recipe["locale"])
+                or document.get("locale") != recipe.get("locale")
+                or not isinstance(document.get(field), str)):
+            raise ValueError("notice_json_field_invalid")
+        data = document[field].encode("utf-8")
     elif kind != "raw":
         raise ValueError("notice_format_invalid")
     transform = recipe.get("transform")
@@ -211,6 +226,78 @@ def application_notice(root: Path) -> bytes:
             + fenced_text(raw) + b"\n")
 
 
+class TermsText(HTMLParser):
+    """Plain installer presentation only; the original vendor HTML stays in notices."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            raise ValueError("notice_terms_active_content")
+        if tag in ("p", "div", "h1", "h2", "h3", "li", "br"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "div", "h1", "h2", "h3", "li"):
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+WINDOWS_TERMS = "licenses/WEBVIEW2_INSTALLATION_TERMS.txt"
+
+
+def windows_terms_payload(metadata: dict, texts: dict[str, bytes]) -> dict[str, bytes]:
+    setting = metadata.get("windows_runtime_terms")
+    if setting is None:
+        return {}
+    sha = checked_sha(setting["notice_sha256"])
+    if setting.get("locale") != "en-us" or sha not in texts:
+        raise ValueError("notice_windows_terms_unreviewed")
+    parser = TermsText()
+    parser.feed(texts[sha].decode("utf-8"))
+    parser.close()
+    paragraphs = [" ".join(line.split()) for line in "".join(parser.parts).splitlines() if line.strip()]
+    if not paragraphs:
+        raise ValueError("notice_windows_terms_empty")
+    cover = (
+        "SOMETHING TO TELL ENGINE - WINDOWS INSTALLATION AGREEMENT\n\n"
+        "Application. Something To Tell Engine is licensed under GPL-3.0-or-later. "
+        "See the full license and matching source directions in the bundled THIRD_PARTY_NOTICES.md. "
+        "This agreement does not add restrictions to your rights in the application under the GPL.\n\n"
+        "Separate component. By accepting the WebView2 terms on this page, you agree to the "
+        "Microsoft terms reproduced below for the WebView2 Runtime only. "
+        "If you redistribute that component, you must comply with those terms, including "
+        "the requirements for downstream agreement and notices.\n\n"
+        "WebView2 includes Microsoft Defender SmartScreen and collects/sends user information "
+        "to Microsoft. See https://aka.ms/privacy and "
+        "https://learn.microsoft.com/en-us/microsoft-edge/privacy-whitepaper#smartscreen .\n\n"
+        "Full vendor terms follow in their original English language. "
+        "The original HTML is also retained in THIRD_PARTY_NOTICES.md.\n\n"
+        "SOMETHING TO TELL ENGINE: УСЛОВИЯ УСТАНОВКИ В WINDOWS\n\n"
+        "Приложение. Something To Tell Engine распространяется по лицензии GPL-3.0-or-later. "
+        "Полный текст лицензии и ссылка на исходный код этой версии приведены в THIRD_PARTY_NOTICES.md. "
+        "Это соглашение не ограничивает права на приложение, предоставляемые GPL.\n\n"
+        "Отдельный компонент. Принимая условия WebView2 на этой странице, вы соглашаетесь "
+        "с приведёнными ниже условиями Microsoft только для WebView2 Runtime. "
+        "При его дальнейшем распространении необходимо соблюдать эти условия, в том числе требования "
+        "к согласию получателей и уведомлениям.\n\n"
+        "WebView2 включает Microsoft Defender SmartScreen и собирает/передаёт "
+        "сведения о пользователе Microsoft. Сведения о конфиденциальности: "
+        "https://aka.ms/privacy ; SmartScreen: "
+        "https://learn.microsoft.com/en-us/microsoft-edge/privacy-whitepaper#smartscreen .\n\n"
+        "Ниже приведены полные условия поставщика на английском языке. "
+        "Это уведомление не заменяет и не переводит соглашение Microsoft.\n\n"
+    )
+    # NSIS LicenseData detects its own encoding, independent of -INPUTCHARSET.
+    # Use an explicit BOM and Windows line endings for the native RichEdit page.
+    presentation = cover + "\n\n".join(paragraphs) + "\n"
+    return {WINDOWS_TERMS: presentation.replace("\n", "\r\n").encode("utf-8-sig")}
+
+
 def render(components: list[dict], texts: dict[str, bytes]) -> dict[str, bytes]:
     notices = [b"# Third-Party Notices\n\nGenerated from pinned legal inputs. "
                b"Conservative input scope is not a claim that every listed component is shipped.\n\n"]
@@ -274,35 +361,51 @@ def assemble(root: Path, manifest: Path, platform: str, reports: Path, cache: Pa
         data = input_bytes(metadata["inputs"][recipe["input"]], cache, fetch)
         texts[sha] = notice_bytes(data, recipe)
     payload = render(components, {sha: texts[sha] for sha in sorted(required)})
+    if platform == "windows":
+        payload.update(windows_terms_payload(metadata, {sha: texts[sha] for sha in sorted(required)}))
     payload["THIRD_PARTY_NOTICES.md"] = application + payload["THIRD_PARTY_NOTICES.md"]
     # Resolve everything before creating output, so failures never look complete.
     output.mkdir(parents=True, exist_ok=False)
     for name, data in payload.items():
-        (output / name).write_bytes(data)
+        path = output / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     return {"schema_version": 1, "platform": platform, "distribution_approved": False,
             "components": len(components), "texts": len(required),
             "files": {name: digest(data) for name, data in payload.items()}}
 
 
 def stage(output: Path, configuration: Path) -> None:
+    verify(output, output)
     config = json.loads(configuration.read_bytes())
     resources = config["bundle"].setdefault("resources", {})
     if not isinstance(resources, dict) or "licenses/" in resources.values():
         raise ValueError("notice_resource_conflict")
     resources[output.resolve().as_posix() + "/"] = "licenses/"
+    terms = output / WINDOWS_TERMS
+    if terms.is_file():
+        if config["bundle"].get("licenseFile"):
+            raise ValueError("notice_installer_license_conflict")
+        # Reuse Tauri's ordinary NSIS license page; never replace the root GPL file.
+        config["bundle"]["licenseFile"] = terms.resolve().as_posix()
     configuration.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def verify(output: Path, installed: Path) -> None:
     """Packaging parity only; never turn a candidate into an approved release."""
     expected_names = {"THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md"}
+    if (output / WINDOWS_TERMS).exists():
+        expected_names.add(WINDOWS_TERMS)
+    expected_directories = {"licenses"} if WINDOWS_TERMS in expected_names else set()
     for directory in (output, installed):
         if directory.is_symlink() or not directory.is_dir():
             raise ValueError("notice_payload_missing")
         paths = list(directory.rglob("*"))
-        if any(path.is_symlink() or not path.is_file() for path in paths):
+        if any(path.is_symlink() or not (path.is_file() or path.is_dir()) for path in paths):
             raise ValueError("notice_payload_invalid")
-        if {path.name for path in paths} != expected_names:
+        files = {path.relative_to(directory).as_posix() for path in paths if path.is_file()}
+        directories = {path.relative_to(directory).as_posix() for path in paths if path.is_dir()}
+        if files != expected_names or directories != expected_directories:
             raise ValueError("notice_payload_incomplete")
     for name in sorted(expected_names):
         raw = (output / name).read_bytes()

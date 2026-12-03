@@ -14,6 +14,8 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = {"linux": ("AppImage", "deb"), "macos": ("dmg",), "windows": ("exe",)}
 LOCKS = ("uv.lock", "pnpm-lock.yaml", "apps/desktop/src-tauri/Cargo.lock")
+SOURCE_REPOSITORY = "stt-development/something-to-tell-dependency-sources"
+SOURCE_DOCUMENTS = ("THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md")
 SIGNING = {"linux": "gpg-checksums", "macos": "adhoc",
            "windows": "self-signed-authenticode+gpg-checksums"}
 
@@ -31,11 +33,38 @@ def signing_review(entry: dict, platform: str) -> dict:
 
 def evidence_names(platform: str) -> tuple[str, ...]:
     names = ("runtime-native-provenance.json", "runtime-notice-evidence.json", "runtime-build-notices.json")
-    return names + (("appimage-library-packages.txt",) if platform == "linux" else ())
+    extra = {"linux": ("appimage-library-packages.txt",), "windows": ("package-verification.json",)}
+    return names + extra.get(platform, ())
 
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def source_assets(entry: dict, stem: str) -> dict[str, dict]:
+    """Only individually reviewed mandatory sources, never a dependency mega-archive."""
+    try:
+        from .distribution_notices import public_url
+    except ImportError:
+        from distribution_notices import public_url
+    sources = entry.get("required_sources", [])
+    if not isinstance(sources, list):
+        raise ValueError("release_source_recipe_invalid")
+    assets = {}
+    for item in sources:
+        if (not isinstance(item, dict) or set(item) != {"name", "url", "sha256", "component", "obligation"}
+                or not isinstance(item["name"], str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,159}", item["name"])
+                or not isinstance(item["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+                or any(not isinstance(item[key], str) or not item[key].strip()
+                       for key in ("component", "obligation", "url"))):
+            raise ValueError("release_source_recipe_invalid")
+        public_url(item["url"])
+        name = f"{stem}-SOURCE-{item['name']}"
+        if name in assets:
+            raise ValueError("release_source_recipe_duplicate")
+        assets[name] = item
+    return assets
 
 
 def version(root: Path) -> str:
@@ -78,11 +107,12 @@ def review(root: Path, platform: str) -> dict:
                 or not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha)):
             raise ValueError("release_notice_path_invalid")
     signing_review(entry, platform)
+    source_assets(entry, f"SomethingToTellEngine-{version(root)}-{platform}")
     return entry
 
 
-def verify_build(reports: Path, entry: dict, platform: str) -> None:
-    """Compare stable identities from existing reports; do not run another probe."""
+def build_identity(reports: Path, platform: str) -> str:
+    """Use the same stable input fingerprint for review preparation and verification."""
     native = json.loads((reports / "runtime-native-provenance.json").read_text())
     python = json.loads((reports / "runtime-notice-evidence.json").read_text())
     build = json.loads((reports / "runtime-build-notices.json").read_text())
@@ -101,8 +131,18 @@ def verify_build(reports: Path, entry: dict, platform: str) -> None:
     }
     if platform == "linux":
         identity["appimage_library_listing_sha256"] = digest(reports / "appimage-library-packages.txt")
-    sha = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    if sha != entry.get("build_identity_sha256"):
+    if platform == "windows":
+        record = json.loads((reports / "package-verification.json").read_text(encoding="utf-8-sig"))
+        # An earlier offline report is not evidence for the on-demand installer.
+        if record.get("webview_install_mode") != "downloadBootstrapper" or "webview2_installer" in record:
+            raise ValueError("release_webview2_install_mode_invalid")
+        identity["webview_install_mode"] = record["webview_install_mode"]
+    return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_build(reports: Path, entry: dict, platform: str) -> None:
+    """Compare current inputs to the reviewed fingerprint, never infer approval."""
+    if build_identity(reports, platform) != entry.get("build_identity_sha256"):
         raise ValueError("release_build_inputs_changed")
 
 
@@ -127,8 +167,40 @@ def api(endpoint: str):
     return json.loads(result.stdout)
 
 
+def verify_source_release(tag: str, stem: str, entry: dict, body: str, request) -> None:
+    """Require public, version-matched source downloads before any binary upload."""
+    url = f"https://github.com/{SOURCE_REPOSITORY}/releases/tag/{tag}"
+    if not isinstance(body, str) or f"Dependency sources: {url}" not in body.splitlines():
+        raise ValueError("release_source_link_missing")
+    prefix = f"repos/{SOURCE_REPOSITORY}"
+    if request(prefix).get("private") is not False:
+        raise ValueError("release_source_repository_not_public")
+    release = request(f"{prefix}/releases/tags/{tag}")
+    release_id = release.get("id")
+    if (release.get("tag_name") != tag or release.get("draft") is not False
+            or type(release_id) is not int or release_id <= 0):
+        raise ValueError("release_source_release_invalid")
+    expected = {name: item["sha256"] for name, item in source_assets(entry, stem).items()}
+    expected.update({f"{stem}-{name}": entry["files"][name] for name in SOURCE_DOCUMENTS})
+    # GitHub's release asset endpoint supplies the SHA-256 of the uploaded bytes.
+    page = 1
+    while True:
+        assets = request(f"{prefix}/releases/{release_id}/assets?per_page=100&page={page}")
+        for asset in assets:
+            name = asset.get("name")
+            if name in expected:
+                if asset.get("state") != "uploaded" or asset.get("digest") != "sha256:" + expected[name]:
+                    raise ValueError("release_source_asset_changed")
+                del expected[name]
+        if not expected:
+            return
+        if len(assets) < 100:
+            raise ValueError("release_source_assets_missing")
+        page += 1
+
+
 def gate(root: Path, platform: str, env: dict, request=api) -> dict:
-    review(root, platform)
+    entry = review(root, platform)
     repository = env.get("GITHUB_REPOSITORY", "")
     commit = env.get("STT_EXPECTED_COMMIT", "")
     release_id = env.get("STT_DRAFT_RELEASE_ID", "")
@@ -161,6 +233,7 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
     latest = max(eligible, key=lambda run: (run["run_number"], run["run_attempt"]))
     if latest.get("status") != "completed" or latest.get("conclusion") != "success":
         raise ValueError("release_functional_run_not_green")
+    verify_source_release(tag, f"SomethingToTellEngine-{version(root)}-{platform}", entry, release.get("body"), request)
     return release
 
 
@@ -174,6 +247,24 @@ def stage(root: Path, platform: str, configuration: Path) -> None:
         raise ValueError("release_notice_resource_conflict")
     resources[notices.as_posix() + "/"] = "licenses/"
     configuration.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def collect_sources(root: Path, platform: str, destination: Path, notices: Path, *, fetch=None) -> None:
+    """Prepare local files for the companion release, without contacting GitHub."""
+    entry = review(root, platform)
+    verify_notices(notices, entry)
+    stem = f"SomethingToTellEngine-{version(root)}-{platform}"
+    try:
+        from .distribution_notices import input_bytes, download
+    except ImportError:
+        from distribution_notices import input_bytes, download
+    destination.mkdir(parents=True, exist_ok=False)
+    for name, item in source_assets(entry, stem).items():
+        data = input_bytes({"url": item["url"], "sha256": item["sha256"]},
+                           root / "build/required-source-cache", fetch or download)
+        (destination / name).write_bytes(data)
+    for name in SOURCE_DOCUMENTS:
+        shutil.copyfile(notices / name, destination / f"{stem}-{name}")
 
 
 def collect(root: Path, platform: str, destination: Path, packages: list[Path], installed: Path, reports: Path) -> None:
@@ -200,8 +291,6 @@ def collect(root: Path, platform: str, destination: Path, packages: list[Path], 
         shutil.copyfile(material / "windows.cer", destination / f"{stem}.cer")
         shutil.copyfile(material / "windows-signature.json", destination / "build-evidence/windows-signature.json")
         verify_authenticode(destination, stem, entry)
-    for source in ("THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md"):
-        shutil.copyfile(installed / source, destination / f"{stem}-{source}")
     write_sums(destination, platform)
 
 
@@ -238,11 +327,6 @@ def verify_assets(root: Path, platform: str, directory: Path, *, signed=True) ->
         names.append(f"{stem}.cer")
         evidence.append("windows-signature.json")
         verify_authenticode(directory, stem, entry)
-    for source in ("THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md"):
-        target = f"{stem}-{source}"
-        if digest(directory / target) != entry["files"][source]:
-            raise ValueError("release_public_notice_changed")
-        names.append(target)
     sums = f"SHA256SUMS-{platform}.txt"
     if signed and platform != "macos":
         names.append(f"PREVIEW-SIGNING-KEY-{platform}.asc")
@@ -261,8 +345,7 @@ def verify_assets(root: Path, platform: str, directory: Path, *, signed=True) ->
     checksum_text = "".join(f"{digest(directory / name)}  {name}\n" for name in sorted(names))
     if (directory / sums).read_text(encoding="utf-8") != checksum_text:
         raise ValueError("release_asset_checksum_changed")
-    # Platform-distinct public legal filenames avoid concurrent platform uploads
-    # overwriting each other. Nested legal files remain inside the installers.
+    # Legal files stay inside the installers and on the companion release only.
     names.append(sums)
     if signed and platform != "macos":
         try:
@@ -289,11 +372,12 @@ def upload(root: Path, platform: str, directory: Path, env: dict, request=api, r
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("gate", "stage", "verify", "collect", "upload"))
+    parser.add_argument("command", choices=("gate", "stage", "verify", "collect", "collect-sources", "upload"))
     parser.add_argument("platform", choices=PLATFORMS)
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
-    counts = {"gate": 0, "stage": 1, "verify": 1, "collect": 3 + len(PLATFORMS[args.platform]), "upload": 1}
+    counts = {"gate": 0, "stage": 1, "verify": 1, "collect": 3 + len(PLATFORMS[args.platform]),
+              "collect-sources": 2, "upload": 1}
     if len(args.paths) != counts[args.command]:
         parser.error("incorrect path arguments")
     if args.command == "gate":
@@ -304,6 +388,8 @@ def main() -> None:
         verify_notices(args.paths[0], review(ROOT, args.platform))
     elif args.command == "collect":
         collect(ROOT, args.platform, args.paths[0], args.paths[3:], args.paths[1], args.paths[2])
+    elif args.command == "collect-sources":
+        collect_sources(ROOT, args.platform, *args.paths)
     else:
         upload(ROOT, args.platform, args.paths[0], os.environ)
 
