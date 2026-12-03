@@ -32,6 +32,11 @@ jobs:
       admission: ${{ steps.admit.outputs.admission }}
     steps:
       - uses: actions/checkout@v4
+        # Match the raw Windows lockfile hashes on this Ubuntu runner.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
       - name: Admit an explicitly requested tagged draft
@@ -218,6 +223,10 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4

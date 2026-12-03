@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tomllib
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = {"linux": ("AppImage", "deb"), "macos": ("dmg",), "windows": ("exe",)}
@@ -79,7 +80,7 @@ def version(root: Path) -> str:
     return values.pop()
 
 
-def review(root: Path, platform: str) -> dict:
+def approved_review(root: Path) -> dict:
     """An absent/unapproved review is a blocker, never an empty notice fallback."""
     path = root / "third_party/distribution-review.json"
     if not path.is_file() or path.is_symlink():
@@ -89,6 +90,11 @@ def review(root: Path, platform: str) -> dict:
             or record.get("distribution_approved") is not True
             or record.get("preview_signing_approved") is not True):
         raise ValueError("release_review_not_approved")
+    return record
+
+
+def review(root: Path, platform: str) -> dict:
+    record = approved_review(root)
     entry = record.get("platforms", {}).get(platform)
     if not isinstance(entry, dict) or entry.get("source_delivery_reviewed") is not True:
         raise ValueError("release_platform_review_missing")
@@ -162,6 +168,12 @@ def verify_notices(directory: Path, entry: dict) -> None:
 
 
 def api(endpoint: str):
+    companion = f"repos/{SOURCE_REPOSITORY}"
+    if endpoint == companion or endpoint.startswith(companion + "/"):
+        # A repository-scoped Actions token must not be needed to read the public sources.
+        request = Request(f"https://api.github.com/{endpoint}", headers={"Accept": "application/vnd.github+json"})
+        with urlopen(request, timeout=20) as response:
+            return json.load(response)
     # gh owns token handling; never interpolate user input into a shell command.
     result = subprocess.run(["gh", "api", endpoint], check=True, stdout=subprocess.PIPE, text=True)
     return json.loads(result.stdout)
@@ -227,8 +239,14 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
         raise ValueError("release_must_be_matching_tagged_preview_draft")
     if request(f"{prefix}/commits/{tag}").get("sha") != commit:
         raise ValueError("release_tag_moved")
-    # Require a complete successful functional run of this exact commit, not a PR
-    # head/merge with merely similar files or an older green run before a failure.
+    require_functional(repository, commit, request)
+    verify_source_release(tag, f"SomethingToTellEngine-{version(root)}-{platform}", entry, release.get("body"), request)
+    return release
+
+
+def require_functional(repository: str, commit: str, request=api) -> None:
+    # A PR merge check or an older green run cannot substitute for this commit.
+    prefix = f"repos/{repository}"
     runs = request(f"{prefix}/actions/workflows/functional-tests.yml/runs?head_sha={commit}&per_page=100")
     eligible = [run for run in runs.get("workflow_runs", [])
                 if run.get("head_sha") == commit
@@ -239,8 +257,6 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
     latest = max(eligible, key=lambda run: (run["run_number"], run["run_attempt"]))
     if latest.get("status") != "completed" or latest.get("conclusion") != "success":
         raise ValueError("release_functional_run_not_green")
-    verify_source_release(tag, f"SomethingToTellEngine-{version(root)}-{platform}", entry, release.get("body"), request)
-    return release
 
 
 def admission_id(root: Path, platform: str, env: dict) -> str:

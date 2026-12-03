@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from tools import draft_release as release
+from tools import start_preview
 
 ROOT = Path(__file__).parents[3]
 SHA = "a" * 40
@@ -173,6 +174,73 @@ def test_source_assets_can_span_github_pages(case):
     case.state["source_assets"][:0] = [{"name": f"other-{index}"} for index in range(100)]
     release.gate(case.root, "macos", case.env, case.request)
     assert case.calls[-1].endswith("per_page=100&page=2")
+
+
+@pytest.mark.parametrize("failure,error", [
+    ("non_tag_event", "release_preview_tag_push_required"),
+    ("old_main", "release_preview_tag_not_at_main"),
+    ("functional", "release_functional_run_not_green"),
+    ("source", "release_source_asset_changed"),
+    ("duplicate", "release_preview_already_exists"),
+    ("linux", "release_preview_platforms_invalid"),
+])
+def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, failure, error):
+    env = {**case.env, "GITHUB_EVENT_NAME": "push"}
+    if failure == "non_tag_event":
+        env["GITHUB_EVENT_NAME"] = "pull_request"
+    if failure == "functional":
+        case.state["runs"][0]["conclusion"] = "failure"
+    if failure == "source":
+        case.state["source_assets"][0]["digest"] = "sha256:" + "0" * 64
+    if failure == "linux":
+        case.record["platforms"]["linux"] = case.entry
+        put(case.review_path, case.record)
+
+    def request(endpoint):
+        if endpoint.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": "b" * 40 if failure == "old_main" else SHA}}
+        if "/releases?per_page=" in endpoint:
+            return [case.state["draft"]] if failure == "duplicate" else []
+        return case.request(endpoint)
+
+    writes = []
+    with pytest.raises(ValueError, match=error):
+        start_preview.start(case.root, env, request, lambda *args: writes.append(args))
+    assert not writes
+
+
+def test_preview_tag_starts_only_reviewed_builds_on_the_new_draft(case):
+    case.record["platforms"]["windows"] = deepcopy(case.entry)
+    put(case.review_path, case.record)
+    case.state["source_assets"].extend([
+        {**asset, "name": asset["name"].replace("-macos-", "-windows-")}
+        for asset in case.state["source_assets"]
+    ])
+    env = {**case.env, "GITHUB_EVENT_NAME": "push"}
+
+    def request(endpoint):
+        if endpoint.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": SHA}}
+        if "/releases?per_page=" in endpoint:
+            return []
+        return case.request(endpoint)
+
+    writes = []
+
+    def create(endpoint, payload):
+        writes.append((endpoint, payload))
+        if endpoint.endswith("/releases"):
+            return {"id": 123, "tag_name": payload["tag_name"], "draft": True, "prerelease": True}
+
+    assert start_preview.start(case.root, env, request, create) == 123
+    creation, *dispatches = writes
+    assert creation[1]["draft"] is creation[1]["prerelease"] is True
+    assert creation[1]["target_commitish"] == SHA
+    assert "Dependency sources: https://github.com/" + release.SOURCE_REPOSITORY in creation[1]["body"]
+    assert [endpoint.rsplit("/", 2)[-2] for endpoint, _ in dispatches] == ["macos-candidate.yml", "windows-candidate.yml"]
+    assert all(payload == {"ref": case.state["draft"]["tag_name"],
+                          "inputs": {"draft_release_id": "123", "expected_commit": SHA}}
+               for _, payload in dispatches)
 
 
 @pytest.mark.parametrize("key,value", [("GITHUB_EVENT_NAME", "pull_request"),

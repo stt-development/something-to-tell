@@ -137,6 +137,14 @@ job rechecks the draft before uploading. If a release run fails, rerun all
 jobs so the next attempt obtains fresh admission. PRs never run either
 privileged job.
 
+To start a new preview, first make the matching source release public and wait
+for Functional to pass on `main`. Push a `v<version>-preview.<number>` tag on
+that commit. The tag starts the draft workflow, which checks the review and
+companion source hashes, creates an unpublished prerelease, and dispatches the
+reviewed Windows/macOS builds. No separate platform dispatch is required.
+It refuses to reuse an existing release; if some builds did not start, use
+their manual workflows with the existing draft ID and commit to recover.
+
 Windows signing refuses execution outside an elevated disposable GitHub-hosted
 runner. Only on that VM it uses the machine Root store for the exact temporary
 signer, with cleanup; it never changes a user's Root policy or asks an installer
