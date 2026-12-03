@@ -540,7 +540,7 @@ def test_ci_generates_and_stages_before_packaging_without_uploading_on_pr(platfo
 
     root = Path(__file__).parents[3]
     workflow = yaml.safe_load((root / f".github/workflows/{platform}-candidate.yml").read_text())
-    native = next(job for name, job in workflow["jobs"].items() if name != "attach-draft")
+    native = workflow["jobs"][f"{platform}-candidate"]
     steps = native["steps"]
     generation = next(step for step in steps if f"distribution_notices.py {platform} --reports" in step.get("run", ""))
     assert "if" not in generation

@@ -131,6 +131,12 @@ digests to verify the matching public release, each required archive and both
 documents. The app draft receives only installers and verification files; its
 installers still contain the reviewed notices.
 
+On Windows and macOS, the release-only admission job reads the draft before
+the native build starts. The native job stays read-only, and the attachment
+job rechecks the draft before uploading. If a release run fails, rerun all
+jobs so the next attempt obtains fresh admission. PRs never run either
+privileged job.
+
 Windows signing refuses execution outside an elevated disposable GitHub-hosted
 runner. Only on that VM it uses the machine Root store for the exact temporary
 signer, with cleanup; it never changes a user's Root policy or asks an installer

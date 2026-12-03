@@ -70,6 +70,7 @@ def case(tmp_path):
     put(review_path, record)
     env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": "owner/repo",
            "GITHUB_SHA": SHA, "GITHUB_REF": "refs/tags/v0.1.0-preview.1",
+           "GITHUB_RUN_ID": "271", "GITHUB_RUN_ATTEMPT": "1",
            "STT_EXPECTED_COMMIT": SHA, "STT_DRAFT_RELEASE_ID": "42"}
     draft = {"id": 42, "tag_name": "v0.1.0-preview.1", "draft": True, "prerelease": True, "assets": []}
     run = {"head_sha": SHA, "event": "push", "head_repository": {"full_name": "owner/repo"},
@@ -112,6 +113,35 @@ def case(tmp_path):
 def test_matching_tagged_draft_is_admitted_without_mutating_github(case):
     assert release.gate(case.root, "macos", case.env, case.request)["id"] == 42
     assert len(case.calls) == 6
+
+
+def test_native_admission_is_issued_only_after_live_draft_checks(case):
+    with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+        release.require_admission(case.root, "macos", case.env)
+    case.state["draft"]["draft"] = False
+    with pytest.raises(ValueError, match="release_must_be_matching"):
+        release.admit(case.root, "macos", case.env, case.request)
+    case.state["draft"]["draft"] = True
+    case.env["STT_DRAFT_ADMISSION"] = release.admit(case.root, "macos", case.env, case.request)
+    calls = len(case.calls)
+    release.require_admission(case.root, "macos", case.env)
+    assert len(case.calls) == calls
+    with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+        release.require_admission(case.root, "windows", case.env)
+
+
+@pytest.mark.parametrize("env_patch", [
+    {"GITHUB_REPOSITORY": "owner/other"},
+    {"GITHUB_SHA": "b" * 40, "STT_EXPECTED_COMMIT": "b" * 40},
+    {"GITHUB_REF": "refs/tags/v0.1.0-preview.2"},
+    {"STT_DRAFT_RELEASE_ID": "43"},
+    {"GITHUB_RUN_ID": "272"},
+    {"GITHUB_RUN_ATTEMPT": "2"},
+])
+def test_native_admission_does_not_transfer_to_another_dispatch(case, env_patch):
+    case.env["STT_DRAFT_ADMISSION"] = release.admit(case.root, "macos", case.env, case.request)
+    with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+        release.require_admission(case.root, "macos", {**case.env, **env_patch})
 
 
 @pytest.mark.parametrize("failure,error", [
@@ -341,7 +371,22 @@ def test_pr_jobs_never_receive_release_write_or_upload_packages(platform):
     download = next(s for s in attach["steps"] if s.get("uses") == "actions/download-artifact@v4")
     assert download["with"]["name"] == packages["with"]["name"]
     scripts = "\n".join(s.get("run", "") for s in build["steps"])
-    assert scripts.index(f"draft_release.py gate {platform}") < scripts.index("scripts.build_desktop_runtime")
+    if platform == "linux":
+        assert scripts.index("draft_release.py gate linux") < scripts.index("scripts.build_desktop_runtime")
+    else:
+        admit = workflow["jobs"]["admit-draft"]
+        assert admit["permissions"] == {"contents": "write", "actions": "read"}
+        assert admit["if"] == "github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')"
+        assert admit["steps"][0]["with"]["persist-credentials"] == "false"
+        assert f"draft_release.py admit {platform}" in admit["steps"][1]["run"]
+        assert "secrets." not in str(admit)
+        assert build["needs"] == "admit-draft"
+        assert "needs.admit-draft.result == 'success'" in build["if"]
+        assert "needs.admit-draft.result == 'skipped'" in build["if"]
+        assert "inputs.draft_release_id == '' && inputs.expected_commit == ''" in build["if"]
+        assert build["env"]["STT_DRAFT_ADMISSION"] == "${{ needs.admit-draft.outputs.admission }}"
+        assert all("GH_TOKEN" not in s.get("env", {}) for s in build["steps"])
+        assert "draft_release.py gate" not in scripts
     assert scripts.index(f"distribution_notices.py {platform} --reports") < scripts.index("tauri.js build" if platform == "windows" else "tauri build")
     assert f"draft_release.py collect {platform}" in scripts
     assert "gh release create" not in str(workflow) and "gh release edit" not in str(workflow)

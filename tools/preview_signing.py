@@ -137,13 +137,14 @@ def main() -> None:
     parser.add_argument("path", type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    release.gate(root, args.platform, os.environ)
-    entry = release.review(root, args.platform)
     if args.command == "windows-installer":
         if args.platform != "windows":
             parser.error("Authenticode requires the Windows native job")
-        sign_windows(root, args.path, entry)
+        release.require_admission(root, args.platform, os.environ)
+        sign_windows(root, args.path, release.review(root, args.platform))
     else:
+        release.gate(root, args.platform, os.environ)
+        entry = release.review(root, args.platform)
         release.verify_assets(root, args.platform, args.path, signed=False)
         sign_gpg(args.path, args.platform, entry["signing"]["gpg_fingerprint"], os.environ)
         release.verify_assets(root, args.platform, args.path)

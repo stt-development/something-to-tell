@@ -21,7 +21,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}
 
 jobs:
+  admit-draft:
+    if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      admission: ${{ steps.admit.outputs.admission }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Admit an explicitly requested tagged draft
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          admission=$(python3 tools/draft_release.py admit macos)
+          printf 'admission=%s\n' "$admission" >> "$GITHUB_OUTPUT"
+
   macos-candidate:
+    needs: admit-draft
+    if: >-
+      !cancelled() && (needs.admit-draft.result == 'success' ||
+      (needs.admit-draft.result == 'skipped' && (github.event_name != 'workflow_dispatch' ||
+      (inputs.draft_release_id == '' && inputs.expected_commit == ''))))
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
@@ -31,6 +59,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
       STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
       STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
+      STT_DRAFT_ADMISSION: ${{ needs.admit-draft.outputs.admission }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure disposable runtime paths
@@ -50,11 +79,6 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # Match the standard-library notice/source input, rather than the runner's moving default.
       - uses: dtolnay/rust-toolchain@1.100.0
-      - name: Admit an explicitly requested tagged draft
-        if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python tools/draft_release.py gate macos
       - name: Assert native Apple Silicon and record tools
         run: |
           test "$(uname -m)" = arm64
@@ -132,10 +156,7 @@ jobs:
           shasum -a 256 "$destination/SomethingToTellEngine-arm64.dmg" > "$RUNNER_TEMP/package-SHA256SUMS"
       - name: Collect reviewed tagged-draft packages
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          python tools/draft_release.py gate macos
           python tools/draft_release.py collect macos "$RUNNER_TEMP/draft-packages" "$STT_FINAL_APP/Contents/Resources/licenses" "$RUNNER_TEMP" "$GITHUB_WORKSPACE/dist/macos-candidate/SomethingToTellEngine-arm64.dmg"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''

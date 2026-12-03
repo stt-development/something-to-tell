@@ -163,7 +163,7 @@ def verify_notices(directory: Path, entry: dict) -> None:
 
 def api(endpoint: str):
     # gh owns token handling; never interpolate user input into a shell command.
-    result = subprocess.run(["gh", "api", endpoint], check=True, capture_output=True, text=True)
+    result = subprocess.run(["gh", "api", endpoint], check=True, stdout=subprocess.PIPE, text=True)
     return json.loads(result.stdout)
 
 
@@ -199,8 +199,7 @@ def verify_source_release(tag: str, stem: str, entry: dict, body: str, request) 
         page += 1
 
 
-def gate(root: Path, platform: str, env: dict, request=api) -> dict:
-    entry = review(root, platform)
+def dispatch_context(root: Path, env: dict) -> tuple[str, str, str, str]:
     repository = env.get("GITHUB_REPOSITORY", "")
     commit = env.get("STT_EXPECTED_COMMIT", "")
     release_id = env.get("STT_DRAFT_RELEASE_ID", "")
@@ -210,14 +209,21 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
             or not re.fullmatch(r"[1-9][0-9]*", release_id)
             or commit != env.get("GITHUB_SHA")):
         raise ValueError("release_dispatch_invalid")
+    expected = re.escape("refs/tags/v" + version(root))
+    ref = env.get("GITHUB_REF", "")
+    if not re.fullmatch(expected + r"(?:-(?:alpha|beta|rc|preview)\.[0-9]+)?", ref):
+        raise ValueError("release_must_be_matching_tagged_preview_draft")
+    return repository, commit, release_id, ref.removeprefix("refs/tags/")
+
+
+def gate(root: Path, platform: str, env: dict, request=api) -> dict:
+    entry = review(root, platform)
+    repository, commit, release_id, tag = dispatch_context(root, env)
     prefix = f"repos/{repository}"
     release = request(f"{prefix}/releases/{release_id}")
-    tag = release.get("tag_name", "")
-    expected = re.escape("v" + version(root))
     if (release.get("id") != int(release_id) or release.get("draft") is not True
             or release.get("prerelease") is not True
-            or not re.fullmatch(expected + r"(?:-(?:alpha|beta|rc|preview)\.[0-9]+)?", tag)
-            or env.get("GITHUB_REF") != "refs/tags/" + tag):
+            or release.get("tag_name") != tag):
         raise ValueError("release_must_be_matching_tagged_preview_draft")
     if request(f"{prefix}/commits/{tag}").get("sha") != commit:
         raise ValueError("release_tag_moved")
@@ -235,6 +241,26 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
         raise ValueError("release_functional_run_not_green")
     verify_source_release(tag, f"SomethingToTellEngine-{version(root)}-{platform}", entry, release.get("body"), request)
     return release
+
+
+def admission_id(root: Path, platform: str, env: dict) -> str:
+    run = tuple(env.get(name, "") for name in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
+    if any(not re.fullmatch(r"[1-9][0-9]*", value) for value in run):
+        raise ValueError("release_admission_run_missing")
+    identity = (platform, *dispatch_context(root, env), *run)
+    return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+
+
+def admit(root: Path, platform: str, env: dict, request=api) -> str:
+    gate(root, platform, env, request)
+    return admission_id(root, platform, env)
+
+
+def require_admission(root: Path, platform: str, env: dict) -> None:
+    # The privileged job supplies this binding via needs; the native job has no
+    # token that can read draft releases. Uploads still revalidate against GitHub.
+    if env.get("STT_DRAFT_ADMISSION") != admission_id(root, platform, env):
+        raise ValueError("release_admission_missing_or_changed")
 
 
 def stage(root: Path, platform: str, configuration: Path) -> None:
@@ -372,21 +398,25 @@ def upload(root: Path, platform: str, directory: Path, env: dict, request=api, r
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("gate", "stage", "verify", "collect", "collect-sources", "upload"))
+    parser.add_argument("command", choices=("gate", "admit", "stage", "verify", "collect", "collect-sources", "upload"))
     parser.add_argument("platform", choices=PLATFORMS)
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
-    counts = {"gate": 0, "stage": 1, "verify": 1, "collect": 3 + len(PLATFORMS[args.platform]),
+    counts = {"gate": 0, "admit": 0, "stage": 1, "verify": 1, "collect": 3 + len(PLATFORMS[args.platform]),
               "collect-sources": 2, "upload": 1}
     if len(args.paths) != counts[args.command]:
         parser.error("incorrect path arguments")
     if args.command == "gate":
         gate(ROOT, args.platform, os.environ)
+    elif args.command == "admit":
+        print(admit(ROOT, args.platform, os.environ))
     elif args.command == "stage":
         stage(ROOT, args.platform, args.paths[0])
     elif args.command == "verify":
         verify_notices(args.paths[0], review(ROOT, args.platform))
     elif args.command == "collect":
+        if args.platform in ("macos", "windows"):
+            require_admission(ROOT, args.platform, os.environ)
         collect(ROOT, args.platform, args.paths[0], args.paths[3:], args.paths[1], args.paths[2])
     elif args.command == "collect-sources":
         collect_sources(ROOT, args.platform, *args.paths)
