@@ -29,6 +29,7 @@ SYSTEMS = {"linux": "Linux", "macos": "Darwin", "windows": "Windows"}
 MAX_INPUT = 128 * 1024 * 1024
 MAX_TEXT = 2 * 1024 * 1024
 MAX_REPORT = 16 * 1024 * 1024
+DOWNLOAD_RETRY_DELAYS = (5, 15, 40)
 HEADER = re.compile(rb"\A(?:\s*(?:/\*.*?\*/|//[^\n]*(?:\n|$)))+", re.S)
 
 
@@ -65,7 +66,8 @@ def download(url: str) -> bytes:
     request = Request(public_url(url), headers={
         "User-Agent": "SomethingToTellEngine-notice-builder/1.0 (+https://github.com/stt-development/something-to-tell)",
     })
-    for attempt in range(3):
+    for attempt in range(len(DOWNLOAD_RETRY_DELAYS) + 1):
+        final_attempt = attempt == len(DOWNLOAD_RETRY_DELAYS)
         try:
             with urlopen(request, timeout=60) as response:
                 # GitHub's public release assets redirect to expiring signed HTTPS
@@ -77,15 +79,15 @@ def download(url: str) -> bytes:
             return data
         except HTTPError as error:
             # Retry only temporary upstream failures, not missing/forbidden inputs.
-            if attempt == 2 or error.code not in (429, 500, 502, 503, 504):
+            if final_attempt or error.code not in (429, 500, 502, 503, 504):
                 raise ValueError(f"notice_input_http_{error.code}: {url}") from error
         except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
             reason = error.reason if isinstance(error, URLError) else error
-            if isinstance(reason, ssl.SSLCertVerificationError) or attempt == 2:
+            if isinstance(reason, ssl.SSLCertVerificationError) or final_attempt:
                 raise ValueError(f"notice_input_network_failed: {url}") from error
         # Idempotent public GET only. Hash validation happens after download and
         # is never retried, skipped or replaced with another source's bytes.
-        time.sleep(attempt + 1)
+        time.sleep(DOWNLOAD_RETRY_DELAYS[attempt])
     raise AssertionError("unreachable notice download attempt")
 
 
