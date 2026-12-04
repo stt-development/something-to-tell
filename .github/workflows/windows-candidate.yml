@@ -163,6 +163,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed' }
       - name: Verify fresh NSIS package without distributing binaries
         run: |
+          # Check the app launcher, not the installer or the embedded runtime.
+          uv run --group build python -c "import pefile; pe = pefile.PE('apps/desktop/src-tauri/target/release/something-to-tell-desktop.exe', fast_load=True); assert pe.OPTIONAL_HEADER.Subsystem == pefile.SUBSYSTEM_TYPE['IMAGE_SUBSYSTEM_WINDOWS_GUI'], 'Release launcher opens a console'"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows GUI subsystem verification failed' }
           ./tools/test-windows-prerequisites.ps1 -Compiler (Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe')
           $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*.exe')
           if ($installers.Count -ne 1) { throw 'Expected one fresh NSIS installer' }
