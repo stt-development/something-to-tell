@@ -22,22 +22,19 @@ def workflow(name):
     return yaml.load((WORKFLOWS / name).read_text(), Loader=yaml.BaseLoader)
 
 
-def test_automatic_workflows_separate_product_checks_from_build_only_packages():
-    automatic = []
-    for path in WORKFLOWS.glob("*.yml"):
-        triggers = workflow(path.name)["on"]
-        if "pull_request" in triggers or "push" in triggers:
-            automatic.append(path.name)
-    assert set(automatic) == {
+def test_automatic_workflows_separate_product_checks_from_preview_releases():
+    triggers = {path.name: workflow(path.name)["on"] for path in WORKFLOWS.glob("*.yml")}
+    assert {name for name, events in triggers.items() if "pull_request" in events} == {
         "functional-tests.yml", "windows-candidate.yml", "macos-candidate.yml", "linux-candidate.yml"
     }
-    for name in automatic:
-        if name != "functional-tests.yml":
-            assert "push" not in workflow(name)["on"]
+    assert {name: events["push"] for name, events in triggers.items() if "push" in events} == {
+        "functional-tests.yml": {"branches": ["main"]},
+        "preview-draft.yml": {"tags": ["v*-preview.*"]},
+    }
+    assert set(triggers["preview-draft.yml"]) == {"push"}
     current = workflow("functional-tests.yml")
     assert set(current["on"]) == {"pull_request", "push", "workflow_dispatch"}
     assert current["name"] == "Functional verification"
-    assert current["on"]["push"]["branches"] == ["main"]
     assert current["permissions"] == {"contents": "read"}
     assert current["jobs"]["ink"]["uses"] == "./.github/workflows/ink-export.yml"
     assert current["jobs"]["yarn"]["uses"] == "./.github/workflows/yarn-export.yml"
