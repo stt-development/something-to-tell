@@ -21,7 +21,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}
 
 jobs:
+  admit-draft:
+    if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      admission: ${{ steps.admit.outputs.admission }}
+    steps:
+      - uses: actions/checkout@v4
+        # Match the raw Windows lockfile hashes on this Ubuntu runner.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'true'
+        with:
+          persist-credentials: false
+      - name: Admit an explicitly requested tagged draft
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          admission=$(python3 tools/draft_release.py admit windows)
+          printf 'admission=%s\n' "$admission" >> "$GITHUB_OUTPUT"
+
   windows-candidate:
+    needs: admit-draft
+    if: >-
+      !cancelled() && (needs.admit-draft.result == 'success' ||
+      (needs.admit-draft.result == 'skipped' && (github.event_name != 'workflow_dispatch' ||
+      (inputs.draft_release_id == '' && inputs.expected_commit == ''))))
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -30,6 +63,7 @@ jobs:
     env:
       STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
       STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
+      STT_DRAFT_ADMISSION: ${{ needs.admit-draft.outputs.admission }}
     defaults:
       run:
         shell: pwsh
@@ -44,13 +78,6 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # Match the standard-library notice/source input, rather than the runner's moving default.
       - uses: dtolnay/rust-toolchain@1.100.0
-      - name: Admit an explicitly requested tagged draft
-        if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python tools/draft_release.py gate windows
-          if ($LASTEXITCODE -ne 0) { throw 'tagged draft admission failed' }
       - name: Assert native architecture and record tools
         run: |
           if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Native x64 runner required' }
@@ -150,7 +177,6 @@ jobs:
         timeout-minutes: 3
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
         env:
-          GH_TOKEN: ${{ github.token }}
           STT_WINDOWS_PFX_BASE64: ${{ secrets.STT_WINDOWS_PFX_BASE64 }}
           STT_WINDOWS_PFX_PASSWORD: ${{ secrets.STT_WINDOWS_PFX_PASSWORD }}
         run: |
@@ -160,11 +186,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'preview installer signing failed' }
       - name: Collect reviewed tagged-draft packages
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          python tools/draft_release.py gate windows
-          if ($LASTEXITCODE -ne 0) { throw 'tagged draft revalidation failed' }
           $installers = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*.exe')
           if ($installers.Count -ne 1) { throw 'Expected one fresh NSIS installer' }
           # Validate the actual resource input; installed NSIS acceptance remains manual.
@@ -201,6 +223,10 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4

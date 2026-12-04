@@ -1,0 +1,30 @@
+name: Start preview draft
+
+on:
+  push:
+    tags:
+      - 'v*-preview.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-draft-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  start:
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create the draft and dispatch reviewed platform builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/start_preview.py

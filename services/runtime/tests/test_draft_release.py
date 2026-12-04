@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from tools import draft_release as release
+from tools import start_preview
 
 ROOT = Path(__file__).parents[3]
 SHA = "a" * 40
@@ -70,6 +71,7 @@ def case(tmp_path):
     put(review_path, record)
     env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": "owner/repo",
            "GITHUB_SHA": SHA, "GITHUB_REF": "refs/tags/v0.1.0-preview.1",
+           "GITHUB_RUN_ID": "271", "GITHUB_RUN_ATTEMPT": "1",
            "STT_EXPECTED_COMMIT": SHA, "STT_DRAFT_RELEASE_ID": "42"}
     draft = {"id": 42, "tag_name": "v0.1.0-preview.1", "draft": True, "prerelease": True, "assets": []}
     run = {"head_sha": SHA, "event": "push", "head_repository": {"full_name": "owner/repo"},
@@ -114,6 +116,35 @@ def test_matching_tagged_draft_is_admitted_without_mutating_github(case):
     assert len(case.calls) == 6
 
 
+def test_native_admission_is_issued_only_after_live_draft_checks(case):
+    with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+        release.require_admission(case.root, "macos", case.env)
+    case.state["draft"]["draft"] = False
+    with pytest.raises(ValueError, match="release_must_be_matching"):
+        release.admit(case.root, "macos", case.env, case.request)
+    case.state["draft"]["draft"] = True
+    case.env["STT_DRAFT_ADMISSION"] = release.admit(case.root, "macos", case.env, case.request)
+    calls = len(case.calls)
+    release.require_admission(case.root, "macos", case.env)
+    assert len(case.calls) == calls
+    with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+        release.require_admission(case.root, "windows", case.env)
+
+
+@pytest.mark.parametrize("env_patch", [
+    {"GITHUB_REPOSITORY": "owner/other"},
+    {"GITHUB_SHA": "b" * 40, "STT_EXPECTED_COMMIT": "b" * 40},
+    {"GITHUB_REF": "refs/tags/v0.1.0-preview.2"},
+    {"STT_DRAFT_RELEASE_ID": "43"},
+    {"GITHUB_RUN_ID": "272"},
+    {"GITHUB_RUN_ATTEMPT": "2"},
+])
+def test_native_admission_does_not_transfer_to_another_dispatch(case, env_patch):
+    case.env["STT_DRAFT_ADMISSION"] = release.admit(case.root, "macos", case.env, case.request)
+    with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+        release.require_admission(case.root, "macos", {**case.env, **env_patch})
+
+
 @pytest.mark.parametrize("failure,error", [
     ("link", "link_missing"), ("private", "repository_not_public"),
     ("draft", "release_invalid"), ("tag", "release_invalid"),
@@ -143,6 +174,73 @@ def test_source_assets_can_span_github_pages(case):
     case.state["source_assets"][:0] = [{"name": f"other-{index}"} for index in range(100)]
     release.gate(case.root, "macos", case.env, case.request)
     assert case.calls[-1].endswith("per_page=100&page=2")
+
+
+@pytest.mark.parametrize("failure,error", [
+    ("non_tag_event", "release_preview_tag_push_required"),
+    ("old_main", "release_preview_tag_not_at_main"),
+    ("functional", "release_functional_run_not_green"),
+    ("source", "release_source_asset_changed"),
+    ("duplicate", "release_preview_already_exists"),
+    ("linux", "release_preview_platforms_invalid"),
+])
+def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, failure, error):
+    env = {**case.env, "GITHUB_EVENT_NAME": "push"}
+    if failure == "non_tag_event":
+        env["GITHUB_EVENT_NAME"] = "pull_request"
+    if failure == "functional":
+        case.state["runs"][0]["conclusion"] = "failure"
+    if failure == "source":
+        case.state["source_assets"][0]["digest"] = "sha256:" + "0" * 64
+    if failure == "linux":
+        case.record["platforms"]["linux"] = case.entry
+        put(case.review_path, case.record)
+
+    def request(endpoint):
+        if endpoint.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": "b" * 40 if failure == "old_main" else SHA}}
+        if "/releases?per_page=" in endpoint:
+            return [case.state["draft"]] if failure == "duplicate" else []
+        return case.request(endpoint)
+
+    writes = []
+    with pytest.raises(ValueError, match=error):
+        start_preview.start(case.root, env, request, lambda *args: writes.append(args))
+    assert not writes
+
+
+def test_preview_tag_starts_only_reviewed_builds_on_the_new_draft(case):
+    case.record["platforms"]["windows"] = deepcopy(case.entry)
+    put(case.review_path, case.record)
+    case.state["source_assets"].extend([
+        {**asset, "name": asset["name"].replace("-macos-", "-windows-")}
+        for asset in case.state["source_assets"]
+    ])
+    env = {**case.env, "GITHUB_EVENT_NAME": "push"}
+
+    def request(endpoint):
+        if endpoint.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": SHA}}
+        if "/releases?per_page=" in endpoint:
+            return []
+        return case.request(endpoint)
+
+    writes = []
+
+    def create(endpoint, payload):
+        writes.append((endpoint, payload))
+        if endpoint.endswith("/releases"):
+            return {"id": 123, "tag_name": payload["tag_name"], "draft": True, "prerelease": True}
+
+    assert start_preview.start(case.root, env, request, create) == 123
+    creation, *dispatches = writes
+    assert creation[1]["draft"] is creation[1]["prerelease"] is True
+    assert creation[1]["target_commitish"] == SHA
+    assert "Dependency sources: https://github.com/" + release.SOURCE_REPOSITORY in creation[1]["body"]
+    assert [endpoint.rsplit("/", 2)[-2] for endpoint, _ in dispatches] == ["macos-candidate.yml", "windows-candidate.yml"]
+    assert all(payload == {"ref": case.state["draft"]["tag_name"],
+                          "inputs": {"draft_release_id": "123", "expected_commit": SHA}}
+               for _, payload in dispatches)
 
 
 @pytest.mark.parametrize("key,value", [("GITHUB_EVENT_NAME", "pull_request"),
@@ -341,7 +439,22 @@ def test_pr_jobs_never_receive_release_write_or_upload_packages(platform):
     download = next(s for s in attach["steps"] if s.get("uses") == "actions/download-artifact@v4")
     assert download["with"]["name"] == packages["with"]["name"]
     scripts = "\n".join(s.get("run", "") for s in build["steps"])
-    assert scripts.index(f"draft_release.py gate {platform}") < scripts.index("scripts.build_desktop_runtime")
+    if platform == "linux":
+        assert scripts.index("draft_release.py gate linux") < scripts.index("scripts.build_desktop_runtime")
+    else:
+        admit = workflow["jobs"]["admit-draft"]
+        assert admit["permissions"] == {"contents": "write", "actions": "read"}
+        assert admit["if"] == "github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')"
+        assert admit["steps"][0]["with"]["persist-credentials"] == "false"
+        assert f"draft_release.py admit {platform}" in admit["steps"][1]["run"]
+        assert "secrets." not in str(admit)
+        assert build["needs"] == "admit-draft"
+        assert "needs.admit-draft.result == 'success'" in build["if"]
+        assert "needs.admit-draft.result == 'skipped'" in build["if"]
+        assert "inputs.draft_release_id == '' && inputs.expected_commit == ''" in build["if"]
+        assert build["env"]["STT_DRAFT_ADMISSION"] == "${{ needs.admit-draft.outputs.admission }}"
+        assert all("GH_TOKEN" not in s.get("env", {}) for s in build["steps"])
+        assert "draft_release.py gate" not in scripts
     assert scripts.index(f"distribution_notices.py {platform} --reports") < scripts.index("tauri.js build" if platform == "windows" else "tauri build")
     assert f"draft_release.py collect {platform}" in scripts
     assert "gh release create" not in str(workflow) and "gh release edit" not in str(workflow)

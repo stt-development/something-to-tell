@@ -27,7 +27,7 @@ def test_candidate_is_manual_native_x64_and_cannot_publish_release():
     for step in job["steps"]:
         if "secrets." in str(step):
             assert step["if"] == "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
-            assert set(step["env"]) == {"GH_TOKEN", "STT_WINDOWS_PFX_BASE64", "STT_WINDOWS_PFX_PASSWORD"}
+            assert set(step["env"]) == {"STT_WINDOWS_PFX_BASE64", "STT_WINDOWS_PFX_PASSWORD"}
             assert "preview_signing.py windows-installer windows" in step["run"]
     assert "continue-on-error" not in str(workflow)
     assert "gh release" not in commands() and "tauri-action" not in str(workflow)

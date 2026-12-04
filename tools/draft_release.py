@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tomllib
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = {"linux": ("AppImage", "deb"), "macos": ("dmg",), "windows": ("exe",)}
@@ -79,7 +80,7 @@ def version(root: Path) -> str:
     return values.pop()
 
 
-def review(root: Path, platform: str) -> dict:
+def approved_review(root: Path) -> dict:
     """An absent/unapproved review is a blocker, never an empty notice fallback."""
     path = root / "third_party/distribution-review.json"
     if not path.is_file() or path.is_symlink():
@@ -89,6 +90,11 @@ def review(root: Path, platform: str) -> dict:
             or record.get("distribution_approved") is not True
             or record.get("preview_signing_approved") is not True):
         raise ValueError("release_review_not_approved")
+    return record
+
+
+def review(root: Path, platform: str) -> dict:
+    record = approved_review(root)
     entry = record.get("platforms", {}).get(platform)
     if not isinstance(entry, dict) or entry.get("source_delivery_reviewed") is not True:
         raise ValueError("release_platform_review_missing")
@@ -162,8 +168,14 @@ def verify_notices(directory: Path, entry: dict) -> None:
 
 
 def api(endpoint: str):
+    companion = f"repos/{SOURCE_REPOSITORY}"
+    if endpoint == companion or endpoint.startswith(companion + "/"):
+        # A repository-scoped Actions token must not be needed to read the public sources.
+        request = Request(f"https://api.github.com/{endpoint}", headers={"Accept": "application/vnd.github+json"})
+        with urlopen(request, timeout=20) as response:
+            return json.load(response)
     # gh owns token handling; never interpolate user input into a shell command.
-    result = subprocess.run(["gh", "api", endpoint], check=True, capture_output=True, text=True)
+    result = subprocess.run(["gh", "api", endpoint], check=True, stdout=subprocess.PIPE, text=True)
     return json.loads(result.stdout)
 
 
@@ -199,8 +211,7 @@ def verify_source_release(tag: str, stem: str, entry: dict, body: str, request) 
         page += 1
 
 
-def gate(root: Path, platform: str, env: dict, request=api) -> dict:
-    entry = review(root, platform)
+def dispatch_context(root: Path, env: dict) -> tuple[str, str, str, str]:
     repository = env.get("GITHUB_REPOSITORY", "")
     commit = env.get("STT_EXPECTED_COMMIT", "")
     release_id = env.get("STT_DRAFT_RELEASE_ID", "")
@@ -210,19 +221,32 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
             or not re.fullmatch(r"[1-9][0-9]*", release_id)
             or commit != env.get("GITHUB_SHA")):
         raise ValueError("release_dispatch_invalid")
+    expected = re.escape("refs/tags/v" + version(root))
+    ref = env.get("GITHUB_REF", "")
+    if not re.fullmatch(expected + r"(?:-(?:alpha|beta|rc|preview)\.[0-9]+)?", ref):
+        raise ValueError("release_must_be_matching_tagged_preview_draft")
+    return repository, commit, release_id, ref.removeprefix("refs/tags/")
+
+
+def gate(root: Path, platform: str, env: dict, request=api) -> dict:
+    entry = review(root, platform)
+    repository, commit, release_id, tag = dispatch_context(root, env)
     prefix = f"repos/{repository}"
     release = request(f"{prefix}/releases/{release_id}")
-    tag = release.get("tag_name", "")
-    expected = re.escape("v" + version(root))
     if (release.get("id") != int(release_id) or release.get("draft") is not True
             or release.get("prerelease") is not True
-            or not re.fullmatch(expected + r"(?:-(?:alpha|beta|rc|preview)\.[0-9]+)?", tag)
-            or env.get("GITHUB_REF") != "refs/tags/" + tag):
+            or release.get("tag_name") != tag):
         raise ValueError("release_must_be_matching_tagged_preview_draft")
     if request(f"{prefix}/commits/{tag}").get("sha") != commit:
         raise ValueError("release_tag_moved")
-    # Require a complete successful functional run of this exact commit, not a PR
-    # head/merge with merely similar files or an older green run before a failure.
+    require_functional(repository, commit, request)
+    verify_source_release(tag, f"SomethingToTellEngine-{version(root)}-{platform}", entry, release.get("body"), request)
+    return release
+
+
+def require_functional(repository: str, commit: str, request=api) -> None:
+    # A PR merge check or an older green run cannot substitute for this commit.
+    prefix = f"repos/{repository}"
     runs = request(f"{prefix}/actions/workflows/functional-tests.yml/runs?head_sha={commit}&per_page=100")
     eligible = [run for run in runs.get("workflow_runs", [])
                 if run.get("head_sha") == commit
@@ -233,8 +257,26 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
     latest = max(eligible, key=lambda run: (run["run_number"], run["run_attempt"]))
     if latest.get("status") != "completed" or latest.get("conclusion") != "success":
         raise ValueError("release_functional_run_not_green")
-    verify_source_release(tag, f"SomethingToTellEngine-{version(root)}-{platform}", entry, release.get("body"), request)
-    return release
+
+
+def admission_id(root: Path, platform: str, env: dict) -> str:
+    run = tuple(env.get(name, "") for name in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
+    if any(not re.fullmatch(r"[1-9][0-9]*", value) for value in run):
+        raise ValueError("release_admission_run_missing")
+    identity = (platform, *dispatch_context(root, env), *run)
+    return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+
+
+def admit(root: Path, platform: str, env: dict, request=api) -> str:
+    gate(root, platform, env, request)
+    return admission_id(root, platform, env)
+
+
+def require_admission(root: Path, platform: str, env: dict) -> None:
+    # The privileged job supplies this binding via needs; the native job has no
+    # token that can read draft releases. Uploads still revalidate against GitHub.
+    if env.get("STT_DRAFT_ADMISSION") != admission_id(root, platform, env):
+        raise ValueError("release_admission_missing_or_changed")
 
 
 def stage(root: Path, platform: str, configuration: Path) -> None:
@@ -372,21 +414,25 @@ def upload(root: Path, platform: str, directory: Path, env: dict, request=api, r
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("gate", "stage", "verify", "collect", "collect-sources", "upload"))
+    parser.add_argument("command", choices=("gate", "admit", "stage", "verify", "collect", "collect-sources", "upload"))
     parser.add_argument("platform", choices=PLATFORMS)
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
-    counts = {"gate": 0, "stage": 1, "verify": 1, "collect": 3 + len(PLATFORMS[args.platform]),
+    counts = {"gate": 0, "admit": 0, "stage": 1, "verify": 1, "collect": 3 + len(PLATFORMS[args.platform]),
               "collect-sources": 2, "upload": 1}
     if len(args.paths) != counts[args.command]:
         parser.error("incorrect path arguments")
     if args.command == "gate":
         gate(ROOT, args.platform, os.environ)
+    elif args.command == "admit":
+        print(admit(ROOT, args.platform, os.environ))
     elif args.command == "stage":
         stage(ROOT, args.platform, args.paths[0])
     elif args.command == "verify":
         verify_notices(args.paths[0], review(ROOT, args.platform))
     elif args.command == "collect":
+        if args.platform in ("macos", "windows"):
+            require_admission(ROOT, args.platform, os.environ)
         collect(ROOT, args.platform, args.paths[0], args.paths[3:], args.paths[1], args.paths[2])
     elif args.command == "collect-sources":
         collect_sources(ROOT, args.platform, *args.paths)

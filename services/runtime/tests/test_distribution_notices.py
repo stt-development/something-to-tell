@@ -396,14 +396,35 @@ def test_transient_connection_reset_retries_a_bounded_get(monkeypatch):
     monkeypatch.setattr(notices, "urlopen", open_url)
     monkeypatch.setattr(notices.time, "sleep", delays.append)
     assert notices.download("https://example.com/archive") == b"supplier input"
-    assert len(attempts) == 3 and delays == [1, 2]
+    assert len(attempts) == 3 and delays == [5, 15]
+
+
+def test_snapshot_can_recover_after_three_transient_responses(monkeypatch, tmp_path):
+    url = "https://snapshot.ubuntu.com/ubuntu/archive"
+    payload = b"pinned supplier bytes"
+    delays = []
+    responses = iter((502, 503, 503, None))
+
+    def open_url(request, timeout):
+        assert request.full_url == url
+        code = next(responses)
+        if code:
+            raise HTTPError(url, code, "Temporary failure", {}, None)
+        response = io.BytesIO(payload)
+        response.geturl = lambda: url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", delays.append)
+    assert notices.input_bytes({"url": url, "sha256": notices.digest(payload)}, tmp_path) == payload
+    assert delays == [5, 15, 40]
 
 
 @pytest.mark.parametrize("error,expected_attempts", [
     (HTTPError("https://example.com/archive", 403, "Forbidden", {}, None), 1),
     (HTTPError("https://example.com/archive", 404, "Missing", {}, None), 1),
-    (HTTPError("https://example.com/archive", 503, "Unavailable", {}, None), 3),
-    (URLError(ConnectionResetError("synthetic reset")), 3),
+    (HTTPError("https://example.com/archive", 503, "Unavailable", {}, None), 4),
+    (URLError(ConnectionResetError("synthetic reset")), 4),
     (URLError(ssl.SSLCertVerificationError(1, "synthetic certificate failure")), 1),
 ])
 def test_retry_limit_never_waives_forbidden_inputs_or_tls_validation(monkeypatch, error, expected_attempts):
@@ -540,7 +561,7 @@ def test_ci_generates_and_stages_before_packaging_without_uploading_on_pr(platfo
 
     root = Path(__file__).parents[3]
     workflow = yaml.safe_load((root / f".github/workflows/{platform}-candidate.yml").read_text())
-    native = next(job for name, job in workflow["jobs"].items() if name != "attach-draft")
+    native = workflow["jobs"][f"{platform}-candidate"]
     steps = native["steps"]
     generation = next(step for step in steps if f"distribution_notices.py {platform} --reports" in step.get("run", ""))
     assert "if" not in generation
