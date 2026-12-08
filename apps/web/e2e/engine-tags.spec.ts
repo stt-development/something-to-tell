@@ -83,6 +83,20 @@ test("keeps the localized registry and owner tooltip inside the compact viewport
   await page.getByTitle("Проекты").click();
   const workspace = await openRegistry(page, "Идентификаторы экспорта");
 
+  for (const width of [1440, 1100, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const preview = workspace.getByRole("complementary", { name: "Предпросмотр сопоставления экспорта" });
+    const heading = preview.getByRole("heading");
+    // Measure the text itself: the heading box can fit while its contents overflow.
+    await expect.poll(() => heading.evaluate((element) => {
+      const bounds = element.closest("aside")!.getBoundingClientRect();
+      const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return [...range.getClientRects()].every((rect) => rect.left >= bounds.left && rect.right <= bounds.right);
+    })).toBe(true);
+  }
+  await page.setViewportSize({ width: 1024, height: 720 });
   await expect(workspace.getByLabel("Цель предпросмотра")).toBeVisible();
   await workspace.getByRole("button", { name: /Character\.MaraVale/ }).click();
   const ownerButton = workspace.getByRole("button", { name: "Открыть связанный элемент" });

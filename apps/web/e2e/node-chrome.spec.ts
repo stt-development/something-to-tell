@@ -9,8 +9,23 @@ const VIEWPORTS = [
   { width: 1440, height: 900 }
 ] as const;
 
+test("uses release rendering defaults despite old browser preferences", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const key of ["graph_card", "node_detail", "minimap"]) {
+      localStorage.setItem(`stt.canvas.${key}_experiment.v1`, "false");
+    }
+  });
+  await openAuroraFixture(page);
+  await page.getByRole("button", { name: "Quest: Smuggler Route", exact: true }).click();
+  await expect.poll(() => page.locator('[data-node-presentation="shell"]').count()).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Project settings", exact: true }).click();
+  const settings = page.getByRole("heading", { name: "Project settings", exact: true }).locator("../..");
+  await expect(settings.getByRole("group", { name: "On this device (experimental)" })).toHaveCount(0);
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }]) {
   test(`switches the device-local Graph card experiment live at ${viewport.width}`, async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("stt.test.canvas-experiments", "1"));
     await page.setViewportSize(viewport);
     await openAuroraFixture(page);
     await page.getByRole("button", { name: "Quest: Smuggler Route", exact: true }).click();
@@ -222,6 +237,7 @@ test("refreshes Consequence card target titles after an authored target edit", a
 
 for (const viewport of VIEWPORTS) {
   test(`keeps the complete node chrome matrix visible with full-detail rollback at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("stt.test.canvas-experiments", "1"));
     await page.setViewportSize(viewport);
     await openNodeChromeFixture(page);
     await useFullDetailRollback(page);

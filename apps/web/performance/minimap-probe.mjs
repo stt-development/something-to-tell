@@ -65,6 +65,7 @@ try {
     await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
     expect((await page.request.get(`${config.url}/api/project-sessions/${session.sessionId}/history`)).status()).toBe(404); report.released_sessions++;
   };
+  await page.addInitScript(() => sessionStorage.setItem("stt.test.canvas-experiments", "1"));
   persist("open"); await page.goto(config.url); const first = await open(), source = first.initial.document;
   await page.route("**/api/**", blockWrites); await settings(APPROVED_MINIMAP_DEFAULT, true);
   await page.locator(".react-flow__controls-fitview").click(); const initial = await snapshot("graph_fit");

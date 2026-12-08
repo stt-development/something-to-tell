@@ -34,6 +34,7 @@ import { AgentMemoryManager } from "./AgentMemoryManager";
 import type { AgentMemoryDraftSeed } from "../../components/AgentMemoryDisclosure";
 import { StyleProfileManager } from "./StyleProfileManager";
 import { CanvasRenderingExperimentControl } from "./CanvasRenderingExperimentControl";
+import { canvasExperimentHarnessEnabled } from "../graph/canvasRenderingExperiment";
 
 export function ProjectSettingsFields({
   activeSessionId,
@@ -396,7 +397,7 @@ export function ProjectSettingsDialog({
           {tr("common.description")}
           <textarea className="mt-1 min-h-24 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onChange={(event) => setDescription(event.target.value)} value={description} />
         </label>
-        <CanvasRenderingExperimentControl />
+        {import.meta.env.DEV && canvasExperimentHarnessEnabled() ? <CanvasRenderingExperimentControl /> : null}
         <button className="inline-flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" onClick={() => setSchemaOpen(true)} type="button">
           <Database size={16} aria-hidden="true" />{tr("storageAdmin.title")}
         </button>

@@ -843,6 +843,7 @@ it("reports a failed save without advancing the observed revision", async () => 
     });
     fireEvent.click(screen.getByTitle("Close project"));
     expect(screen.getByRole("heading", { name: "Unsaved changes" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The project could not be saved.");
     const workspaceRender = vi.spyOn(workspaceState, "useWorkspaceState");
     act(() => useGraphStore.getState().setProjectSessionState({
       ...useGraphStore.getState().activeProjectSession!, save_error: "Updated save failure detail"
