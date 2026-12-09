@@ -3,7 +3,16 @@ import { useSyncExternalStore } from "react";
 export const GRAPH_CARD_EXPERIMENT_KEY = "stt.canvas.graph_card_experiment.v1";
 export const NODE_DETAIL_EXPERIMENT_KEY = "stt.canvas.node_detail_experiment.v1";
 export const MINIMAP_EXPERIMENT_KEY = "stt.canvas.minimap_experiment.v1";
+const EXPERIMENT_HARNESS_KEY = "stt.test.canvas-experiments";
 type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
+
+/** Only explicitly opted-in dev browsers and unit tests can override release defaults. */
+export function canvasExperimentHarnessEnabled(): boolean {
+  if (import.meta.env.MODE === "test") return true;
+  if (!import.meta.env.DEV) return false;
+  try { return globalThis.sessionStorage.getItem(EXPERIMENT_HARNESS_KEY) === "1"; }
+  catch { return false; }
+}
 
 /** Owns one device preference, never project state, history or runtime writes. */
 export function createCanvasExperimentPreference(key: string, readStorage: () => PreferenceStorage | undefined) {
@@ -37,9 +46,10 @@ export function createCanvasExperimentPreference(key: string, readStorage: () =>
 }
 
 export const createGraphCardExperiment = (readStorage: () => PreferenceStorage | undefined) => createCanvasExperimentPreference(GRAPH_CARD_EXPERIMENT_KEY, readStorage);
-const preference = createGraphCardExperiment(() => globalThis.localStorage);
-const detailPreference = createCanvasExperimentPreference(NODE_DETAIL_EXPERIMENT_KEY, () => globalThis.localStorage);
-const minimapPreference = createCanvasExperimentPreference(MINIMAP_EXPERIMENT_KEY, () => globalThis.localStorage);
+const readHarnessStorage = () => canvasExperimentHarnessEnabled() ? globalThis.localStorage : undefined;
+const preference = createGraphCardExperiment(readHarnessStorage);
+const detailPreference = createCanvasExperimentPreference(NODE_DETAIL_EXPERIMENT_KEY, readHarnessStorage);
+const minimapPreference = createCanvasExperimentPreference(MINIMAP_EXPERIMENT_KEY, readHarnessStorage);
 const serverDefault = () => null;
 export const setGraphCardExperimentEnabled = preference.setEnabled;
 export const setNodeDetailExperimentEnabled = detailPreference.setEnabled;

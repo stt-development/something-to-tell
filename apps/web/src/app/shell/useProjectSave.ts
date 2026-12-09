@@ -1,5 +1,6 @@
 import type { ProjectSessionState } from "@something-to-tell/contracts/project-session";
 import { useCallback, useLayoutEffect, useRef } from "react";
+import { localizeRuntimeError } from "../../localization/i18n";
 import { RuntimeApiError, type createRuntimeApiClient } from "../../runtime/apiClient";
 import { useGraphStore } from "../../state/graphStore";
 
@@ -78,7 +79,7 @@ export function useProjectSave(sessionId: string | null, persistence: ProjectSav
         if (isCurrent()) {
           const latest = useGraphStore.getState().activeProjectSession!;
           state.setProjectSessionState({ ...latest, save_status: "error",
-            save_error: error instanceof Error ? error.message : "Project save failed" });
+            save_error: localizeRuntimeError(error, "errors.projectSaveFailed") });
         }
         return false;
       }

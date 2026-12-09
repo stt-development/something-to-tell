@@ -392,7 +392,9 @@ export function BuildWorldDialog({ onClose, onCreate }: { onClose: () => void; o
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (title.trim()) onCreate({ kind, title: title.trim(), summary: summary.trim(), tags: [] });
+          // Match canvas creation when the author accepts the starter defaults.
+          const nodeTitle = title.trim() || tr("authoring.newNodeNamed", { kind: displayNodeKind(kind) });
+          onCreate({ kind, title: nodeTitle, summary: summary.trim(), tags: [] });
         }}
       >
         <label className="block text-sm font-semibold text-slate-700">

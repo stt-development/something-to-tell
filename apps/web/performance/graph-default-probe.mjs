@@ -72,6 +72,7 @@ try {
     report.released_sessions++;
   };
 
+  await page.addInitScript(() => sessionStorage.setItem("stt.test.canvas-experiments", "1"));
   persist("open"); await page.goto(config.url);
   const first = await open(), source = first.initial.document;
   const target = source.nodes.find((node) => node.type === "Lore" && !source.placements.some((p) => p.canonical_node_id === node.id));

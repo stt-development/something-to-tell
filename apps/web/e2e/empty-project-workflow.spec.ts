@@ -81,6 +81,21 @@ test("builds world content before explicitly creating a Story Flow", async ({ pa
   await page.screenshot({ path: "/tmp/p37-worldbuilding-first-minimum-desktop.png" });
 });
 
+test("creates the default Lore node without entering an optional name", async ({ page, projectDirectory }) => {
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const projectDialog = page.getByRole("heading", { name: "Create project" }).locator("../..");
+  await projectDialog.getByLabel("Parent directory").fill(projectDirectory);
+  await projectDialog.getByLabel("Name").fill(uniqueProjectName("Default Lore"));
+  await projectDialog.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Build world" }).click();
+  const world = page.getByRole("heading", { name: "Build world" }).locator("../..");
+  await expect(world.getByLabel("Name")).toHaveValue("");
+  await world.getByRole("button", { name: "Create node" }).click();
+  await expect(world).toBeHidden();
+  await expect(page.getByRole("button", { name: "Lore: Lore node", exact: true })).toBeVisible();
+});
+
 test("creates a Scene-first project without overlapping desktop controls", async ({ page, projectDirectory }) => {
   const projectName = uniqueProjectName("Browser Aurora");
   await page.goto("http://127.0.0.1:1420");
@@ -116,6 +131,16 @@ test("creates a Scene-first project without overlapping desktop controls", async
     expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
   }
   await page.screenshot({ path: "/tmp/p37-empty-project-scene.png" });
+
+  // Verify Save on Close through the real runtime, not fixture teardown.
+  await page.getByTitle("Close project").click();
+  const confirmation = page.getByRole("heading", { name: "Unsaved changes" }).locator("../..");
+  const saved = page.waitForResponse((response) =>
+    /\/api\/project-sessions\/[^/]+\/save$/.test(response.url()) && response.request().method() === "POST");
+  await confirmation.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await saved;
+  expect(result.ok(), await result.text()).toBe(true);
+  await expect(page.getByRole("button", { name: "Create", exact: true })).toBeVisible();
 });
 
 /** Card entry/boundary actions preserve canonical sources and persist current Scene details. */

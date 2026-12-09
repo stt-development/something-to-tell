@@ -56,8 +56,10 @@
 .engine-tags-owner-link:hover { border-color: #94a3b8; background: #f8fafc; }
 .engine-tags-preview { border-left: 1px solid #e2e8f0; background: #fff; }
 .engine-tags-preview-title { align-items: stretch; flex-direction: column; margin-bottom: 12px; }
-.engine-tags-preview-title h3 { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.engine-tags-preview-title select { width: 100%; }
+/* The translated label must wrap inside its column without shrinking either icon. */
+.engine-tags-preview-title h3 { display: flex; min-width: 0; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.engine-tags-preview-title h3 > svg { flex: none; }
+.engine-tags-preview-title select { width: 100%; max-width: 100%; }
 .engine-tags-preview-count { font-weight: 700; }
 .engine-tags-diagnostic, .engine-tags-omission { border-left: 3px solid #f59e0b; background: #fffbeb; padding: 6px 8px; font-size: 11px !important; }
 .engine-tags-omission { border-color: #94a3b8; background: #f8fafc; }
