@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import OperationalError
-from services.runtime.stt_runtime import schema_upgrade
 
 from services.runtime.stt_runtime.app import create_app
 from services.runtime.stt_runtime.project_format.service import create_project_folder
@@ -143,7 +142,7 @@ def test_upgrade_http_failure_never_reports_completed_and_retains_true_sql_outco
         with monkeypatch.context() as patch:
             patch.setattr(profiles, "create_engine", lambda *_: engine)
             if failure == "ddl":
-                patch.setattr(schema_upgrade.command, "upgrade", fail_ddl)
+                patch.setattr(command, "upgrade", fail_ddl)
             else:
                 patch.setattr(engine.dialect, "do_commit", lost_ack)
             response = client.post(EXECUTE, headers=HEADERS, json=request)

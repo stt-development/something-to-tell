@@ -3,6 +3,10 @@ use super::*;
 use std::fs;
 use std::sync::OnceLock;
 
+#[path = "../../tests/fixtures/runtime_child.rs"]
+#[allow(dead_code)]
+mod fixture_child;
+
 struct Resources(PathBuf);
 
 fn fixture_binary() -> &'static PathBuf {
@@ -42,7 +46,9 @@ impl Resources {
         } else {
             "stt-runtime"
         };
-        fs::copy(fixture_binary(), root.join("runtime").join(name)).unwrap();
+        // All paths are under the same temp directory. A hard link avoids
+        // executing a file a concurrent Linux spawn could still hold writable.
+        fs::hard_link(fixture_binary(), root.join("runtime").join(name)).unwrap();
         Self(root)
     }
     fn assert_listener_released(&self) {

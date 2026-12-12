@@ -78,7 +78,7 @@ def test_late_failure_rolls_back_entire_schema_without_reviving_claim(source, mo
             config.attributes["connection"].execute(text("SELECT 1/0"))
         elif failure == "postcondition":
             config.attributes["connection"].execute(text("DROP TABLE agent_memories"))
-    monkeypatch.setattr(provisioning.command, "upgrade", upgrade)
+    monkeypatch.setattr(command, "upgrade", upgrade)
     def refuse_commit(_):
         raise RuntimeError("injected-before-commit")
     if failure == "commit":
@@ -110,7 +110,7 @@ def test_stale_catalog_current_schema_and_rebound_profile_never_run_ddl(source, 
             return original_capture(*args).model_copy(update={"authority_fingerprint": "e" * 64})
         monkeypatch.setattr(provisioning, "_capture", changed)
     migrate = Mock(side_effect=AssertionError("unexpected DDL"))
-    monkeypatch.setattr(provisioning.command, "upgrade", migrate)
+    monkeypatch.setattr(command, "upgrade", migrate)
     with pytest.raises(ProjectSessionError, match="remote_schema_plan_stale"):
         provisioning.execute_provisioning(profiles, folder, request, plans)
     migrate.assert_not_called()
@@ -157,7 +157,7 @@ def test_independent_admins_wait_then_reobserve_without_duplicate_ddl(source, mo
             assert release.wait(5)
         return result
     monkeypatch.setattr(profiles, "create_engine", engine)
-    monkeypatch.setattr(provisioning.command, "upgrade", upgrade)
+    monkeypatch.setattr(command, "upgrade", upgrade)
     monkeypatch.setattr(provisioning, "_capture", capture)
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="first") as a, ThreadPoolExecutor(max_workers=1, thread_name_prefix="second") as b:
         winner = a.submit(provisioning.execute_provisioning, profiles, folder, first_request, first)
