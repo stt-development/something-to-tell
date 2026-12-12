@@ -1,16 +1,21 @@
 """Observational schema compatibility, not migration or write authorization."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from contextlib import contextmanager
 from datetime import datetime
 import re
+from typing import TYPE_CHECKING
 
-from alembic.script import ScriptDirectory
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import Column, Engine, MetaData, String, Table, inspect, select, text
 
 from .db.base import Base, import_model_metadata
 from .schemas.remote_storage import RemoteSchemaRevision, RemoteSchemaStatus
+
+if TYPE_CHECKING:
+    from alembic.script import ScriptDirectory
 
 
 @dataclass(frozen=True)

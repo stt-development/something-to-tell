@@ -133,3 +133,30 @@ def test_production_ignores_dotenv_and_development_overrides(tmp_path, monkeypat
     assert settings.host == "127.0.0.1" and settings.port == 0
     assert settings.docs_enabled is False and settings.reload is False
     assert "http://localhost:1420" not in settings.allowed_origins
+
+
+def test_desktop_startup_does_not_load_migration_or_postgres_drivers(tmp_path):
+    # A fresh interpreter is necessary: other lifecycle tests import Alembic.
+    code = """
+import sys
+from pathlib import Path
+from services.runtime.stt_runtime.app import create_app
+from services.runtime.stt_runtime.desktop_runtime import _production_settings
+
+root = Path(sys.argv[1])
+settings = _production_settings().model_copy(update={
+    "storage_profiles_file": root / "profiles.json",
+    "storage_master_key_file": root / "key",
+    "canon_provider_profiles_file": root / "providers.enc",
+})
+app = create_app(settings, desktop_token="test")
+assert "alembic" not in sys.modules and "psycopg" not in sys.modules
+registry = app.state.project_sessions
+created = registry.create(root / "Probe.narrative", "Startup probe")
+assert "alembic.command" in sys.modules and "psycopg" not in sys.modules
+registry.close(created.session.session_id)
+"""
+    subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path)], cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(ROOT)}, timeout=30, check=True,
+    )

@@ -10,7 +10,14 @@ use std::time::{Duration, Instant};
 
 const VERSION: u8 = 1;
 const MAX_FRAME: u64 = 4096;
-const READY_SECONDS: u64 = 15;
+const DEFAULT_READY_SECONDS: u64 = 15;
+// Cold FUSE startup on a slow Linux host can take longer to import the runtime.
+const LINUX_READY_SECONDS: u64 = 60;
+const READY_SECONDS: u64 = if cfg!(target_os = "linux") {
+    LINUX_READY_SECONDS
+} else {
+    DEFAULT_READY_SECONDS
+};
 const STOP_SECONDS: u64 = 10;
 const FAILURE: &str = "desktop_runtime_unavailable";
 

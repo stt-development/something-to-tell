@@ -1,6 +1,5 @@
 """Backup-reviewed upgrade coordination; never reopen accounts or infer recovery."""
 
-from alembic import command
 from sqlalchemy import inspect, text
 
 from .project_session.errors import ProjectSessionError
@@ -12,6 +11,8 @@ from .storage_inspection import inspect_storage_connection, storage_profile_engi
 
 def execute_upgrade(profiles, folder, request, plans):
     """Keep a committed maintenance marker on any unverified/failed upgrade."""
+    from alembic import command
+
     with storage_profile_engine(profiles, folder.path, request.profile_id) as (engine, profile, scripts):
         with schema_admin_connection(engine) as connection:
             before = _capture(connection, scripts, folder, request.profile_id, profile.tls_policy)

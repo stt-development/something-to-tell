@@ -1,7 +1,6 @@
 """Compose profile-owned connections with observational schema inspection only."""
 
 from contextlib import contextmanager
-from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -46,6 +45,8 @@ def inspect_storage_connection(connection, scripts, tls_policy):
 @contextmanager
 def storage_profile_engine(profiles, project_path, profile_id):
     """Own only profile resolution, engine disposal and redaction, not transactions."""
+    from alembic.script import ScriptDirectory
+
     engine = None
     try:
         profile = profiles.resolve(profile_id, project_path)

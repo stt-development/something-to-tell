@@ -1,7 +1,5 @@
 """Execute one reviewed empty-schema plan; never open projects or upgrade legacy data."""
 
-from alembic import command
-
 from .project_session.errors import ProjectSessionError
 from .schema_plan_context import capture_schema_plan_context_connection
 from .schema_admin_transaction import schema_admin_connection
@@ -10,6 +8,8 @@ from .storage_inspection import inspect_storage_connection, storage_profile_engi
 
 def execute_provisioning(profiles, folder, request, plans):
     """Commit only a complete exact target; a claimed plan never revives on failure."""
+    from alembic import command
+
     with storage_profile_engine(profiles, folder.path, request.profile_id) as (engine, profile, scripts):
         with schema_admin_connection(engine) as connection:
             before = _capture(connection, scripts, folder, request.profile_id, profile.tls_policy)

@@ -93,7 +93,7 @@ def test_missing_backup_never_sets_maintenance_or_runs_ddl(source, monkeypatch):
     engine, _, folder, profiles = source
     plans, request, _ = prepare(source, backup=False)
     migrate = Mock(side_effect=AssertionError("unexpected migration"))
-    monkeypatch.setattr(upgrade.command, "upgrade", migrate)
+    monkeypatch.setattr(command, "upgrade", migrate)
     with pytest.raises(ProjectSessionError, match="remote_schema_backup_required"):
         upgrade.execute_upgrade(profiles, folder, request, plans)
     migrate.assert_not_called()
@@ -111,7 +111,7 @@ def test_failed_ddl_restores_data_and_retains_existing_committed_maintenance(sou
         real_upgrade(config, target)
         if target == context.target_schema_revision:
             config.attributes["connection"].execute(text("SELECT 1/0"))
-    monkeypatch.setattr(upgrade.command, "upgrade", fail)
+    monkeypatch.setattr(command, "upgrade", fail)
     with pytest.raises(ProjectSessionError, match="remote_storage_unavailable"):
         upgrade.execute_upgrade(profiles, folder, request, plans)
     assert authored(engine) == before
@@ -132,7 +132,7 @@ def test_postcondition_failure_leaves_maintenance_and_requires_explicit_recovery
     def incomplete(config, target):
         real_upgrade(config, target)
         config.attributes["connection"].execute(text("ALTER TABLE nodes DROP COLUMN title"))
-    monkeypatch.setattr(upgrade.command, "upgrade", incomplete)
+    monkeypatch.setattr(command, "upgrade", incomplete)
     with pytest.raises(ProjectSessionError, match="remote_schema_partial"):
         upgrade.execute_upgrade(profiles, folder, request, plans)
     observed = capture_schema_plan_context(profiles, folder, "audit")
@@ -179,7 +179,7 @@ def test_new_client_after_marker_commit_is_detected_before_any_ddl(source, monke
         clients.append(other.connect())
     migrate = Mock(side_effect=AssertionError("DDL despite new client"))
     monkeypatch.setattr(upgrade, "_commit_maintenance", marker)
-    monkeypatch.setattr(upgrade.command, "upgrade", migrate)
+    monkeypatch.setattr(command, "upgrade", migrate)
     try:
         with pytest.raises(ProjectSessionError, match="remote_schema_busy"):
             upgrade.execute_upgrade(profiles, folder, request, plans)
@@ -242,7 +242,7 @@ def test_parallel_upgrade_attempts_do_not_bypass_busy_and_only_one_plan_executes
         except ProjectSessionError as error:
             return error.code
         return "completed"
-    monkeypatch.setattr(upgrade.command, "upgrade", migrate)
+    monkeypatch.setattr(command, "upgrade", migrate)
     try:
         with blocker.connect(), ThreadPoolExecutor(max_workers=2) as pool:
             a = pool.submit(attempt, first, request_a)
@@ -270,7 +270,7 @@ def test_changed_incompatible_source_never_reaches_migration(source, monkeypatch
             connection.execute(text("UPDATE alembic_version SET version_num=:revision"), {"revision": value})
     engine.dispose()
     migrate = Mock(side_effect=AssertionError("incompatible upgrade executed"))
-    monkeypatch.setattr(upgrade.command, "upgrade", migrate)
+    monkeypatch.setattr(command, "upgrade", migrate)
     with pytest.raises(ProjectSessionError, match="remote_schema_plan_stale"):
         upgrade.execute_upgrade(profiles, folder, request, plans)
     migrate.assert_not_called()

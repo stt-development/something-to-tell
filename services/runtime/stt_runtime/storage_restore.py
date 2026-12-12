@@ -6,7 +6,6 @@ must already be established; this module neither changes roles nor lifts fences.
 
 from uuid import uuid4
 
-from alembic.script import ScriptDirectory
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
@@ -75,6 +74,8 @@ def _validate_records(connection, rows):
 
 def reset_restored_generations(engine, *, expected_database: str, confirmed: bool = False):
     """One bounded atomic operator action; uncertainty retains maintenance."""
+    from alembic.script import ScriptDirectory
+
     _require(confirmed is True and isinstance(expected_database, str) and bool(expected_database.strip()))
     with schema_admin_connection(engine) as connection:
         _require(connection.scalar(text("SELECT current_database()")) == expected_database)

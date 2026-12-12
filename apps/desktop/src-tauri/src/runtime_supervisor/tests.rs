@@ -3,6 +3,10 @@ use super::*;
 use std::fs;
 use std::sync::OnceLock;
 
+#[path = "../../tests/fixtures/runtime_child.rs"]
+#[allow(dead_code)]
+mod fixture_child;
+
 struct Resources(PathBuf);
 
 fn fixture_binary() -> &'static PathBuf {
@@ -42,7 +46,9 @@ impl Resources {
         } else {
             "stt-runtime"
         };
-        fs::copy(fixture_binary(), root.join("runtime").join(name)).unwrap();
+        // All paths are under the same temp directory. A hard link avoids
+        // executing a file a concurrent Linux spawn could still hold writable.
+        fs::hard_link(fixture_binary(), root.join("runtime").join(name)).unwrap();
         Self(root)
     }
     fn assert_listener_released(&self) {
@@ -70,7 +76,20 @@ fn shared_golden_ready_frame_and_limits_match() {
     .unwrap();
     assert_eq!(golden["constants"]["version"], VERSION);
     assert_eq!(golden["constants"]["max_frame_bytes"], MAX_FRAME);
-    assert_eq!(golden["constants"]["ready_timeout_seconds"], READY_SECONDS);
+    assert_eq!(
+        golden["constants"]["ready_timeout_seconds"],
+        DEFAULT_READY_SECONDS
+    );
+    assert_eq!(
+        golden["host_policy"]["linux_ready_timeout_seconds"],
+        LINUX_READY_SECONDS
+    );
+    let active_limit = if cfg!(target_os = "linux") {
+        &golden["host_policy"]["linux_ready_timeout_seconds"]
+    } else {
+        &golden["constants"]["ready_timeout_seconds"]
+    };
+    assert_eq!(active_limit.as_u64(), Some(READY_SECONDS));
     assert_eq!(
         golden["constants"]["shutdown_timeout_seconds"],
         STOP_SECONDS
@@ -141,6 +160,21 @@ fn rejected_frames_identity_health_and_redirect_leave_no_listener() {
         assert!(!supervisor.running());
         resource.assert_listener_released();
     }
+}
+
+#[test]
+fn delayed_readiness_respects_the_configured_budget() {
+    let resource = Resources::new("slow_ready");
+    let executable = runtime_executable(&resource.0).unwrap();
+    assert!(OwnedRuntime::spawn(&executable, Duration::from_millis(50)).is_err());
+    resource.assert_listener_released();
+
+    let resource = Resources::new("slow_ready");
+    let mut supervisor = RuntimeSupervisor::new();
+    supervisor.start(&resource.0).unwrap();
+    assert!(supervisor.running());
+    drop(supervisor);
+    resource.assert_listener_released();
 }
 
 #[test]

@@ -6,6 +6,7 @@ import { verifyCandidate } from "./desktop-runtime-resources.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const contained = (root, path) => path.startsWith(root + sep);
+const HOST_WAYLAND = /^libwayland-(client|cursor|egl|server)\.so(?:\.\d+)*$/;
 
 function directory(path) {
   const stat = lstatSync(path);
@@ -62,6 +63,19 @@ export function finalizeLinuxRuntime({ appdir, candidate, manifest, source = ROO
     }
   }
   relocateInternalLinks(output);
+  // Host Mesa must load Wayland libraries from its own distro, even on X11.
+  const lib = resolve(output, "usr/lib");
+  const libPaths = [lib];
+  if (readdirSync(lib).includes("x86_64-linux-gnu")) {
+    libPaths.push(directory(resolve(lib, "x86_64-linux-gnu")));
+  }
+  for (const libPath of libPaths) {
+    for (const entry of readdirSync(libPath, { withFileTypes: true })) {
+      if (HOST_WAYLAND.test(entry.name) && (entry.isFile() || entry.isSymbolicLink())) {
+        unlinkSync(resolve(libPath, entry.name));
+      }
+    }
+  }
   // Reject source mutation/copy races; never legitimize them by updating hashes.
   verifyCandidate(original, manifest, root);
   verifyCandidate(runtime, manifest, root);

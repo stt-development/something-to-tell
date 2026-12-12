@@ -1,13 +1,12 @@
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
 from threading import RLock
-from typing import Literal
+from typing import Literal, TYPE_CHECKING
 from uuid import uuid4
 
-from alembic.migration import MigrationContext
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import URL, create_engine, inspect, text
@@ -22,6 +21,9 @@ from .schemas.remote_storage import (
 )
 from .storage_permissions import profile_permissions_valid
 from .migration_resources import migration_config
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 
 class StorageProfileError(ValueError):
@@ -157,6 +159,9 @@ class StorageProfileRegistry:
         profile_id: str,
         project_path: Path | None = None,
     ) -> StorageProfileTestResponse:
+        from alembic.migration import MigrationContext
+        from alembic.script import ScriptDirectory
+
         profile = self.resolve(profile_id, project_path)
         engine = self.create_engine(profile_id, project_path)
         try:
