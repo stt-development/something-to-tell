@@ -16,6 +16,9 @@ fn main() {
         let _ = lines.next();
         return;
     }
+    if mode == "slow_ready" {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
     if mode == "invalid" {
         println!("invalid private frame");
     } else if mode == "oversized" {

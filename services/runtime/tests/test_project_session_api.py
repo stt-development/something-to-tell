@@ -1366,7 +1366,7 @@ def test_failed_v1_migration_restores_original_files_and_releases_lock(
         raise RuntimeError("injected migration failure")
 
     monkeypatch.setattr(
-        "services.runtime.stt_runtime.project_session.service.command.upgrade",
+        "alembic.command.upgrade",
         fail_upgrade,
     )
     with TestClient(create_app()) as client:

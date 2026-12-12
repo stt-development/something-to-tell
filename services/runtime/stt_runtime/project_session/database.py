@@ -1,10 +1,9 @@
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from alembic import command
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import DatabaseError
@@ -18,6 +17,9 @@ from ..migration_resources import migration_config
 from ..project_format.manifest import ProjectManifestV2
 from ..repositories.sqlite import SqlAlchemyUnitOfWork
 from .errors import ProjectSessionError
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 
 def alembic_config(database_url: str) -> Config:
@@ -44,6 +46,9 @@ def upgrade_database(
     backup_existing: bool,
 ) -> Path | None:
     """Upgrade a local database while preserving the pre-upgrade image on failure."""
+    from alembic import command
+    from alembic.migration import MigrationContext
+    from alembic.script import ScriptDirectory
 
     database_url = URL.create("sqlite", database=str(database_path)).render_as_string(
         hide_password=False
@@ -89,6 +94,7 @@ def upgrade_database(
 
 def upgrade_external_database(database_url: URL) -> None:
     """Run the shared schema chain against an explicitly tested profile."""
+    from alembic import command
 
     config = alembic_config(database_url.render_as_string(hide_password=False))
     try:

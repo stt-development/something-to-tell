@@ -1,9 +1,13 @@
 """Read-only Alembic resources shared by local and remote storage adapters."""
 
+from __future__ import annotations
+
 from importlib.resources import files
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from alembic.config import Config
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 
 def migration_config(database_url: str | None = None) -> Config:
@@ -13,6 +17,9 @@ def migration_config(database_url: str | None = None) -> Config:
     their package-relative paths. Do not extract missing resources into a user
     project or silently fall back to another checkout's migration chain.
     """
+    # Migration tooling is needed by storage operations, not desktop readiness.
+    from alembic.config import Config
+
     root = files("services.runtime")
     if not isinstance(root, Path):
         raise RuntimeError("runtime_migration_resources_unavailable")

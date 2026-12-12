@@ -58,6 +58,36 @@ test("rejects changed canonical source before copying", () => {
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
+test("keeps Wayland paired with host Mesa without touching the runtime or input AppDir", () => {
+  const f = fixture();
+  try {
+    const files = [
+      "usr/lib/libwayland-client.so.0",
+      "usr/lib/libwayland-egl.so.1.23.0",
+      "usr/lib/x86_64-linux-gnu/libwayland-server.so.0",
+      "usr/lib/x86_64-linux-gnu/libwayland-cursor.so",
+    ];
+    for (const path of files) {
+      fs.mkdirSync(dirname(join(f.appdir, path)), { recursive: true });
+      fs.writeFileSync(join(f.appdir, path), "bundled Wayland");
+    }
+    const alias = "usr/lib/libwayland-egl.so.1";
+    if (process.platform !== "win32") {
+      fs.symlinkSync("libwayland-egl.so.1.23.0", join(f.appdir, alias));
+      files.push(alias);
+    }
+    const unrelated = "usr/lib/libwayland-egl-backend.so.1";
+    fs.writeFileSync(join(f.appdir, unrelated), "different library");
+    const result = finalizeLinuxRuntime({ ...f, source: f.root });
+    for (const path of files) {
+      assert.equal(fs.existsSync(join(f.appdir, path)), true);
+      assert.throws(() => fs.lstatSync(join(result.appdir, path)), { code: "ENOENT" });
+    }
+    assert.equal(fs.readFileSync(join(result.appdir, unrelated), "utf8"), "different library");
+    assert.equal(fs.readFileSync(join(result.runtime, f.executable), "utf8"), "verified");
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
 test("rejects a copy race instead of adopting changed output hashes", () => {
   const f = fixture();
   const copy = fs.cpSync;

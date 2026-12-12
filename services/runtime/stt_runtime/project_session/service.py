@@ -11,7 +11,6 @@ from threading import Lock, RLock
 from typing import Any, Callable, Iterable, Iterator
 from uuid import uuid4
 
-from alembic import command  # Re-exported for lifecycle migration fault injection.
 from pydantic import ValidationError
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker

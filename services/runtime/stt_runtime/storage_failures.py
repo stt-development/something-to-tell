@@ -2,8 +2,6 @@
 
 import re
 
-from psycopg import OperationalError
-from psycopg.errors import ConnectionTimeout
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 
@@ -15,7 +13,14 @@ def storage_failure_code(error: Exception) -> str:
         return "remote_auth_failed"
     if state == "42501":
         return "remote_admin_required"
-    if state in {"57014", "55P03", "25P04"} or isinstance(error, PoolTimeout) or isinstance(original, ConnectionTimeout):
+    if state in {"57014", "55P03", "25P04"} or isinstance(error, PoolTimeout):
+        return "remote_storage_timeout"
+
+    # Loading libpq is only necessary for driver-specific diagnostics.
+    from psycopg import OperationalError
+    from psycopg.errors import ConnectionTimeout
+
+    if isinstance(original, ConnectionTimeout):
         return "remote_storage_timeout"
     if isinstance(original, OperationalError) and not state:
         # libpq handshake failures have no SQL result/SQLSTATE. Bound examination
