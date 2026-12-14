@@ -7,7 +7,6 @@ from threading import RLock
 from typing import Literal, TYPE_CHECKING
 from uuid import uuid4
 
-from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import URL, create_engine, inspect, text
 from sqlalchemy.engine import Engine
@@ -24,6 +23,7 @@ from .migration_resources import migration_config
 
 if TYPE_CHECKING:
     from alembic.config import Config
+    from cryptography.fernet import Fernet
 
 
 class StorageProfileError(ValueError):
@@ -279,6 +279,8 @@ class StorageProfileRegistry:
         encrypted_file = project_path / "storage-profiles.enc"
         if not encrypted_file.exists():
             return []
+        from cryptography.fernet import InvalidToken
+
         try:
             payload = self._fernet(create=False).decrypt(encrypted_file.read_bytes())
             parsed = _StorageProfileFile.model_validate_json(payload)
@@ -303,6 +305,9 @@ class StorageProfileRegistry:
             raise StorageProfileError("storage_profile_bundle_write_failed") from error
 
     def _fernet(self, *, create: bool) -> Fernet:
+        # Plain local projects do not need to load the encryption backend.
+        from cryptography.fernet import Fernet
+
         if not self._master_key_file.exists():
             if not create:
                 raise StorageProfileError("storage_profile_key_missing")

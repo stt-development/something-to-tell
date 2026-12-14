@@ -16,10 +16,7 @@ from .core.config import RuntimeSettings, get_settings
 from .impact.coordinator import ImpactRunCoordinator
 from .impact.resolution_agent import ImpactResolutionAgentService
 from .impact.resolution_coordinator import ImpactResolutionCoordinator
-from .export.coordinator import ExportCoordinator
-from .export.yarn_spinner import OfficialYarnCompiler, YarnSpinnerExportService
-from .export.ink import InkExportService
-from .export.ink_compiler import OfficialInkCompiler
+from .export.runtime import ExportRuntime
 from .playback.traversal_service import PlaybackSessionService
 from .project_session.service import ProjectSessionRegistry
 from .repositories.project_scope import ProjectScopeError
@@ -136,22 +133,7 @@ def create_app(settings: RuntimeSettings | None = None, *, desktop_token: str | 
         on_authoring_committed=invalidate_authoring,
         on_session_closed=clear_session_runs,
     )
-    app.state.exports = ExportCoordinator(
-        app.state.project_sessions,
-        ink=InkExportService(
-            OfficialInkCompiler(str(runtime_settings.ink_compiler_path)
-                                if runtime_settings.ink_compiler_path else None),
-            compiler_policy=runtime_settings.ink_compiler_policy,
-        ),
-        yarn_spinner=YarnSpinnerExportService(
-            OfficialYarnCompiler(
-                str(runtime_settings.yarn_compiler_path)
-                if runtime_settings.yarn_compiler_path is not None
-                else None
-            ),
-            compiler_policy=runtime_settings.yarn_compiler_policy,
-        ),
-    )
+    app.state.exports = ExportRuntime(app.state.project_sessions, runtime_settings)
     # Runs are operational process state; project close and restart erase them.
     app.state.canon_runs = CanonRunCoordinator(
         app.state.project_sessions,

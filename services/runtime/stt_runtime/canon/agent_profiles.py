@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from ..schemas.canon_agent import CanonProvider, CanonProviderProfileSummary
+
+if TYPE_CHECKING:
+    from cryptography.fernet import Fernet
 
 
 class CanonProviderProfileError(ValueError):
@@ -124,6 +127,8 @@ class CanonProviderProfileRegistry:
     def _read_profiles(self) -> list[CanonProviderProfile]:
         if not self._bundle_file.exists():
             return []
+        from cryptography.fernet import InvalidToken
+
         try:
             decrypted = self._fernet(create=False).decrypt(self._bundle_file.read_bytes())
             return list(_CanonProviderProfileBundle.model_validate_json(decrypted).profiles)
@@ -142,6 +147,9 @@ class CanonProviderProfileRegistry:
             raise CanonProviderProfileError("canon_provider_profile_write_failed") from error
 
     def _fernet(self, *, create: bool) -> Fernet:
+        # Opening the desktop shell without provider profiles does not need Fernet.
+        from cryptography.fernet import Fernet
+
         if not self._master_key_file.exists():
             if not create:
                 raise CanonProviderProfileError("canon_provider_profile_key_missing")

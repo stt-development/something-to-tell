@@ -7,8 +7,8 @@ from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from ...export.coordinator import ExportCoordinator
 from ...export.errors import ExportOperationError
+from ...export.runtime import ExportRuntime
 from ...project_session.service import ProjectSessionError
 from ...schemas.export import (
     ExportPlanRequestV1,
@@ -21,29 +21,29 @@ router = APIRouter(prefix="/exports", tags=["exports"])
 ResponseT = TypeVar("ResponseT")
 
 
-def get_export_coordinator(request: Request) -> ExportCoordinator:
+def get_export_runtime(request: Request) -> ExportRuntime:
     return request.app.state.exports
 
 
-ExportCoordinatorDep = Annotated[ExportCoordinator, Depends(get_export_coordinator)]
+ExportRuntimeDep = Annotated[ExportRuntime, Depends(get_export_runtime)]
 
 
 @router.post("/{session_id}/plans", response_model=ExportPlanV1)
 def create_export_plan(
     session_id: str,
     payload: ExportPlanRequestV1,
-    coordinator: ExportCoordinatorDep,
+    exports: ExportRuntimeDep,
 ) -> ExportPlanV1:
-    return _call(lambda: coordinator.plan(session_id, payload))
+    return _call(lambda: exports.get().plan(session_id, payload))
 
 
 @router.post("/{session_id}/writes", response_model=ExportWriteResultV1)
 def write_export_artifact(
     session_id: str,
     payload: ExportWriteRequestV1,
-    coordinator: ExportCoordinatorDep,
+    exports: ExportRuntimeDep,
 ) -> ExportWriteResultV1:
-    return _call(lambda: coordinator.write(session_id, payload))
+    return _call(lambda: exports.get().write(session_id, payload))
 
 
 def _call(operation: Callable[[], ResponseT]) -> ResponseT:
