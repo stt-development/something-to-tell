@@ -13,7 +13,8 @@ import tomllib
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = {"linux": ("AppImage", "deb"), "macos": ("dmg",), "windows": ("exe",)}
+# The deb is a CI probe only; only the AppImage is admitted for Linux delivery.
+PLATFORMS = {"linux": ("AppImage",), "macos": ("dmg",), "windows": ("exe",)}
 LOCKS = ("uv.lock", "pnpm-lock.yaml", "apps/desktop/src-tauri/Cargo.lock")
 SOURCE_REPOSITORY = "stt-development/something-to-tell-dependency-sources"
 SOURCE_DOCUMENTS = ("THIRD_PARTY_NOTICES.md", "DEPENDENCY_SOURCES.md")
@@ -136,7 +137,14 @@ def build_identity(reports: Path, platform: str) -> str:
         "build_notices": sorted((p["kind"], p["relative_path"], p["sha256"]) for p in build["notice_texts"]),
     }
     if platform == "linux":
-        identity["appimage_library_listing_sha256"] = digest(reports / "appimage-library-packages.txt")
+        # find emits filesystem order. Keep each library bound to all its owners.
+        listing = (reports / "appimage-library-packages.txt").read_bytes()
+        header, *records = listing.split(b"\nlibrary: ")
+        if not records or not records[-1].endswith(f"\nlibrary_entries: {len(records)}\n".encode()):
+            raise ValueError("release_library_listing_incomplete")
+        records[-1] = records[-1].rsplit(b"\nlibrary_entries: ", 1)[0]
+        canonical = b"\nlibrary: ".join([header, *sorted(records)])
+        identity["appimage_library_listing_sha256"] = hashlib.sha256(canonical).hexdigest()
     if platform == "windows":
         record = json.loads((reports / "package-verification.json").read_text(encoding="utf-8-sig"))
         # An earlier offline report is not evidence for the on-demand installer.
@@ -431,8 +439,7 @@ def main() -> None:
     elif args.command == "verify":
         verify_notices(args.paths[0], review(ROOT, args.platform))
     elif args.command == "collect":
-        if args.platform in ("macos", "windows"):
-            require_admission(ROOT, args.platform, os.environ)
+        require_admission(ROOT, args.platform, os.environ)
         collect(ROOT, args.platform, args.paths[0], args.paths[3:], args.paths[1], args.paths[2])
     elif args.command == "collect-sources":
         collect_sources(ROOT, args.platform, *args.paths)

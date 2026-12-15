@@ -21,7 +21,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.draft_release_id == '' }}
 
 jobs:
+  admit-draft:
+    if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      admission: ${{ steps.admit.outputs.admission }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Admit an explicitly requested tagged draft
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
+          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          admission=$(python3 tools/draft_release.py admit linux)
+          printf 'admission=%s\n' "$admission" >> "$GITHUB_OUTPUT"
+
   linux-candidate:
+    needs: admit-draft
+    if: >-
+      !cancelled() && (needs.admit-draft.result == 'success' ||
+      (needs.admit-draft.result == 'skipped' && (github.event_name != 'workflow_dispatch' ||
+      (inputs.draft_release_id == '' && inputs.expected_commit == ''))))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -30,6 +58,7 @@ jobs:
     env:
       STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
       STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
+      STT_DRAFT_ADMISSION: ${{ needs.admit-draft.outputs.admission }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure disposable runtime paths
@@ -49,13 +78,6 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # Match the standard-library notice/source input, rather than the runner's moving default.
       - uses: dtolnay/rust-toolchain@1.100.0
-      - name: Admit an explicitly requested tagged draft
-        if: github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
-          STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
-        run: python tools/draft_release.py gate linux
       - name: Assert native architecture and record tools
         run: |
           test "$(uname -m)" = x86_64
@@ -200,16 +222,11 @@ jobs:
           } > "$RUNNER_TEMP/appimage-library-packages.txt"
       - name: Collect reviewed tagged-draft packages
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          python tools/draft_release.py gate linux
-          mapfile -d '' packages < <(find apps/desktop/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print0)
-          test "${#packages[@]}" = 1
           mapfile -d '' runtimes < <(find "$RUNNER_TEMP/appimage-extracted/squashfs-root" -type f -path '*/runtime/stt-runtime' -print0)
           test "${#runtimes[@]}" = 1
           notices="$(dirname "$(dirname "${runtimes[0]}")")/licenses"
-          python tools/draft_release.py collect linux "$RUNNER_TEMP/draft-packages" "$notices" "$RUNNER_TEMP" "$STT_VERIFIED_APPIMAGE" "${packages[0]}"
+          python tools/draft_release.py collect linux "$RUNNER_TEMP/draft-packages" "$notices" "$RUNNER_TEMP" "$STT_VERIFIED_APPIMAGE"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
         with:
