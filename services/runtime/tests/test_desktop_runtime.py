@@ -135,8 +135,8 @@ def test_production_ignores_dotenv_and_development_overrides(tmp_path, monkeypat
     assert "http://localhost:1420" not in settings.allowed_origins
 
 
-def test_desktop_startup_does_not_load_migration_or_postgres_drivers(tmp_path):
-    # A fresh interpreter is necessary: other lifecycle tests import Alembic.
+def test_desktop_startup_defers_optional_subsystems_until_first_use(tmp_path):
+    # Other lifecycle tests import these modules, so use a fresh interpreter.
     code = """
 import sys
 from pathlib import Path
@@ -151,10 +151,16 @@ settings = _production_settings().model_copy(update={
 })
 app = create_app(settings, desktop_token="test")
 assert "alembic" not in sys.modules and "psycopg" not in sys.modules
+assert "cryptography.fernet" not in sys.modules
+assert "services.runtime.stt_runtime.export.coordinator" not in sys.modules
 registry = app.state.project_sessions
 created = registry.create(root / "Probe.narrative", "Startup probe")
 assert "alembic.command" in sys.modules and "psycopg" not in sys.modules
 registry.close(created.session.session_id)
+app.state.exports.clear_all()
+assert "services.runtime.stt_runtime.export.coordinator" not in sys.modules
+assert app.state.exports.get() is app.state.exports.get()
+assert "services.runtime.stt_runtime.export.yarn_spinner" in sys.modules
 """
     subprocess.run(
         [sys.executable, "-c", code, str(tmp_path)], cwd=tmp_path,

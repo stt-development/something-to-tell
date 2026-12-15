@@ -58,6 +58,32 @@ test("rejects changed canonical source before copying", () => {
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
+test("makes the wrapped GTK launcher executable by non-owners only in the final AppDir", { skip: process.platform === "win32" }, () => {
+  const f = fixture();
+  try {
+    const wrapped = join(f.appdir, "AppRun.wrapped");
+    fs.writeFileSync(wrapped, "native launcher");
+    fs.chmodSync(wrapped, 0o770);
+    const result = finalizeLinuxRuntime({ ...f, source: f.root });
+    const packaged = join(result.appdir, "AppRun.wrapped");
+    assert.equal(fs.statSync(wrapped).mode & 0o777, 0o770);
+    assert.equal(fs.statSync(packaged).mode & 0o777, 0o755);
+    assert.equal(fs.readFileSync(packaged, "utf8"), "native launcher");
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test("does not chmod a symlink posing as the wrapped launcher", { skip: process.platform === "win32" }, () => {
+  const f = fixture();
+  try {
+    const outside = join(f.root, "outside");
+    fs.writeFileSync(outside, "unrelated");
+    fs.chmodSync(outside, 0o600);
+    fs.symlinkSync(outside, join(f.appdir, "AppRun.wrapped"));
+    assert.throws(() => finalizeLinuxRuntime({ ...f, source: f.root }), /linux_appdir_wrapped_launcher_invalid/);
+    assert.equal(fs.statSync(outside).mode & 0o777, 0o600);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
 test("keeps Wayland paired with host Mesa without touching the runtime or input AppDir", () => {
   const f = fixture();
   try {

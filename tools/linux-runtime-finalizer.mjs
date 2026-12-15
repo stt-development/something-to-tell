@@ -1,5 +1,5 @@
 // Preserve verified one-directory runtime bytes after linuxdeploy's ELF rewriting.
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyCandidate } from "./desktop-runtime-resources.mjs";
@@ -63,6 +63,13 @@ export function finalizeLinuxRuntime({ appdir, candidate, manifest, source = ROO
     }
   }
   relocateInternalLinks(output);
+  // Tauri stages AppRun as 0770; the GTK plugin moves it behind its public wrapper.
+  const wrapped = resolve(output, "AppRun.wrapped");
+  const wrappedInfo = lstatSync(wrapped, { throwIfNoEntry: false });
+  if (wrappedInfo) {
+    if (!wrappedInfo.isFile()) throw new Error("linux_appdir_wrapped_launcher_invalid");
+    chmodSync(wrapped, 0o755);
+  }
   // Host Mesa must load Wayland libraries from its own distro, even on X11.
   const lib = resolve(output, "usr/lib");
   const libPaths = [lib];
