@@ -182,7 +182,7 @@ def test_source_assets_can_span_github_pages(case):
     ("functional", "release_functional_run_not_green"),
     ("source", "release_source_asset_changed"),
     ("duplicate", "release_preview_already_exists"),
-    ("linux", "release_preview_platforms_invalid"),
+    ("unknown", "release_preview_platforms_invalid"),
 ])
 def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, failure, error):
     env = {**case.env, "GITHUB_EVENT_NAME": "push"}
@@ -192,8 +192,8 @@ def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, 
         case.state["runs"][0]["conclusion"] = "failure"
     if failure == "source":
         case.state["source_assets"][0]["digest"] = "sha256:" + "0" * 64
-    if failure == "linux":
-        case.record["platforms"]["linux"] = case.entry
+    if failure == "unknown":
+        case.record["platforms"]["unknown"] = case.entry
         put(case.review_path, case.record)
 
     def request(endpoint):
@@ -210,12 +210,14 @@ def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, 
 
 
 def test_preview_tag_starts_only_reviewed_builds_on_the_new_draft(case):
-    case.record["platforms"]["windows"] = deepcopy(case.entry)
+    original = list(case.state["source_assets"])
+    for platform in ("windows", "linux"):
+        case.record["platforms"][platform] = deepcopy(case.entry)
+        case.state["source_assets"].extend(
+            {**asset, "name": asset["name"].replace("-macos-", f"-{platform}-")}
+            for asset in original
+        )
     put(case.review_path, case.record)
-    case.state["source_assets"].extend([
-        {**asset, "name": asset["name"].replace("-macos-", "-windows-")}
-        for asset in case.state["source_assets"]
-    ])
     env = {**case.env, "GITHUB_EVENT_NAME": "push"}
 
     def request(endpoint):
@@ -237,7 +239,10 @@ def test_preview_tag_starts_only_reviewed_builds_on_the_new_draft(case):
     assert creation[1]["draft"] is creation[1]["prerelease"] is True
     assert creation[1]["target_commitish"] == SHA
     assert "Dependency sources: https://github.com/" + release.SOURCE_REPOSITORY in creation[1]["body"]
-    assert [endpoint.rsplit("/", 2)[-2] for endpoint, _ in dispatches] == ["macos-candidate.yml", "windows-candidate.yml"]
+    assert "Ubuntu Desktop 26.10" in creation[1]["body"]
+    assert [endpoint.rsplit("/", 2)[-2] for endpoint, _ in dispatches] == [
+        "linux-candidate.yml", "macos-candidate.yml", "windows-candidate.yml"
+    ]
     assert all(payload == {"ref": case.state["draft"]["tag_name"],
                           "inputs": {"draft_release_id": "123", "expected_commit": SHA}}
                for _, payload in dispatches)
@@ -408,6 +413,20 @@ def test_invalid_or_preexisting_assets_never_overwrite_or_publish(case, mutation
     assert not commands
 
 
+def test_linux_identity_preserves_library_ownership_not_directory_order(case):
+    listing = case.reports / "appimage-library-packages.txt"
+
+    def identity(first, second, count=2):
+        listing.write_text(f"header\nlibrary: {first}\nlibrary: {second}\nlibrary_entries: {count}\n")
+        return release.build_identity(case.reports, "linux")
+
+    a, b = "a.so\n  candidate-package: A", "b.so\n  candidate-package: B"
+    assert identity(a, b) == identity(b, a)
+    assert identity(a, b) != identity(a.replace("A", "B"), b.replace("B", "A"))
+    with pytest.raises(ValueError, match="release_library_listing_incomplete"):
+        identity(a, b, 3)
+
+
 def test_draft_is_rechecked_between_files(case):
     output = collected(case)
     commands = []
@@ -439,22 +458,19 @@ def test_pr_jobs_never_receive_release_write_or_upload_packages(platform):
     download = next(s for s in attach["steps"] if s.get("uses") == "actions/download-artifact@v4")
     assert download["with"]["name"] == packages["with"]["name"]
     scripts = "\n".join(s.get("run", "") for s in build["steps"])
-    if platform == "linux":
-        assert scripts.index("draft_release.py gate linux") < scripts.index("scripts.build_desktop_runtime")
-    else:
-        admit = workflow["jobs"]["admit-draft"]
-        assert admit["permissions"] == {"contents": "write", "actions": "read"}
-        assert admit["if"] == "github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')"
-        assert admit["steps"][0]["with"]["persist-credentials"] == "false"
-        assert f"draft_release.py admit {platform}" in admit["steps"][1]["run"]
-        assert "secrets." not in str(admit)
-        assert build["needs"] == "admit-draft"
-        assert "needs.admit-draft.result == 'success'" in build["if"]
-        assert "needs.admit-draft.result == 'skipped'" in build["if"]
-        assert "inputs.draft_release_id == '' && inputs.expected_commit == ''" in build["if"]
-        assert build["env"]["STT_DRAFT_ADMISSION"] == "${{ needs.admit-draft.outputs.admission }}"
-        assert all("GH_TOKEN" not in s.get("env", {}) for s in build["steps"])
-        assert "draft_release.py gate" not in scripts
+    admit = workflow["jobs"]["admit-draft"]
+    assert admit["permissions"] == {"contents": "write", "actions": "read"}
+    assert admit["if"] == "github.event_name == 'workflow_dispatch' && (inputs.draft_release_id != '' || inputs.expected_commit != '')"
+    assert admit["steps"][0]["with"]["persist-credentials"] == "false"
+    assert f"draft_release.py admit {platform}" in admit["steps"][1]["run"]
+    assert "secrets." not in str(admit)
+    assert build["needs"] == "admit-draft"
+    assert "needs.admit-draft.result == 'success'" in build["if"]
+    assert "needs.admit-draft.result == 'skipped'" in build["if"]
+    assert "inputs.draft_release_id == '' && inputs.expected_commit == ''" in build["if"]
+    assert build["env"]["STT_DRAFT_ADMISSION"] == "${{ needs.admit-draft.outputs.admission }}"
+    assert all("GH_TOKEN" not in s.get("env", {}) for s in build["steps"])
+    assert "draft_release.py gate" not in scripts
     assert scripts.index(f"distribution_notices.py {platform} --reports") < scripts.index("tauri.js build" if platform == "windows" else "tauri build")
     assert f"draft_release.py collect {platform}" in scripts
     assert "gh release create" not in str(workflow) and "gh release edit" not in str(workflow)

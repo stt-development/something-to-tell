@@ -1,4 +1,4 @@
-"""Start a Windows/macOS draft release from a deliberately pushed preview tag."""
+"""Start reviewed desktop builds from a deliberately pushed preview tag."""
 from __future__ import annotations
 
 import json
@@ -32,7 +32,7 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
         raise ValueError("release_preview_tag_push_required")
     tag = ref.removeprefix("refs/tags/")
     platforms = release.approved_review(root).get("platforms")
-    if not isinstance(platforms, dict) or not platforms or not platforms.keys() <= {"windows", "macos"}:
+    if not isinstance(platforms, dict) or not platforms or not platforms.keys() <= release.PLATFORMS.keys():
         raise ValueError("release_preview_platforms_invalid")
     if (request(f"{prefix}/git/ref/heads/main").get("object", {}).get("sha") != commit
             or request(f"{prefix}/commits/{tag}").get("sha") != commit):
@@ -40,6 +40,7 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
     release.require_functional(repository, commit, request)
 
     descriptions = {
+        "linux": "- Ubuntu Desktop 26.10 x86_64: AppImage. Requires FUSE; verify the signed checksums.",
         "windows": "- Windows 11 x64: self-signed preview installer. WebView2 is downloaded if needed; "
                    "the Microsoft Visual C++ x64 Redistributable is installed separately.",
         "macos": "- macOS 15+ Apple Silicon: ad-hoc-signed DMG, not notarized.",
