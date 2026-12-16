@@ -97,7 +97,7 @@ def case(tmp_path):
             return {"workflow_runs": deepcopy(state["runs"])}
         if endpoint == source_prefix:
             return deepcopy(state["source_repo"])
-        if endpoint == f"{source_prefix}/releases/tags/{tag}":
+        if endpoint == f"{source_prefix}/releases/tags/{state['draft']['tag_name']}":
             return deepcopy(state["source_release"])
         if endpoint.startswith(f"{source_prefix}/releases/43/assets?per_page=100&page="):
             page = int(endpoint.rsplit("=", 1)[-1])
@@ -209,7 +209,12 @@ def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, 
     assert not writes
 
 
-def test_preview_tag_starts_only_reviewed_builds_on_the_new_draft(case):
+@pytest.mark.parametrize("tag,prerelease", [("v0.1.0", False), ("v0.1.0-preview.1", True)])
+def test_tag_starts_only_reviewed_builds_on_the_new_draft(case, tag, prerelease):
+    # The same immutable tag and release kind must pass both startup and attachment.
+    case.env["GITHUB_REF"] = f"refs/tags/{tag}"
+    case.state["draft"].update(tag_name=tag, prerelease=prerelease)
+    case.state["source_release"]["tag_name"] = tag
     original = list(case.state["source_assets"])
     for platform in ("windows", "linux"):
         case.record["platforms"][platform] = deepcopy(case.entry)
@@ -232,11 +237,15 @@ def test_preview_tag_starts_only_reviewed_builds_on_the_new_draft(case):
     def create(endpoint, payload):
         writes.append((endpoint, payload))
         if endpoint.endswith("/releases"):
-            return {"id": 123, "tag_name": payload["tag_name"], "draft": True, "prerelease": True}
+            return {"id": 123, "tag_name": payload["tag_name"], "draft": True, "prerelease": payload["prerelease"]}
 
     assert start_preview.start(case.root, env, request, create) == 123
     creation, *dispatches = writes
-    assert creation[1]["draft"] is creation[1]["prerelease"] is True
+    assert creation[1]["draft"] is True
+    assert creation[1]["prerelease"] is prerelease
+    assert creation[1]["name"] == creation[1]["tag_name"] == tag
+    case.state["draft"]["body"] = creation[1]["body"]
+    release.gate(case.root, "macos", case.env, case.request)
     assert creation[1]["target_commitish"] == SHA
     assert "Dependency sources: https://github.com/" + release.SOURCE_REPOSITORY in creation[1]["body"]
     assert "Ubuntu Desktop 26.10" in creation[1]["body"]

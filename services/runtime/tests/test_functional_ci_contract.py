@@ -29,7 +29,7 @@ def test_automatic_workflows_separate_product_checks_from_preview_releases():
     }
     assert {name: events["push"] for name, events in triggers.items() if "push" in events} == {
         "functional-tests.yml": {"branches": ["main"]},
-        "preview-draft.yml": {"tags": ["v*-preview.*"]},
+        "preview-draft.yml": {"tags": ["v[0-9]+.[0-9]+.[0-9]+", "v*-preview.*"]},
     }
     assert set(triggers["preview-draft.yml"]) == {"push"}
     current = workflow("functional-tests.yml")

@@ -242,7 +242,7 @@ def gate(root: Path, platform: str, env: dict, request=api) -> dict:
     prefix = f"repos/{repository}"
     release = request(f"{prefix}/releases/{release_id}")
     if (release.get("id") != int(release_id) or release.get("draft") is not True
-            or release.get("prerelease") is not True
+            or release.get("prerelease") is not ("-" in tag)
             or release.get("tag_name") != tag):
         raise ValueError("release_must_be_matching_tagged_preview_draft")
     if request(f"{prefix}/commits/{tag}").get("sha") != commit:

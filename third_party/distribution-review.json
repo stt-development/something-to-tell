@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "distribution_approved": true,
   "preview_signing_approved": true,
   "platforms": {
     "linux": {
       "source_delivery_reviewed": true,
       "signing": {"mode":"gpg-checksums","gpg_fingerprint":"8AEB9E4C83ACF4A0D8278C634DBD49BBE1A28F10"},
-      "lock_sha256": {"uv.lock":"fac817c875dca09508fb057ee35bd4d95a0c9ce5747a2651ea4c28b63a68bd72","pnpm-lock.yaml":"1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00","apps/desktop/src-tauri/Cargo.lock":"4171c9597d6558e145bba0bcdc4e766a8c51debeb6b9ae7550dda9001574fb14"},
-      "files": {"THIRD_PARTY_NOTICES.md":"faa198cfb9d5badeb24f6eb0bd63a56d3b65f61e3570d715915af3aa0d9bf5b0","DEPENDENCY_SOURCES.md":"64b1a86b3eed2742a14d1851937dea4f2657f15b7936e11543679e956e388936"},
-      "build_identity_sha256": "7e8a6e470cf72480ebe282c2879040e229a21b2aa161dc8bb7e56deaf11a8fa9",
+      "lock_sha256": {"uv.lock":"cfdfd4af069a4145efb952e0206a93dfaf40c6b24e8daab83ee52c367ce03dd7","pnpm-lock.yaml":"1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00","apps/desktop/src-tauri/Cargo.lock":"2d8aa60d42d7e74af9cb778e595882dca175b482ab81a6c517abb24ef4d45c76"},
+      "files": {"THIRD_PARTY_NOTICES.md":"69ca796718d09d4ccb8abc59c99e14be7dc13ca5cdd9660c07cfc41a398a72fc","DEPENDENCY_SOURCES.md":"e558e462f46e0e6a763ba71a5d56850c73a1702dcfdf4b6d60e7814b5a2a053c"},
+      "build_identity_sha256": "341d4487842bd05d5ad6db08280c9ad453d94f707011d57882cfa987d05bb6dc",
       "required_sources": [
         {"name":"at-spi2-core_2.52.0.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0.orig.tar.xz","sha256":"0ac3fc8320c8d01fa147c272ba7fa03806389c6b03d3c406d0823e30e35ff5ab","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"at-spi2-core_2.52.0-1build1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0-1build1.debian.tar.xz","sha256":"20bda0a6815fb1e7c6ca286a02b4b70aaa706f304664aad30bd88a4ee163b91c","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},
@@ -38,8 +38,8 @@
         {"name":"gnutls28_3.8.3-1.1ubuntu3.6.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/gnutls28/gnutls28_3.8.3-1.1ubuntu3.6.debian.tar.xz","sha256":"b4cc6ebad4cb21ffe82d094f6d9c90de31e08a8b31ed36911a2adbe5aaa56d47","component":"gnutls28 3.8.3-1.1ubuntu3.6","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"graphite2_1.3.14.orig.tar.gz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/graphite2/graphite2_1.3.14.orig.tar.gz","sha256":"7a3b342c5681921ce2e0c2496509d30b5b078399d5a7bd2358f95166d57d91df","component":"graphite2 1.3.14-2ubuntu0.24.04.1","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"graphite2_1.3.14-2ubuntu0.24.04.1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/graphite2/graphite2_1.3.14-2ubuntu0.24.04.1.debian.tar.xz","sha256":"1a860887ab20f97acd841511d2318649cee3a31ad990a150f2999c36afa72693","component":"graphite2 1.3.14-2ubuntu0.24.04.1","obligation":"Ubuntu library corresponding-source candidate"},
-        {"name":"gst-plugins-base1.0_1.24.2.orig.tar.xz","url":"https://snapshot.ubuntu.com/ubuntu/20261211T000000Z/pool/main/g/gst-plugins-base1.0/gst-plugins-base1.0_1.24.2.orig.tar.xz","sha256":"282f1cc8065c9b62eb6a0a20fb9e8328f8e5296df2458b7236daa729c41ae769","component":"gst-plugins-base1.0 1.24.2-1ubuntu0.8","obligation":"Ubuntu library corresponding-source candidate"},
-        {"name":"gst-plugins-base1.0_1.24.2-1ubuntu0.8.debian.tar.xz","url":"https://snapshot.ubuntu.com/ubuntu/20261211T000000Z/pool/main/g/gst-plugins-base1.0/gst-plugins-base1.0_1.24.2-1ubuntu0.8.debian.tar.xz","sha256":"a817d024826c3778441d3f6371b9fb58af76a1b012655e5dd28cb838e9bdcb0a","component":"gst-plugins-base1.0 1.24.2-1ubuntu0.8","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"gst-plugins-base1.0_1.24.2.orig.tar.xz","url":"https://snapshot.ubuntu.com/ubuntu/20261211T000000Z/pool/main/g/gst-plugins-base1.0/gst-plugins-base1.0_1.24.2.orig.tar.xz","sha256":"282f1cc8065c9b62eb6a0a20fb9e8328f8e5296df2458b7236daa729c41ae769","component":"gst-plugins-base1.0 1.24.2-1ubuntu0.9","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"gst-plugins-base1.0_1.24.2-1ubuntu0.9.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/gst-plugins-base1.0/gst-plugins-base1.0_1.24.2-1ubuntu0.9.debian.tar.xz","sha256":"4f1e71bbadf403857186a8e5848284e4e376fc6508058d9de14de2ec2d403614","component":"gst-plugins-base1.0 1.24.2-1ubuntu0.9","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"gstreamer1.0_1.24.2.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/gstreamer1.0/gstreamer1.0_1.24.2.orig.tar.xz","sha256":"9cafdd23bd180f1681c56cd3a6879a8497ccf24da6f422a6b6f356fa074a8481","component":"gstreamer1.0 1.24.2-1ubuntu0.2","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"gstreamer1.0_1.24.2-1ubuntu0.2.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/gstreamer1.0/gstreamer1.0_1.24.2-1ubuntu0.2.debian.tar.xz","sha256":"e5ee59471f4e7796552ccb360cbbf7b754d2ee5883e79df663c50b3ddadfb1ab","component":"gstreamer1.0 1.24.2-1ubuntu0.2","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"gtk+3.0_3.24.41.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/g/gtk%2B3.0/gtk%2B3.0_3.24.41.orig.tar.xz","sha256":"47da61487af3087a94bc49296fd025ca0bc02f96ef06c556e7c8988bd651b6fa","component":"gtk+3.0 3.24.41-4ubuntu1.3","obligation":"Ubuntu library corresponding-source candidate"},
@@ -99,15 +99,15 @@
         "mode": "adhoc"
       },
       "lock_sha256": {
-        "uv.lock": "fac817c875dca09508fb057ee35bd4d95a0c9ce5747a2651ea4c28b63a68bd72",
+        "uv.lock": "cfdfd4af069a4145efb952e0206a93dfaf40c6b24e8daab83ee52c367ce03dd7",
         "pnpm-lock.yaml": "1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00",
-        "apps/desktop/src-tauri/Cargo.lock": "4171c9597d6558e145bba0bcdc4e766a8c51debeb6b9ae7550dda9001574fb14"
+        "apps/desktop/src-tauri/Cargo.lock": "2d8aa60d42d7e74af9cb778e595882dca175b482ab81a6c517abb24ef4d45c76"
       },
       "files": {
         "THIRD_PARTY_NOTICES.md": "ca94e645f23d621e308a052f2ebd0dc069e89309b6d972c63b6092edf5be470d",
         "DEPENDENCY_SOURCES.md": "883c671f62e2f629cbd9f124a308fe889cd67f5f38b60ba311975338f6645191"
       },
-      "build_identity_sha256": "81e3ac186c3595a40a768e84e021ac208b4ce73e150b364bb3394e05ec943988",
+      "build_identity_sha256": "97fc29c55d7746fd2d3f130a650228fc017bb0999fa2fe4fad687be8ea92f839",
       "required_sources": [
         {
           "name": "psycopg-3.3.9-source.tar.gz",
@@ -126,16 +126,16 @@
         "certificate_sha256": "66e10e0f50a175380816601d0fe48e03d118271304f3255a914928f000ed89ea"
       },
       "lock_sha256": {
-        "uv.lock": "37674909c582d27e9f4211f0bb238999605581136bfc1f54b367dd802aee0420",
+        "uv.lock": "da550c5bb6c1492522d679cffbe5a42d5c093f71878b34c2fb2fc1fca5a4856f",
         "pnpm-lock.yaml": "fea3740269ce90ed1fd890767dd81c166e285ca6f139b05884171c98b6733c1b",
-        "apps/desktop/src-tauri/Cargo.lock": "31c09e6b3104821f91a9d953233ce49c8495ca6c323482f0ab76a56c20d36fa1"
+        "apps/desktop/src-tauri/Cargo.lock": "d03816ddd6b40295d94d5925ac5037bc56c63791352c5dc51aac25f7973a624d"
       },
       "files": {
         "THIRD_PARTY_NOTICES.md": "4be0f8f28b993c52b1cc8c0234570920a49eb12119722428626e2ee380b3627c",
         "DEPENDENCY_SOURCES.md": "0df36e4816a4583365d87cf1b1208b1fc0ffdf2db9e409a93013efb6e79c6f39",
         "licenses/WEBVIEW2_INSTALLATION_TERMS.txt": "9ed8a917a29bd6e27af894690447e062e917a181976ee4193703b4186d6c17a9"
       },
-      "build_identity_sha256": "ba9561713c23fe9f2b3731e73ee60bbc59c4b81e0619f75a1e0f778d17b73953",
+      "build_identity_sha256": "b7a968020ae2dd0c3c2cc10e486cadb534d182895854e6e179eb1ba6109f8bc3",
       "required_sources": [
         {
           "name": "psycopg-3.3.9-source.tar.gz",
