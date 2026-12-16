@@ -25,7 +25,7 @@ def test_candidate_is_manual_native_x64_and_cannot_publish_release():
     assert "OSArchitecture -ne 'X64'" in commands()
     assert "secrets." not in str(job.get("env", {}))
     for step in job["steps"]:
-        if "secrets." in str(step):
+        if "secrets." in str(step) and "TAURI_SIGNING_PRIVATE_KEY" not in step.get("env", {}):
             assert step["if"] == "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
             assert set(step["env"]) == {"STT_WINDOWS_PFX_BASE64", "STT_WINDOWS_PFX_PASSWORD"}
             assert "preview_signing.py windows-installer windows" in step["run"]

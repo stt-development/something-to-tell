@@ -56,3 +56,34 @@ for (const locale of ["en", "ru"] as const) {
     await page.screenshot({ path: info.outputPath(`startup-lost-${locale}.png`) });
   });
 }
+
+test("opening during download defers restart; Later preserves explicit install", async ({ page }) => {
+  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update&locale=ru`);
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByText(/Перезапуск через/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText(/Перезапуск через/)).toBeVisible();
+  await page.getByRole("button", { name: "Позже" }).click();
+  await expect(page.getByText(/Перезапуск через/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Обновления" }).click();
+  await expect(page.locator("body")).not.toHaveAttribute("data-installed", "true");
+  await page.getByRole("button", { name: "Обновить и перезапустить" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-installed", "true");
+});
+
+test("a dialog cancels the countdown and idle restart gets a full new interval", async ({page}) => {
+  await page.clock.install();
+  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update`);
+  await expect(page.getByText(/Restart in/)).toBeVisible();
+  await page.clock.runFor(9000);
+  await page.getByRole("button", {name: "Open"}).click();
+  await page.clock.runFor(16000);
+  await expect(page.locator("body")).not.toHaveAttribute("data-installed", "true");
+  await page.getByRole("button", {name: "Close"}).click();
+  await expect(page.getByText(/Restart in/)).toBeVisible();
+  await page.clock.runFor(10000);
+  await expect(page.locator("body")).not.toHaveAttribute("data-installed", "true");
+  await page.clock.runFor(6000);
+  await expect(page.locator("body")).toHaveAttribute("data-installed", "true");
+});

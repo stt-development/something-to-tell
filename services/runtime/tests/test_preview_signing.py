@@ -146,7 +146,7 @@ def test_windows_native_receipt_binds_certificate_and_post_signing_package(tmp_p
         release.verify_authenticode(tmp_path, stem, entry)
 
 
-@pytest.mark.parametrize("platform", ["linux", "windows"])
+@pytest.mark.parametrize("platform", ["linux", "windows", "macos"])
 def test_secrets_only_exist_in_explicit_draft_signing_steps(platform):
     workflow = yaml.load((ROOT / f".github/workflows/{platform}-candidate.yml").read_text(), Loader=yaml.BaseLoader)
     build = workflow["jobs"][f"{platform}-candidate"]
@@ -159,14 +159,20 @@ def test_secrets_only_exist_in_explicit_draft_signing_steps(platform):
             if "secrets." not in str(step):
                 continue
             assert "secrets." not in step["run"]
-            if name == "attach-draft":
+            if "TAURI_SIGNING_PRIVATE_KEY" in step.get("env", {}):
+                assert name == f"{platform}-candidate"
+                assert step["if"] == guard + " && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')"
+                assert set(step["env"]) == {"TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"}
+                assert step["run"].endswith(f"tools/update_package.py {platform}")
+            elif name == "attach-draft":
                 assert set(step["env"]) == {"GH_TOKEN", "STT_DRAFT_RELEASE_ID", "STT_EXPECTED_COMMIT", "STT_GPG_PRIVATE_KEY", "STT_GPG_PASSPHRASE"}
                 assert f"preview_signing.py checksums {platform}" in step["run"]
             else:
                 assert platform == "windows" and step["if"] == guard
                 assert "preview_signing.py windows-installer windows" in step["run"]
     attachment = "\n".join(step.get("run", "") for step in attach["steps"])
-    assert attachment.index("preview_signing.py checksums") < attachment.index("draft_release.py upload")
+    if platform != "macos":
+        assert attachment.index("preview_signing.py checksums") < attachment.index("draft_release.py upload")
     if platform == "windows":
         scripts = "\n".join(step.get("run", "") for step in build["steps"])
         assert scripts.index("test-preview-windows.ps1") < scripts.index("scripts.build_desktop_runtime")

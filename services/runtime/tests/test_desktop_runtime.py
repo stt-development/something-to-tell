@@ -75,7 +75,7 @@ def request(port, path, token=None, **kwargs):
         return error.code, error.read()
 
 
-@pytest.mark.parametrize("stop", ["shutdown", "eof", "invalid"])
+@pytest.mark.parametrize("stop", ["shutdown", "eof", "invalid", "update"])
 def test_real_child_auth_identity_and_private_stop(tmp_path, stop):
     token = secrets.token_urlsafe(32)
     with child(tmp_path) as (process, errors):
@@ -90,7 +90,9 @@ def test_real_child_auth_identity_and_private_stop(tmp_path, stop):
         assert status == 200 and json.loads(body)["version"] == ready.runtime_version
         assert request(ready.port, "/api/health", token, headers={"Origin": "https://bad.example"})[0] == 403
         assert request(ready.port, "/docs", token)[0] == 404
-        if stop == "eof":
+        if stop == "update":
+            assert request(ready.port, "/_desktop/stop-for-update", token, method="POST")[0] == 204
+        elif stop == "eof":
             process.stdin.close()
         else:
             value = {"protocol_version": 1, "type": "shutdown"} if stop == "shutdown" else {"private": token}

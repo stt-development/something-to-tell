@@ -177,6 +177,11 @@ class ProjectSessionRegistry:
         self._paths: dict[Path, str] = {}
         self._guard = RLock()
 
+    def idle_for_update(self) -> bool:
+        """A project retains its session through save, discard and lease cleanup."""
+        with self._guard:
+            return not self._sessions and not self._paths
+
     def create(
         self,
         path: Path,

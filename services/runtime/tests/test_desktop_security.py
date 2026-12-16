@@ -56,3 +56,45 @@ def test_invalid_desktop_token_fails_closed(settings):
     with pytest.raises(ValueError, match="desktop_token_invalid"):
         with TestClient(create_app(settings, desktop_token="")):
             pass
+
+
+def test_update_shutdown_requires_idle_owned_desktop(settings, tmp_path):
+    stop = "/_desktop/stop-for-update"
+    headers = {"Authorization": "Bearer " + TOKEN}
+    app = create_app(settings, desktop_token=TOKEN)
+    stopped = []
+    app.state.stop_for_update = lambda: stopped.append(True)
+    with TestClient(app, headers=headers) as client:
+        assert client.post(stop, headers={"Origin": ORIGIN}).status_code == 403
+        created = client.post("/api/project-sessions/create",
+                              json={"path": str(tmp_path / "example.narrative"), "name": "Example"})
+        assert created.is_success, created.text
+        assert client.post(stop).status_code == 409
+        assert not stopped
+        app.state.project_sessions.close(created.json()["session"]["session_id"])
+        assert client.post(stop).status_code == 204
+        assert client.post("/api/project-sessions/open").status_code == 503
+        assert stopped == [True]
+
+
+def test_inflight_request_blocks_update_before_session_exists(settings):
+    from threading import Event, Thread
+
+    app = create_app(settings, desktop_token=TOKEN)
+    app.state.stop_for_update = lambda: pytest.fail("stopped while busy")
+    entered, finish = Event(), Event()
+
+    @app.get("/busy")
+    def busy():
+        entered.set()
+        finish.wait(timeout=5)
+
+    with TestClient(app, headers={"Authorization": "Bearer " + TOKEN}) as client:
+        thread = Thread(target=client.get, args=("/busy",))
+        thread.start()
+        try:
+            assert entered.wait(timeout=3)
+            assert client.post("/_desktop/stop-for-update").status_code == 409
+        finally:
+            finish.set()
+            thread.join()

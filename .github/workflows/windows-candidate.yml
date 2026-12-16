@@ -195,6 +195,15 @@ jobs:
           # Validate the actual resource input; installed NSIS acceptance remains manual.
           python tools/draft_release.py collect windows "$env:RUNNER_TEMP/draft-packages" build/distribution-notices/windows $env:RUNNER_TEMP $installers[0].FullName
           if ($LASTEXITCODE -ne 0) { throw 'reviewed package collection failed' }
+      - name: Verify update package with a disposable key
+        if: github.event_name != 'workflow_dispatch' || inputs.draft_release_id == ''
+        run: .venv/Scripts/python.exe tools/update_package.py windows --probe
+      - name: Sign stable update and verify pinned identity
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != '' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: .venv/Scripts/python.exe tools/update_package.py windows
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
         with:
@@ -232,6 +241,9 @@ jobs:
           GIT_CONFIG_VALUE_0: 'true'
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked verification dependencies
+        run: uv sync --locked --no-dev
       - uses: actions/download-artifact@v4
         with:
           name: draft-packages-windows-${{ github.run_id }}-${{ github.run_attempt }}
@@ -243,10 +255,10 @@ jobs:
           STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           STT_GPG_PRIVATE_KEY: ${{ secrets.STT_GPG_PRIVATE_KEY }}
           STT_GPG_PASSPHRASE: ${{ secrets.STT_GPG_PASSPHRASE }}
-        run: python3 tools/preview_signing.py checksums windows "$RUNNER_TEMP/draft-packages"
+        run: .venv/bin/python tools/preview_signing.py checksums windows "$RUNNER_TEMP/draft-packages"
       - name: Revalidate and attach without publishing
         env:
           GH_TOKEN: ${{ github.token }}
           STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
           STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
-        run: python3 tools/draft_release.py upload windows "$RUNNER_TEMP/draft-packages"
+        run: .venv/bin/python tools/draft_release.py upload windows "$RUNNER_TEMP/draft-packages"

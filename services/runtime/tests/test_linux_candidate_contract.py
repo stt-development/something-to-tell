@@ -17,7 +17,8 @@ def definition():
     workflow = yaml.load((ROOT / ".github/workflows/linux-candidate.yml").read_text(), Loader=yaml.BaseLoader)
     assert set(workflow["on"]) == {"pull_request", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
-    assert "secrets." not in str(workflow["jobs"]["linux-candidate"])
+    # The only exception is checked against the exact stable-tag guard in test_preview_signing.
+    assert "secrets." not in str(workflow["jobs"]["linux-candidate"]).replace("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").replace("secrets.TAURI_SIGNING_PRIVATE_KEY", "")
     assert "continue-on-error" not in str(workflow)
     return workflow["jobs"]["linux-candidate"]
 
@@ -128,11 +129,12 @@ def library_listing_script():
     assert steps[index - 1]["name"] == "Verify both extracted payloads before artifact collection"
     assert steps[index + 1]["name"] == "Collect reviewed tagged-draft packages"
     assert steps[index + 1]["if"] == "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
-    assert steps[index + 2]["uses"] == "actions/upload-artifact@v4"
-    assert steps[index + 3]["uses"] == "actions/upload-artifact@v4"
-    assert steps[index + 3]["if"] == "always()"
+    packages, evidence = [step for step in steps[index + 2:]
+                          if step.get("uses") == "actions/upload-artifact@v4"]
+    assert packages["if"] == steps[index + 1]["if"]
+    assert evidence["if"] == "always()"
     assert steps[index]["env"] == {"LC_ALL": "C"}
-    assert "${{ runner.temp }}/appimage-library-packages.txt" in steps[index + 3]["with"]["path"].splitlines()
+    assert "${{ runner.temp }}/appimage-library-packages.txt" in evidence["with"]["path"].splitlines()
     script = steps[index]["run"]
     assert "${source:Package}" in script and "${source:Version}" in script
     return script

@@ -145,9 +145,10 @@ def main() -> None:
     else:
         release.gate(root, args.platform, os.environ)
         entry = release.review(root, args.platform)
-        release.verify_assets(root, args.platform, args.path, signed=False)
+        stable = os.environ["GITHUB_REF"] == "refs/tags/v" + release.version(root)
+        release.verify_assets(root, args.platform, args.path, signed=False, stable=stable)
         sign_gpg(args.path, args.platform, entry["signing"]["gpg_fingerprint"], os.environ)
-        release.verify_assets(root, args.platform, args.path)
+        release.verify_assets(root, args.platform, args.path, stable=stable)
 
 
 if __name__ == "__main__":
