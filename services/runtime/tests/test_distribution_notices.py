@@ -122,9 +122,14 @@ def test_rejects_changed_recipe_before_output(case, mutation, code):
 
 
 def test_bad_download_never_creates_complete_output_or_poisoned_cache(case):
-    args, _, _ = case
-    with pytest.raises(ValueError, match="notice_input_changed"):
+    args, metadata, _ = case
+    with pytest.raises(ValueError, match="notice_input_changed") as caught:
         notices.assemble(**dict(args, fetch=lambda url: b"modified source"))
+    source = metadata["inputs"]["source"]
+    assert str(caught.value) == (
+        f"notice_input_changed: {source['url']} sha256 expected={source['sha256']} "
+        f"actual={notices.digest(b'modified source')}"
+    )
     assert not args["output"].exists()
     assert not list(args["cache"].iterdir())
 
@@ -380,6 +385,25 @@ def test_signed_https_cdn_redirect_is_not_a_persisted_source_url(monkeypatch, re
     else:
         with pytest.raises(ValueError, match="notice_url_invalid"):
             notices.download("https://example.com/public-release")
+
+
+def test_short_response_retries_before_hashing_or_caching(monkeypatch, tmp_path):
+    payload = b"complete archive"
+    replies = iter([payload[:3], payload])
+    delays = []
+
+    def open_url(request, timeout):
+        response = io.BytesIO(next(replies))
+        response.length = len(payload)
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", delays.append)
+    recipe = {"url": "https://example.com/archive", "sha256": notices.digest(payload)}
+    assert notices.input_bytes(recipe, tmp_path) == payload
+    assert delays == [5]
+    assert (tmp_path / recipe["sha256"]).read_bytes() == payload
 
 
 def test_transient_connection_reset_retries_a_bounded_get(monkeypatch):

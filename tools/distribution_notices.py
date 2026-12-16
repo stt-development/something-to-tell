@@ -73,7 +73,11 @@ def download(url: str) -> bytes:
                 # GitHub's public release assets redirect to expiring signed HTTPS
                 # CDN URLs. Never persist/log those queries in the source recipes.
                 public_url(response.geturl(), redirected=True)
+                expected_length = getattr(response, "length", None)
                 data = response.read(MAX_INPUT + 1)
+                # A bounded HTTPResponse.read can silently stop early on a broken connection.
+                if expected_length is not None and len(data) < expected_length <= MAX_INPUT:
+                    raise IncompleteRead(data, expected_length - len(data))
             if len(data) > MAX_INPUT:
                 raise ValueError("notice_input_too_large")
             return data
@@ -107,8 +111,12 @@ def input_bytes(recipe: dict, cache: Path, fetch=download) -> bytes:
     if path.exists() and (not path.is_file() or path.stat().st_size > MAX_INPUT):
         raise ValueError("notice_cache_invalid")
     data = path.read_bytes() if path.exists() else fetch(url)
-    if len(data) > MAX_INPUT or hashlib.new(algorithm, data).hexdigest() != sha:
-        raise ValueError("notice_input_changed")
+    if len(data) > MAX_INPUT:
+        raise ValueError(f"notice_input_too_large: {url}")
+    actual = hashlib.new(algorithm, data).hexdigest()
+    if actual != sha:
+        # Report only the pinned public URL, never a signed redirect or response body.
+        raise ValueError(f"notice_input_changed: {url} {algorithm} expected={sha} actual={actual}")
     if not path.exists():
         path.write_bytes(data)
     return data
