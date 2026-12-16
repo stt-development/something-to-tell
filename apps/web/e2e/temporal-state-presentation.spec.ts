@@ -3,6 +3,19 @@ import { expect, test } from "./temporaryProject";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
+test("separates Story speakers from their lines inside effect wrappers", async ({ page }) => {
+  await openTemporalStateFixture(page);
+  await page.getByRole("button", { name: "Story", exact: true }).click();
+  const lines = page.getByLabel("Story document").locator(".story-dialogue-line");
+  await expect(lines.first()).toBeVisible();
+  // Check rendered separation, not just whitespace in the DOM.
+  for (const line of await lines.all()) {
+    const speaker = await line.locator("strong").boundingBox();
+    const text = await line.locator("span").boundingBox();
+    expect(text!.y).toBeGreaterThan(speaker!.y + speaker!.height);
+  }
+});
+
 test("presents ordered state changes at transitions, calls, and exits", async ({ page }) => {
   const snapshot = await openTemporalStateFixture(page);
   expect(snapshot.effects).toHaveLength(5);

@@ -359,7 +359,10 @@ export function StoryTypeDetails({ canonicalNodes, effectProjection, node, onOpe
         {data.dialogueDocument.elements.map((element) => {
           const elementEffects = temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "dialogue_element", owner_id: element.id, context_node_id: contextNodeId });
           return element.kind === "line" ? (
-            <div className="story-specialized-step" key={element.id}><p><strong>{canonicalNodes.get(element.speaker_node_id)?.data.title ?? tr("story.unknownSpeaker")}</strong><span>{element.text}</span></p><StoryTemporalEffects effects={elementEffects} onOpenOwner={onOpenEffectOwner} /></div>
+            <div className="story-specialized-step" key={element.id}>
+              <p className="story-dialogue-line"><strong>{canonicalNodes.get(element.speaker_node_id)?.data.title ?? tr("story.unknownSpeaker")}</strong>{" "}<span>{element.text}</span></p>
+              <StoryTemporalEffects effects={elementEffects} onOpenOwner={onOpenEffectOwner} />
+            </div>
           ) : (
             <div className="story-dialogue-choice story-specialized-step" key={element.id}>
               <strong>{element.prompt}</strong>
