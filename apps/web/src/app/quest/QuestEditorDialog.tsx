@@ -1,3 +1,9 @@
+import { DraftPlaytest } from "../shared/DraftPlaytest";
+import { ConditionField } from "../shared/ConditionField";
+import { QuestMap } from "./QuestMap";
+import { SelectionDetails } from "../shared/SelectionDetails";
+import { useAuthoringDraft } from "../shared/useAuthoringDraft";
+import { AuthoringWorkspace, useEditorSave, type EditorOrigin, type EditorWrite } from "../shared/AuthoringWorkspace";
 import type { NarrativeEffectOwnerRef } from "@something-to-tell/contracts/narrative-state";
 import {
 type Edge,
@@ -13,7 +19,7 @@ Search,
 Trash2,
 X
 } from "lucide-react";
-import { useEffect,useMemo,useState,type ReactNode } from "react";
+import { useMemo,useRef,useState,type ReactNode } from "react";
 import { CanonDiagnosticMarker,canonFocusMatches,type CanonDiagnosticFocus } from "../../canon/CanonDiagnosticMarker";
 import {
 tr
@@ -55,7 +61,9 @@ export function QuestEditorDialog({
   node,
   nodeEffects,
   nodes,
+  origin,
   onClose,
+  onOpenDialogue,
   onConfigureStoryFlow,
   onCreateTransition,
   onDeleteTransition,
@@ -76,32 +84,88 @@ export function QuestEditorDialog({
   node: Node<NarrativeNodeData>;
   nodeEffects?: ReactNode;
   nodes: Node<NarrativeNodeData>[];
+  origin?: EditorOrigin;
   onClose: () => void;
+  onOpenDialogue?: (target: Node<NarrativeNodeData>) => void;
   onConfigureStoryFlow?: (edge: Edge<NarrativeEdgeData>) => void;
-  onCreateTransition: (draft: QuestTransitionDraft) => void;
+  onCreateTransition: (draft: QuestTransitionDraft) => EditorWrite;
   onDeleteTransition: (edgeId: string) => void;
   outcomeDeletionImpact?: (edge: Edge<NarrativeEdgeData>) => OutcomeDeletionImpact;
   renderEffects?: (owner: NarrativeEffectOwnerRef) => ReactNode;
-  onSave: (document: QuestDocument) => void;
-  onSaveNodeText: (summary: string) => void;
+  onSave: (document: QuestDocument) => EditorWrite;
+  onSaveNodeText: (summary: string) => EditorWrite;
   onUpdateTransition: (edgeId: string, draft: EdgeDraft) => void;
   storyFlowNames?: (edge: Edge<NarrativeEdgeData>) => string[];
   styleContext?: StyleRecommendationRuntimeContext;
   engineTagContext?: { persistence: RuntimeEngineTagPersistence; projectId: string; sessionId: string };
   transitions: Edge<NarrativeEdgeData>[];
 }) {
-  const [draft, setDraft] = useState(document);
+  const history = useAuthoringDraft(document, node.data.questDocument);
+  const { draft, setDraft } = history;
+  // A diagnostic deep link goes straight to its actionable control in List.
+  const references = useRef<HTMLDivElement>(null);
+  const stageList = useRef<HTMLDivElement>(null);
+  const [list, setList] = useState(Boolean(canonFocus));
+  const [selected, select] = useState<string | null>(canonFocus?.owner.owner_id ?? null);
   const [pendingDeletion, setPendingDeletion] = useState<{ branchId?: string; stageId: string } | null>(null);
   const [styleLaunch, setStyleLaunch] = useState<StyleRecommendationLaunch | null>(null);
-  const [nodeText, setNodeText] = useState(node.data.summary);
+  const editor = useEditorSave({
+    summary: node.data.summary,
+    documentDirty: history.dirty, stale: history.stale,
+    onSaveText: onSaveNodeText, onSaveDocument: () => onSave(draft), onClose
+  });
+  const { nodeText, setNodeText } = editor;
   const characters = useMemo(() => nodes.filter((candidate) => candidate.data.kind === "Character"), [nodes]);
   const requirements = useMemo(() => nodes.filter((candidate) => candidate.data.kind === "Condition"), [nodes]);
   const rewards = useMemo(() => nodes.filter((candidate) => candidate.data.kind === "Item"), [nodes]);
   const validationIssues = useMemo(() => validateQuestDocument(draft), [draft]);
   const persistedStages = useMemo(() => createQuestStageTargets(document.stages).byId, [document.stages]);
 
-  useEffect(() => setDraft(document), [document]);
-  useEffect(() => setNodeText(node.data.summary), [node.data.summary]);
+
+  const targets = new Map(nodes.map((target) => [target.id, target]));
+  const external = new Map(transitions.map((edge) => [edge.data?.questBranchId, edge.target]));
+  function outcomeLink(branchId: string) {
+    const targetId = external.get(branchId);
+    if (!targetId) return null;
+    const target = targets.get(targetId);
+    if (!target) return <p role="alert" className="text-sm text-amber-800">{tr("quest.missingTarget")}</p>;
+    if (target.data.kind !== "Dialogue" || !onOpenDialogue) return <span className="text-sm text-teal-800">
+      {displayNodeKind(target.data.kind)}: {target.data.title}
+    </span>;
+    return <button type="button" className="my-2 block max-w-full truncate text-sm font-medium text-teal-800 underline"
+      onClick={() => onOpenDialogue(target)}>{tr("quest.openDialogue", { name: target.data.title })}</button>;
+  }
+
+  type Stage = QuestDocument["stages"][number];
+  // Both views bind only saved owners and share the same outcome write boundary.
+  function branchEffects(stage: Stage, branch: Stage["branches"][number]) {
+    const saved = persistedStages.get(stage.id)?.branches.find((entry) => entry.id === branch.id);
+    return renderEffects && <>
+        <h4 className="text-sm font-semibold">{tr("quest.branchEffects")}</h4>
+        {saved ? renderEffects({ owner_version: 1, owner_kind: "quest_branch", owner_id: branch.id, context_node_id: node.data.canonicalNodeId ?? node.id }) : <p>{tr("editor.saveEffectOwner")}</p>}
+        {saved && branch.target_stage_id === null && <>
+          <h4 className="text-sm font-semibold">{tr("quest.outcomeEffects")}</h4>
+          {saved.target_stage_id === null ? renderEffects({ owner_version: 1, owner_kind: "quest_outcome", owner_id: branch.id, context_node_id: node.data.canonicalNodeId ?? node.id }) : <p>{tr("editor.saveEffectOwner")}</p>}
+        </>}
+      </>;
+  }
+  function branchOutcomes(stage: Stage, branch: Stage["branches"][number]) {
+    const branchTransitions = transitions.filter((edge) => edge.data?.questBranchId === branch.id);
+    return <QuestOriginTransitions
+      branchId={branch.id}
+      disabled={Boolean(branch.target_stage_id) || validationIssues.length > 0}
+      nodes={nodes}
+      onCreate={(transition) => void editor.saveOutcome(() => onCreateTransition({ ...transition, document: draft, questNodeId: node.id, stageId: stage.id }), history.acknowledge)}
+      onConfigureStoryFlow={onConfigureStoryFlow}
+      onDelete={onDeleteTransition}
+      outcomeDeletionImpact={outcomeDeletionImpact}
+      onUpdate={onUpdateTransition}
+      questNode={node}
+      stageId={stage.id}
+      storyFlowNames={storyFlowNames}
+      transitions={branchTransitions}
+    />;
+  }
 
   function toggleReference(field: "prerequisite_node_ids" | "reward_node_ids", id: string) {
     setDraft((current) => ({
@@ -119,31 +183,79 @@ export function QuestEditorDialog({
   }
 
   return (
-    <DialogShell onClose={styleLaunch ? closeStyleRequest : onClose} title={styleLaunch ? tr("style.recommendationRequest") : tr("quest.editNamed", { name: node.data.title })} wide>
-      {styleLaunch && styleContext ? (
-        <StyleRecommendationRequest
-          contentLocale={styleContext.contentLocale}
-          launch={styleLaunch}
-          onApproved={styleContext.onApproved}
-          onClose={closeStyleRequest}
-          onCreateMemory={styleContext.onCreateMemory}
-          onManageMemory={styleContext.onManageMemory}
-          persistence={styleContext.persistence}
-          providerConfigured={styleContext.providerConfigured}
-          sessionId={styleContext.sessionId}
-        />
-      ) : (
-      <form className="quest-editor-form space-y-5" onSubmit={(event) => {
-        event.preventDefault();
-        if (validateQuestDocument(draft).length === 0) onSave(draft);
-      }}>
-        {engineTagContext ? <EngineTagPicker
-          owners={[{ kind: "node", project_id: engineTagContext.projectId, node_id: node.data.canonicalNodeId ?? node.id }]}
-          persistence={engineTagContext.persistence}
-          sessionId={engineTagContext.sessionId}
-          suggestionDescription={node.data.summary}
-          suggestionLabel={`${node.data.kind} ${node.data.title}`}
-        /> : null}
+    <AuthoringWorkspace history={history} origin={origin} title={tr("quest.editNamed", { name: node.data.title })}
+      saveLabel={tr("quest.save")} state={editor} loading={loading} onClose={onClose}
+      invalid={validationIssues.length > 0}
+      overlay={styleLaunch && styleContext ? (
+        <DialogShell onClose={closeStyleRequest} title={tr("style.recommendationRequest")} wide>
+          <StyleRecommendationRequest
+            contentLocale={styleContext.contentLocale}
+            launch={styleLaunch}
+            onApproved={styleContext.onApproved}
+            onClose={closeStyleRequest}
+            onCreateMemory={styleContext.onCreateMemory}
+            onManageMemory={styleContext.onManageMemory}
+            persistence={styleContext.persistence}
+            providerConfigured={styleContext.providerConfigured}
+            sessionId={styleContext.sessionId}
+          />
+        </DialogShell>
+      ) : null}>
+      <div className={list ? "quest-editor-form authoring-reading" : "quest-editor-form"}>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="authoring-switch">
+          {[false, true].map((mode) => <button key={String(mode)} type="button" aria-pressed={mode === list}
+            className="rounded px-3 py-1.5 text-sm font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
+            onClick={() => {
+              setList(mode);
+              if (mode && selected) requestAnimationFrame(() => {
+                const owner = Array.from(stageList.current?.querySelectorAll<HTMLElement>("[data-canon-owner-id]") ?? [])
+                  .find((el) => el.dataset.canonOwnerId === selected);
+                owner?.focus({ preventScroll: true });
+                owner?.scrollIntoView?.({ block: "center" });
+              });
+            }}>{tr(mode ? "quest.list" : "quest.map")}</button>)}
+        <DraftPlaytest draft={draft} id={node.data.canonicalNodeId ?? node.id} stale={editor.stale} selected={selected}
+          jump={(owner) => {
+            setList(true);
+            select(owner);
+            requestAnimationFrame(() => {
+              const target = Array.from(stageList.current?.querySelectorAll<HTMLElement>("[data-canon-owner-id]") ?? [])
+                .find(el => el.dataset.canonOwnerId === owner);
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "center" });
+            });
+          }} />
+        </div>
+        {!list && (["requirements", "rewards"] as const).map((field) =>
+          <button type="button" className="rounded border bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+            key={field} onClick={() => {
+              const search = references.current?.querySelectorAll<HTMLInputElement>("input[type=search]")[field === "requirements" ? 0 : 1];
+              search?.focus({ preventScroll: true });
+              search?.scrollIntoView({ block: "center" });
+            }}>
+            {tr(field === "requirements" ? "quest.requirements" : "quest.rewards")} ({field === "requirements" ? draft.prerequisite_node_ids.length : draft.reward_node_ids.length})
+          </button>)}
+        </div>
+        <div className={list ? "authoring-columns" : "grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]"}>
+        <div className={list ? "authoring-rail space-y-3" : "space-y-3 md:max-h-[calc(100dvh-11rem)] md:overflow-y-auto md:pr-3"}>
+        {list && draft.stages.length > 0 && <nav aria-label={tr("quest.stages")} className="border-b pb-3">
+          <h3 className="mb-2 text-sm font-semibold">{tr("quest.stages")}</h3>
+          <div className="max-h-48 overflow-auto">
+            {draft.stages.map((stage, index) => <button key={stage.id} type="button"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100 aria-[current=true]:bg-teal-50 aria-[current=true]:text-teal-900"
+              aria-current={selected === stage.id || stage.branches.some((b) => b.id === selected) || undefined}
+              onClick={() => {
+                const target = stageList.current?.querySelectorAll<HTMLElement>("article[data-canon-owner-id]")[index];
+                target?.focus({ preventScroll: true });
+                target?.scrollIntoView?.({ block: "start" });
+              }}>
+              <span className="text-xs tabular-nums text-slate-500">{index + 1}</span>
+              <span className="truncate">{stage.title || stage.id}</span>
+            </button>)}
+          </div>
+        </nav>}
+
         {loading ? <div className="text-sm text-slate-500" role="status">{tr("quest.loading")}</div> : null}
         {error ? <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">{error}. {tr("quest.localDocument")}</div> : null}
 
@@ -151,8 +263,18 @@ export function QuestEditorDialog({
           <div className="dialogue-field-heading">
             <h3 className="text-xs font-semibold text-slate-700">{tr("common.text")}</h3>
             <div className="flex items-center gap-2">
+              {engineTagContext || nodeEffects ? <SelectionDetails name={node.data.title}>
+                {engineTagContext ? <EngineTagPicker
+                  owners={[{ kind: "node", project_id: engineTagContext.projectId, node_id: node.data.canonicalNodeId ?? node.id }]}
+                  persistence={engineTagContext.persistence}
+                  sessionId={engineTagContext.sessionId}
+                  suggestionDescription={node.data.summary}
+                  suggestionLabel={`${node.data.kind} ${node.data.title}`}
+                /> : null}
+                {nodeEffects}
+              </SelectionDetails> : null}
               {styleContext ? <StyleRecommendationAction
-                disabled={!node.data.summary.trim() || nodeText !== node.data.summary}
+                disabled={editor.dirty || !node.data.summary.trim() || nodeText !== node.data.summary}
                 launch={{
                   actionId: `quest-node-text-${node.data.canonicalNodeId ?? node.id}`,
                   label: tr("style.nodeTextNamed", { name: node.data.title }),
@@ -163,16 +285,16 @@ export function QuestEditorDialog({
                 }}
                 onLaunch={setStyleLaunch}
               /> : null}
-              <button aria-label={`${tr("common.save")}: ${tr("common.text")}`} className="icon-button" disabled={nodeText === node.data.summary} onClick={() => onSaveNodeText(nodeText)} title={tr("common.save")} type="button"><Save size={15} aria-hidden="true" /></button>
+              <button aria-label={`${tr("common.save")}: ${tr("common.text")}`} className="icon-button" disabled={!editor.textDirty || editor.stale} onClick={() => void editor.save(false)} title={tr("common.save")} type="button"><Save size={15} aria-hidden="true" /></button>
             </div>
           </div>
           <textarea aria-label={tr("common.text")} className="mt-1 min-h-24 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" onChange={(event) => setNodeText(event.target.value)} value={nodeText} />
         </section>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="space-y-3">
           <div className="block text-sm font-semibold text-slate-700">
             <span className="dialogue-field-heading"><label htmlFor={`quest-objective-${node.id}`}>{tr("quest.objective")}</label>{styleContext ? <StyleRecommendationAction
-              disabled={!draft.objective.trim() || draft.objective !== document.objective}
+              disabled={editor.dirty || !draft.objective.trim() || draft.objective !== document.objective}
               launch={{ actionId: `quest-objective-${node.data.canonicalNodeId ?? node.id}`, label: tr("style.questObjectiveNamed", { name: node.data.title }), nodeId: node.data.canonicalNodeId ?? node.id, placementId: node.data.placementId ?? null, sourceText: document.objective, target: { kind: "quest_field", node_id: node.data.canonicalNodeId ?? node.id, field_kind: "objective", stage_id: null } }}
               onLaunch={setStyleLaunch}
             /> : null}</span>
@@ -187,12 +309,27 @@ export function QuestEditorDialog({
           </div>
         </div>
 
-        <div className="grid gap-4 border-y border-slate-200 py-4 md:grid-cols-2">
+        <div className="space-y-3" ref={references}>
           <QuestReferencePicker label={tr("quest.requirements")} nodes={requirements} onToggle={(id) => toggleReference("prerequisite_node_ids", id)} selectedIds={draft.prerequisite_node_ids} />
           <QuestReferencePicker label={tr("quest.rewards")} nodes={rewards} onToggle={(id) => toggleReference("reward_node_ids", id)} selectedIds={draft.reward_node_ids} />
+          <p className="text-xs text-slate-600">{tr("quest.rewardHint")}</p>
         </div>
-        {nodeEffects}
 
+        </div>
+        {!list && <QuestMap branchDetails={(stage, branch) => <div className="authoring-body space-y-3">
+          <ConditionField name={branch.label || branch.id} value={branch.condition}
+            onChange={(condition) => setDraft(updateQuestBranch(draft, stage.id, branch.id, { condition }))} />
+          {branchOutcomes(stage, branch)}
+          {branchEffects(stage, branch)}
+        </div>} external={external} outcomeLink={outcomeLink} onChange={setDraft} remove={(stageId, branchId) => {
+          setList(true);
+          setPendingDeletion({ stageId, branchId });
+          requestAnimationFrame(() => globalThis.document.querySelector<HTMLElement>(".quest-editor-form [role=alert] button")?.focus());
+        }} draft={draft} selected={selected} onSelect={select} diagnostic={canonFocus?.owner.owner_id} />}
+        <div className="authoring-body" hidden={!list} ref={stageList} onFocusCapture={(event) => {
+          const owner = event.target.closest<HTMLElement>("[data-canon-owner-id]")?.dataset.canonOwnerId;
+          if (owner) select(owner);
+        }}>
         <QuestStageTargets stages={draft.stages}>
         <section aria-labelledby="quest-stages-heading">
           <div className="flex items-center justify-between gap-3">
@@ -210,7 +347,7 @@ export function QuestEditorDialog({
               const ownedTransitions = transitions.filter((edge) => edge.data?.questStageId === stage.id);
               const impact = pendingDeletion?.stageId === stage.id && !pendingDeletion.branchId ? questStageDeletionImpact(draft, stage.id) : null;
               return (
-                <article className={`rounded-md border border-slate-200 bg-slate-50/60 p-4 ${canonFocusMatches(canonFocus ?? null, stage.id) ? "canon-specialized-owner-target" : ""}`} data-canon-issue-target={canonFocusMatches(canonFocus ?? null, stage.id) || undefined} data-canon-owner-id={stage.id} key={stage.id} tabIndex={-1}>
+                <article className={`rounded-md border border-slate-200 bg-slate-50/60 p-4 aria-[current=true]:ring-2 aria-[current=true]:ring-teal-500 ${canonFocusMatches(canonFocus ?? null, stage.id) ? "canon-specialized-owner-target" : ""}`} data-canon-issue-target={canonFocusMatches(canonFocus ?? null, stage.id) || undefined} aria-current={selected === stage.id || undefined} data-canon-owner-id={stage.id} key={stage.id} tabIndex={-1}>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold uppercase text-slate-500">{tr("quest.stageNumber", { count: stageIndex + 1 })}</span>
@@ -220,23 +357,26 @@ export function QuestEditorDialog({
                       </label>
                     </div>
                     <div className="flex gap-1">
+                      {engineTagContext ? <SelectionDetails name={stage.title || stage.id}>
+                        {engineTagContext ? <EngineTagPicker
+                          owners={[{ kind: "quest_stage", project_id: engineTagContext.projectId, quest_node_id: node.data.canonicalNodeId ?? node.id, stage_id: stage.id }]}
+                          persistence={engineTagContext.persistence}
+                          sessionId={engineTagContext.sessionId}
+                          suggestionDescription={stage.description}
+                          suggestionLabel={`${node.data.kind} ${node.data.title} ${stage.title || stage.id}`}
+                        /> : null}
+                      </SelectionDetails> : null}
                       <button aria-label={tr("quest.moveNamedUp", { name: stage.title })} className="icon-button" disabled={stageIndex === 0} onClick={() => setDraft(moveQuestStage(draft, stage.id, "up"))} title={tr("quest.moveStageUp")} type="button"><ArrowUp size={15} aria-hidden="true" /></button>
                       <button aria-label={tr("quest.moveNamedDown", { name: stage.title })} className="icon-button" disabled={stageIndex === draft.stages.length - 1} onClick={() => setDraft(moveQuestStage(draft, stage.id, "down"))} title={tr("quest.moveStageDown")} type="button"><ArrowDown size={15} aria-hidden="true" /></button>
                       <button aria-label={tr("quest.duplicateNamed", { name: stage.title })} className="icon-button" onClick={() => setDraft(duplicateQuestStage(draft, stage.id))} title={tr("quest.duplicateStage")} type="button"><Copy size={15} aria-hidden="true" /></button>
                       <button aria-label={tr("quest.deleteNamedStage", { name: stage.title })} className="icon-button text-rose-700" onClick={() => setPendingDeletion({ stageId: stage.id })} title={tr("quest.deleteStage")} type="button"><Trash2 size={15} aria-hidden="true" /></button>
                     </div>
                   </div>
-                  {engineTagContext ? <EngineTagPicker
-                    owners={[{ kind: "quest_stage", project_id: engineTagContext.projectId, quest_node_id: node.data.canonicalNodeId ?? node.id, stage_id: stage.id }]}
-                    persistence={engineTagContext.persistence}
-                    sessionId={engineTagContext.sessionId}
-                    suggestionDescription={stage.description}
-                    suggestionLabel={`${node.data.kind} ${node.data.title} ${stage.title || stage.id}`}
-                  /> : null}
+
                   <div className="mt-3 grid gap-3 md:grid-cols-2">
                     <div className="block text-xs font-semibold text-slate-600"><label className="dialogue-field-heading" htmlFor={`quest-stage-title-${stage.id}`}>{tr("common.title")}</label><input className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" id={`quest-stage-title-${stage.id}`} onChange={(event) => setDraft(updateQuestStage(draft, stage.id, { title: event.target.value }))} value={stage.title} /></div>
                     <div className="block text-xs font-semibold text-slate-600"><span className="dialogue-field-heading"><label htmlFor={`quest-stage-description-${stage.id}`}>{tr("common.description")}</label>{styleContext ? <StyleRecommendationAction
-                      disabled={!stage.description.trim() || persistedStages.get(stage.id)?.description !== stage.description}
+                      disabled={editor.dirty || !stage.description.trim() || persistedStages.get(stage.id)?.description !== stage.description}
                       launch={{ actionId: `quest-stage-description-${stage.id}`, label: tr("style.questStageDescriptionNamed", { name: stage.title }), nodeId: node.data.canonicalNodeId ?? node.id, placementId: node.data.placementId ?? null, sourceText: stage.description, target: { kind: "quest_field", node_id: node.data.canonicalNodeId ?? node.id, field_kind: "stage_description", stage_id: stage.id } }}
                       onLaunch={setStyleLaunch}
                     /> : null}</span><textarea aria-label={`${tr("common.description")}: ${stage.title}`} className="mt-1 min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" id={`quest-stage-description-${stage.id}`} onChange={(event) => setDraft(updateQuestStage(draft, stage.id, { description: event.target.value }))} value={stage.description} /></div>
@@ -251,40 +391,30 @@ export function QuestEditorDialog({
                       const branchTransitions = transitions.filter((edge) => edge.data?.questBranchId === branch.id);
                       const deletingBranch = pendingDeletion?.stageId === stage.id && pendingDeletion.branchId === branch.id;
                       return (
-                        <div className={`rounded-md border border-slate-200 bg-white p-3 ${canonFocusMatches(canonFocus ?? null, branch.id) ? "canon-specialized-owner-target" : ""}`} data-canon-issue-target={canonFocusMatches(canonFocus ?? null, branch.id) || undefined} data-canon-owner-id={branch.id} key={branch.id} tabIndex={-1}>
+                        <div className={`rounded-md border border-slate-200 bg-white p-3 aria-[current=true]:ring-2 aria-[current=true]:ring-teal-500 ${canonFocusMatches(canonFocus ?? null, branch.id) ? "canon-specialized-owner-target" : ""}`} data-canon-issue-target={canonFocusMatches(canonFocus ?? null, branch.id) || undefined} aria-current={selected === branch.id || undefined} data-canon-owner-id={branch.id} key={branch.id} tabIndex={-1}>
                           {canonFocusMatches(canonFocus ?? null, branch.id) ? <CanonDiagnosticMarker focus={canonFocus!} /> : null}
-                          {engineTagContext ? <EngineTagPicker
-                            owners={[{ kind: "quest_branch", project_id: engineTagContext.projectId, quest_node_id: node.data.canonicalNodeId ?? node.id, stage_id: stage.id, branch_id: branch.id }]}
-                            persistence={engineTagContext.persistence}
-                            sessionId={engineTagContext.sessionId}
-                            suggestionDescription={branch.condition}
-                            suggestionLabel={`${node.data.kind} ${node.data.title} ${stage.title || stage.id} ${branch.label || branch.id}`}
-                          /> : null}
-                          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_180px_210px_36px]">
+                          {engineTagContext || renderEffects ? <SelectionDetails name={branch.label || branch.id}>
+                            {engineTagContext ? <EngineTagPicker
+                              owners={[{ kind: "quest_branch", project_id: engineTagContext.projectId, quest_node_id: node.data.canonicalNodeId ?? node.id, stage_id: stage.id, branch_id: branch.id }]}
+                              persistence={engineTagContext.persistence}
+                              sessionId={engineTagContext.sessionId}
+                              suggestionDescription={branch.condition}
+                              suggestionLabel={`${node.data.kind} ${node.data.title} ${stage.title || stage.id} ${branch.label || branch.id}`}
+                            /> : null}
+                            {branchEffects(stage, branch)}
+                          </SelectionDetails> : null}
+                          <div className="authoring-answer grid gap-2">
                             <label className="block text-xs font-semibold text-slate-600">{tr("quest.branchLabel")}<input className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" onChange={(event) => setDraft(updateQuestBranch(draft, stage.id, branch.id, { label: event.target.value }))} value={branch.label} /></label>
-                            <label className="block text-xs font-semibold text-slate-600">{tr("common.condition")}<input className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" onChange={(event) => setDraft(updateQuestBranch(draft, stage.id, branch.id, { condition: event.target.value }))} placeholder={tr("common.optional")} value={branch.condition} /></label>
-                            <QuestStageTargetSelect stages={draft.stages} ownerId={stage.id} value={branch.target_stage_id}
-                              onChange={(target_stage_id) => setDraft(updateQuestBranch(draft, stage.id, branch.id, { target_stage_id }))} />
+                            <ConditionField name={branch.label || branch.id} value={branch.condition}
+                              onChange={(condition) => setDraft(updateQuestBranch(draft, stage.id, branch.id, { condition }))} />
+                            {!branchTransitions.length && <QuestStageTargetSelect stages={draft.stages} ownerId={stage.id} value={branch.target_stage_id}
+                              onChange={(target_stage_id) => setDraft(updateQuestBranch(draft, stage.id, branch.id, { target_stage_id }))} />}
                             <button aria-label={tr("quest.deleteNamedBranch", { name: branch.label })} className="icon-button self-end text-rose-700" onClick={() => setPendingDeletion({ branchId: branch.id, stageId: stage.id })} title={tr("quest.deleteBranch")} type="button"><Trash2 size={15} aria-hidden="true" /></button>
                           </div>
-                          <QuestOriginTransitions
-                            branchId={branch.id}
-                            disabled={Boolean(branch.target_stage_id) || validationIssues.length > 0}
-                            nodes={nodes}
-                            onCreate={(transition) => onCreateTransition({ ...transition, document: draft, questNodeId: node.id, stageId: stage.id })}
-                            onConfigureStoryFlow={onConfigureStoryFlow}
-                            onDelete={onDeleteTransition}
-                            outcomeDeletionImpact={outcomeDeletionImpact}
-                            onUpdate={onUpdateTransition}
-                            questNode={node}
-                            stageId={stage.id}
-                            storyFlowNames={storyFlowNames}
-                            transitions={branchTransitions}
-                          />
-                          {renderEffects?.({ owner_version: 1, owner_kind: "quest_branch", owner_id: branch.id, context_node_id: node.data.canonicalNodeId ?? node.id })}
-                          {branch.target_stage_id === null ? renderEffects?.({ owner_version: 1, owner_kind: "quest_outcome", owner_id: branch.id, context_node_id: node.data.canonicalNodeId ?? node.id }) : null}
+                          {outcomeLink(branch.id)}
+                          {branchOutcomes(stage, branch)}
                           {deletingBranch ? (
-                            <QuestDeletionConfirmation message={`Delete this branch? ${branchTransitions.length} external outcome(s) will also be deleted.`} onCancel={() => setPendingDeletion(null)} onConfirm={() => {
+                            <QuestDeletionConfirmation message={tr("quest.removeBranch", { count: branchTransitions.length })} onCancel={() => setPendingDeletion(null)} onConfirm={() => {
                               branchTransitions.forEach((edge) => onDeleteTransition(edge.id));
                               setDraft(deleteQuestBranch(draft, stage.id, branch.id));
                               setPendingDeletion(null);
@@ -295,7 +425,7 @@ export function QuestEditorDialog({
                     })}
                   </div>
                   {impact ? (
-                    <QuestDeletionConfirmation message={`Delete this stage? ${impact.incomingBranchIds.length} internal branch(es) become endings and ${ownedTransitions.length} external outcome(s) will be deleted.${impact.removesEntry ? " The next stage becomes the entry." : ""}`} onCancel={() => setPendingDeletion(null)} onConfirm={() => {
+                    <QuestDeletionConfirmation message={tr("quest.removeStage", { incoming: impact.incomingBranchIds.length, external: ownedTransitions.length }) + (impact.removesEntry && draft.stages.length > 1 ? " " + tr("quest.replaceEntry") : "")} onCancel={() => setPendingDeletion(null)} onConfirm={() => {
                       ownedTransitions.forEach((edge) => onDeleteTransition(edge.id));
                       setDraft(deleteQuestStage(draft, stage.id));
                       setPendingDeletion(null);
@@ -307,13 +437,11 @@ export function QuestEditorDialog({
           </div>
         </section>
         </QuestStageTargets>
-        {validationIssues.length > 0 ? <div className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{validationIssues.map((entry) => <div key={`${entry.path}-${entry.code}`}>{entry.message}</div>)}</div> : null}
-        <div className="flex justify-end border-t border-slate-200 pt-4">
-          <button className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:bg-slate-400" disabled={loading || validationIssues.length > 0} type="submit"><Save size={16} aria-hidden="true" /> {tr("quest.save")}</button>
         </div>
-      </form>
-      )}
-    </DialogShell>
+        </div>
+        {validationIssues.length > 0 ? <div className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{validationIssues.map((entry) => <div key={`${entry.path}-${entry.code}`}>{entry.message}</div>)}</div> : null}
+      </div>
+    </AuthoringWorkspace>
   );
 }
 
@@ -397,7 +525,7 @@ export function QuestTransitionRow({ deletionImpact, edge, flowNames, nodes, onC
   const [target, setTarget] = useState(edge.target);
   const [confirmingDeletion, setConfirmingDeletion] = useState(false);
   const reviewedImpact = deletionImpact && (deletionImpact.callCount > 0 || deletionImpact.returnCount > 0 || deletionImpact.transitionCount > 0);
-  return <div className="mt-2 border-t border-slate-200 pt-2"><div className="grid items-end gap-2 md:grid-cols-[minmax(0,1fr)_150px_190px_120px_36px_36px]">
+  return <div className="mt-2 border-t border-slate-200 pt-2"><div className="authoring-outcome grid items-end gap-2">
     <label className="block text-xs font-semibold text-slate-600">{tr("authoring.outcomeLabel")}<input className="dialogue-outcome-control mt-1 w-full rounded-md border border-slate-300 px-2 text-sm" onChange={(event) => setLabel(event.target.value)} value={label} /></label>
     <label className="block text-xs font-semibold text-slate-600">{tr("common.type")}<select className="dialogue-outcome-control mt-1 w-full rounded-md border border-slate-300 bg-white px-2 text-sm" onChange={(event) => setRelationshipType(event.target.value as NarrativeEdgeType)} value={relationshipType}>{EDGE_TYPES.map((type) => <option key={type} value={type}>{displayRelationshipType(type)}</option>)}</select></label>
     <label className="block text-xs font-semibold text-slate-600">{tr("common.target")}<select className="dialogue-outcome-control mt-1 w-full rounded-md border border-slate-300 bg-white px-2 text-sm" onChange={(event) => setTarget(event.target.value)} value={target}>{nodes.map((node) => <option key={node.id} value={node.id}>{displayNodeKind(node.data.kind)}: {node.data.title}</option>)}</select></label>

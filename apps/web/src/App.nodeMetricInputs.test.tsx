@@ -99,7 +99,7 @@ it("updates Quest metrics on a document edit without freezing the aggregate", ()
   const quest = node("node-smuggler-route");
   const document = quest.data.questDocument!;
   const rewards = document.reward_node_ids.length ? [] : ["node-sealed-ledger"];
-  act(() => useGraphStore.getState().updateQuestDocument(quest.id, { ...document, reward_node_ids: rewards }));
+  act(() => void useGraphStore.getState().updateQuestDocument(quest.id, { ...document, reward_node_ids: rewards }));
   expect(node(quest.id).data.questMetrics!.rewards).toBe(rewards.length);
   expect(node(quest.id).data.questMetrics).not.toEqual(quest.data.questMetrics);
 });
@@ -127,7 +127,7 @@ it("shares Quest metrics with a linked placement and updates both through the st
   const before = placements()[0]!.data.questMetrics;
   expect(placements()[1]!.data.questMetrics).toBe(before);
   const document = placements()[0]!.data.questDocument!;
-  act(() => useGraphStore.getState().updateQuestDocument(placements()[1]!.id, { ...document, reward_node_ids: [] }));
+  act(() => void useGraphStore.getState().updateQuestDocument(placements()[1]!.id, { ...document, reward_node_ids: [] }));
   expect(placements()[0]!.data.questMetrics).not.toBe(before);
   expect(placements()[1]!.data.questMetrics).toBe(placements()[0]!.data.questMetrics);
   expect(placements()[0]!.data.questMetrics!.rewards).toBe(0);
@@ -137,7 +137,7 @@ it("refreshes direct-child type tooltips and retains raw counts after collapsing
   render(<App />);
   const before = node("node-opening").data.frameContentCounts!;
   const child = useGraphStore.getState().getActiveGraph().nodes.find((item) => item.parentId === "node-opening" && item.data.kind === "Lore")!;
-  act(() => useGraphStore.getState().updateNode(child.id, { ...child.data, kind: "Event" }));
+  act(() => void useGraphStore.getState().updateNode(child.id, { ...child.data, kind: "Event" }));
   const changed = node("node-opening").data.frameContentCounts!;
   expect(changed.total).toBe(before.total);
   expect(changed.tooltip).toContain("2 events");
@@ -162,7 +162,7 @@ it("updates Dialogue document metrics while unrelated edge deletion retains the 
   act(() => useGraphStore.getState().deleteEdge("edge-guild-ledger"));
   expect(node(before.id).data.dialogueMetrics).toBe(before.data.dialogueMetrics);
   const source = before.data.dialogueDocument!;
-  act(() => useGraphStore.getState().updateDialogueDocument(before.id, { ...source, elements: [...source.elements,
+  act(() => void useGraphStore.getState().updateDialogueDocument(before.id, { ...source, elements: [...source.elements,
     { id: "audit-line", kind: "line", text: "Another ending", speaker_node_id: source.participants[0]!, next_element_id: null }
   ] }));
   expect(node(before.id).data.dialogueMetrics!.lines).toBe(before.data.dialogueMetrics!.lines + 1);
@@ -176,7 +176,7 @@ it.each([
 ] as const)("updates $field when a referenced target is renamed", ({ owner, target, field }) => {
   render(<App />);
   const source = useGraphStore.getState().getActiveGraph().nodes.find((item) => item.id === target)!;
-  act(() => useGraphStore.getState().updateNode(source.id, { ...source.data, title: "Updated metric target" }));
+  act(() => void useGraphStore.getState().updateNode(source.id, { ...source.data, title: "Updated metric target" }));
   if (field === "sceneBoundarySummary") expect(node(owner).data.sceneBoundarySummary!.entry).toBe("Updated metric target");
   else expect(node(owner).data[field]).toContain("Updated metric target");
 });
@@ -225,11 +225,11 @@ it("refreshes ordered outcome targets without freezing the independent effect te
   const source = useGraphStore.getState().getActiveGraph().nodes.find((item) => item.id === "node-route-consequence")!;
   const before = node(source.id).data.outcomeTargets;
   const outcome = { effect: "Reordered targets", targetNodeIds: ["node-harbor", "node-smuggler-route"] };
-  act(() => useGraphStore.getState().updateNode(source.id, { ...source.data, outcome }));
+  act(() => void useGraphStore.getState().updateNode(source.id, { ...source.data, outcome }));
   const after = node(source.id).data.outcomeTargets;
   expect(after).toEqual(["Glass Harbor", "Smuggler Route"]);
   expect(after).not.toBe(before);
-  act(() => useGraphStore.getState().updateNode(source.id, { ...source.data, outcome: { ...outcome, effect: "Changed effect only" } }));
+  act(() => void useGraphStore.getState().updateNode(source.id, { ...source.data, outcome: { ...outcome, effect: "Changed effect only" } }));
   expect(node(source.id).data.outcomeTargets).toBe(after);
   expect(node(source.id).data.outcome!.effect).toBe("Changed effect only");
 });

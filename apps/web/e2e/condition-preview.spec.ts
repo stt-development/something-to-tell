@@ -1,0 +1,51 @@
+import { openAuroraFixture } from "./projectFixture";
+import { expect, test } from "./temporaryProject";
+
+test("checks temporary flags on a quest branch and preserves a legacy rule", async ({ page }) => {
+  await openAuroraFixture(page);
+  await page.getByRole("button", { name: "Quest: Smuggler Route", exact: true }).click();
+  await page.getByTestId("rf__node-node-smuggler-route").locator(".narrative-node-title").dblclick();
+  const editor = page.getByRole("dialog", { name: "Edit quest: Smuggler Route" });
+  await editor.getByRole("button", { name: "Stage list" }).click();
+  const branch = editor.locator('[data-canon-owner-id="branch-legal-route"]');
+  const field = branch.getByLabel("Condition", { exact: true });
+  const raw = await field.inputValue();
+  const button = branch.getByRole("button", { name: /^Edit condition:/ });
+  await button.click();
+  const details = editor.getByRole("complementary");
+  await expect(details.getByText(/Only text editing/)).toBeVisible();
+  await details.getByRole("button", { name: "Close details" }).click();
+  await expect(field).toHaveValue(raw);
+  await field.fill("");
+  await button.click();
+  await details.getByLabel("State path").fill("flags.permit");
+  await expect(details.getByText("Locked", { exact: true })).toBeVisible();
+  await details.getByRole("checkbox", { name: "flags.permit" }).check();
+  await expect(details.getByText("Available", { exact: true })).toBeVisible();
+  await expect(field).toHaveValue("");
+  await details.getByRole("button", { name: "Apply condition" }).click();
+  await expect(field).toHaveValue("(flags.permit)");
+  await editor.getByRole("button", { name: "Back to workspace" }).click();
+  await editor.getByRole("button", { name: /Discard/ }).click();
+});
+
+test("previews a grouped answer guard without committing a player choice", async ({ page }) => {
+  await openAuroraFixture(page);
+  await page.getByRole("button", { name: "Dialogue: Dockmaster Warning", exact: true }).click();
+  await page.getByTestId("rf__node-node-dock-dialogue").locator(".narrative-node-title").dblclick();
+  const editor = page.getByRole("dialog", { name: "Edit dialogue: Dockmaster Warning" });
+  const answer = editor.locator('[data-canon-owner-id="answer-show-ledger"]');
+  const field = answer.getByLabel("Condition", { exact: true });
+  const source = "flags.pass and (inventory.key or visited.gate)";
+  await field.fill(source);
+  await answer.getByRole("button", { name: /^Edit condition:/ }).click();
+  const panel = editor.getByRole("complementary");
+  await expect(panel.getByLabel("State path")).toHaveCount(3);
+  await panel.getByRole("checkbox", { name: "flags.pass" }).check();
+  await panel.getByRole("checkbox", { name: "visited.gate" }).check();
+  await expect(panel.getByText("Available", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Close details" }).click();
+  await expect(field).toHaveValue(source);
+  await editor.getByRole("button", { name: "Back to workspace" }).click();
+  await editor.getByRole("button", { name: /Discard/ }).click();
+});

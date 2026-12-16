@@ -1,5 +1,22 @@
 import type { DialogueChoiceElement, DialogueDocument, DialogueElement, DialogueLineElement } from "./contracts";
 
+/** Insert one spoken turn without losing the previous destination, even in a loop.
+ * External outcomes remain attached to their original owner. */
+export function insertDialogueTurn(document: DialogueDocument, after: string): DialogueDocument {
+  const index = document.elements.findIndex((element) => element.id === after);
+  const line = document.elements[index];
+  if (line?.kind !== "line") return document;
+  const id = uniqueDialogueId("line", dialogueOriginIds(document));
+  const nextSpeaker = document.participants.length === 2
+    ? document.participants.find((participant) => participant !== line.speaker_node_id)
+    : undefined;
+  const elements = [...document.elements];
+  elements.splice(index, 1, { ...line, next_element_id: id }, {
+    ...line, id, text: "", speaker_node_id: nextSpeaker ?? line.speaker_node_id
+  });
+  return { ...document, elements };
+}
+
 export type DialogueElementKind = DialogueElement["kind"];
 export type DialogueMoveDirection = "down" | "up";
 

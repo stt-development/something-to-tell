@@ -133,6 +133,16 @@ export interface PlaybackCondition {
   expression: string;
 }
 
+/** Editing projections come only from the runtime parser. */
+export type EditableCondition =
+  | { kind: "operand"; path: string; operator: string; literal: string }
+  | { kind: "and" | "or"; children: EditableCondition[] };
+
+export interface ConditionPreview {
+  result: PlaybackConditionResult;
+  editable: EditableCondition | null;
+}
+
 export interface PlaybackConditionResult {
   condition_result_version: 1;
   expression: string;
@@ -256,6 +266,11 @@ export interface PlaybackDialoguePath {
 }
 
 export interface PlaybackStep {
+  quest_stage_id?: string | null;
+  quest_branches?: {
+    branch_id: string; label: string; target_stage_id: string | null;
+    condition_result: PlaybackConditionResult | null; eligible: boolean;
+  }[];
   step_version: 1;
   node_id: string;
   node_kind: string;
@@ -267,6 +282,8 @@ export interface PlaybackStep {
 }
 
 export interface PlaybackTraceEntry {
+  quest_stage_before?: string | null;
+  quest_branch_id?: string | null;
   trace_version: 1;
   sequence: number;
   node_id: string;
@@ -371,6 +388,7 @@ export interface PlaybackPrepareCommand {
 }
 
 export interface PlaybackStartCommand {
+  draft_quest?: boolean;
   command_version: 1;
   definition: PlaybackDefinition;
   initial_state: PlaybackState | null;
@@ -383,6 +401,7 @@ export interface PlaybackRevisionCommand {
 }
 
 export interface PlaybackChooseCommand extends PlaybackRevisionCommand {
+  quest_branch_id?: string;
   transition_id?: string | null;
   dialogue_option_id?: string | null;
   allow_visit_threshold: boolean;

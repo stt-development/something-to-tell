@@ -63,8 +63,8 @@ interface GraphState {
   addLinkedInstance: (canonicalNodeId: string, frameId: string) => { message: string; valid: boolean };
   addFactionMember: (factionId: string, characterId: string) => { message: string; valid: boolean };
   createProject: (draft: ProjectDraft) => void;
-  createDialogueTransition: (draft: DialogueTransitionDraft) => void;
-  createQuestTransition: (draft: QuestTransitionDraft) => void;
+  createDialogueTransition: (draft: DialogueTransitionDraft) => void | Promise<boolean>;
+  createQuestTransition: (draft: QuestTransitionDraft) => void | Promise<boolean>;
   deleteEdge: (edgeId: string) => void;
   removePersistedEdge: (edgeId: string) => void;
   deleteNode: (nodeId: string) => void;
@@ -90,9 +90,9 @@ interface GraphState {
   closeActiveProject: () => void;
   setRuntimePersistence: (persistence: RuntimeGraphPersistence | null) => void;
   updateEdge: (edgeId: string, draft: EdgeDraft) => void;
-  updateDialogueDocument: (nodeId: string, document: DialogueDocument) => void;
-  updateQuestDocument: (nodeId: string, document: QuestDocument) => void;
-  updateNode: (nodeId: string, draft: NodeDraft) => void;
+  updateDialogueDocument: (nodeId: string, document: DialogueDocument) => void | Promise<boolean>;
+  updateQuestDocument: (nodeId: string, document: QuestDocument) => void | Promise<boolean>;
+  updateNode: (nodeId: string, draft: NodeDraft) => void | Promise<boolean>;
 }
 
 function emptyGraph(): ProjectGraph {
@@ -487,7 +487,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       };
     });
     const canonicalDraft = { ...draft, dialogueNodeId, targetNodeId: target ? canonicalId(target) : undefined };
-    persistRuntimeMutation(
+    return persistRuntimeMutation(
       runtimeWriter(get())?.createDialogueTransition(activeProjectId, canonicalDraft, edge, newTarget),
       (saved) => {
         if (newTarget) {
@@ -555,7 +555,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       };
     });
     const canonicalDraft = { ...draft, questNodeId, targetNodeId: canonicalId(target) };
-    persistRuntimeMutation(
+    return persistRuntimeMutation(
       runtimeWriter(get())?.createQuestTransition(activeProjectId, canonicalDraft, edge, newTarget),
       (saved) => {
         if (newTarget) replaceNodeId(set, activeProjectId, newTarget.id, saved.targetNode);
@@ -1021,8 +1021,9 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         : state;
     });
     if (dialogueExists) {
-      persistRuntimeMutation(runtimeWriter(get())?.updateDialogueDocument(dialogueNodeId, document), undefined, set);
+      return persistRuntimeMutation(runtimeWriter(get())?.updateDialogueDocument(dialogueNodeId, document), undefined, set);
     }
+    return Promise.resolve(false);
   },
   updateQuestDocument: (nodeId, document) => {
     const selectedQuest = get().getActiveGraph().nodes.find((node) => node.id === nodeId && node.data.kind === "Quest");
@@ -1039,7 +1040,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         ? { graphs: { ...state.graphs, [state.activeProjectId]: { ...graph, nodes } }, selection: { type: "node", id: nodeId } }
         : state;
     });
-    if (questExists) persistRuntimeMutation(runtimeWriter(get())?.updateQuestDocument(questNodeId, document), undefined, set);
+    if (!questExists) return Promise.resolve(false);
+    return persistRuntimeMutation(runtimeWriter(get())?.updateQuestDocument(questNodeId, document), undefined, set);
   },
   updateNode: (nodeId, draft) => {
     let updatedNode: Node<NarrativeNodeData> | null = null;
@@ -1087,8 +1089,9 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       };
     });
     if (updatedNode) {
-      persistRuntimeMutation(runtimeWriter(get())?.updateNode(activeProjectId, updatedNode), undefined, set);
+      return persistRuntimeMutation(runtimeWriter(get())?.updateNode(activeProjectId, updatedNode), undefined, set);
     }
+    return Promise.resolve(false);
   }
 }));
 
@@ -1176,15 +1179,17 @@ function persistRuntimeMutation<T>(
   onSuccess: ((value: T) => void) | undefined,
   set: GraphSet,
   onError?: () => void
-) {
+): void | Promise<boolean> {
   if (!mutation) {
     return;
   }
 
-  void mutation
+  // Editors await the outcome; fire-and-forget callers still get reconciled state.
+  return mutation
     .then((value) => {
       onSuccess?.(value);
       set({ runtimeError: null, runtimeStatus: "ready" });
+      return true;
     })
     .catch((error: unknown) => {
       onError?.();
@@ -1193,22 +1198,25 @@ function persistRuntimeMutation<T>(
       if (state.activeSessionId && state.runtimePersistence) {
         const sessionId = state.activeSessionId;
         const persistence = state.runtimePersistence;
-        void persistence.loadProjectSessionSnapshot(sessionId)
+        return persistence.loadProjectSessionSnapshot(sessionId)
           .then((snapshot) => {
-            useGraphStore.setState((current) => runtimeSnapshotState(current, snapshot, message));
+            useGraphStore.setState((current) => current.activeSessionId === sessionId
+              ? runtimeSnapshotState(current, snapshot, message) : current);
+            return false;
           })
           .catch((reloadError: unknown) => {
-            set({
+            if (useGraphStore.getState().activeSessionId === sessionId) set({
               runtimeError: `${message}; reconciliation failed: ${reloadError instanceof Error ? reloadError.message : "unknown error"}`,
               runtimeStatus: "fallback"
             });
+            return false;
           });
-        return;
       }
       set({
         runtimeError: message,
         runtimeStatus: "fallback"
       });
+      return false;
     });
 }
 

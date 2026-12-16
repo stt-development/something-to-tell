@@ -244,6 +244,7 @@ test("creates, reuses, cancels, and deletes specialized outcome calls", async ({
   const quest = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Edit quest: Smuggler Route" })
   });
+  await quest.getByRole("button", { name: "Stage list" }).click();
   const questOutcomes = quest.getByLabel("Outcomes for branch-legal-route");
   await questOutcomes.getByRole("button", { name: "Add to flow" }).click();
   await page.getByRole("button", { name: "New side flow" }).click();

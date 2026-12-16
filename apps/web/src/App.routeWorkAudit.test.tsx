@@ -43,7 +43,7 @@ for (const mode of ["relationships", "flow"] as const) {
     project.mockClear();
     const source = useGraphStore.getState().getActiveGraph().nodes.find((item) => item.id === "node-dock-dialogue")!;
     if (action === "selection") fireEvent.click(screen.getByTestId(`rf__node-${source.id}`));
-    if (action === "Text") act(() => useGraphStore.getState().updateNode(source.id, { ...source.data, summary: "Current route audit Text" }));
+    if (action === "Text") act(() => void useGraphStore.getState().updateNode(source.id, { ...source.data, summary: "Current route audit Text" }));
     if (action === "move") act(() => useGraphStore.getState().onNodesChange([{ id: source.id, type: "position",
       position: { x: source.position.x + 20, y: source.position.y + 10 } }]));
     if (action === "resize") act(() => useGraphStore.getState().onNodesChange([{ id: source.id, type: "dimensions",

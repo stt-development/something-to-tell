@@ -61,6 +61,28 @@ describe("Narrative effect editor", () => {
     expect(client.createNarrativeEffectBinding).toHaveBeenCalledWith("project-1", expect.stringMatching(/^effect-/), expect.objectContaining({ owner_kind: "node_entry" }), 0);
   });
 
+  it("blocks appending when the owner order cannot be loaded", async () => {
+    const client = persistence();
+    vi.mocked(client.getNarrativeStateSnapshot).mockRejectedValueOnce(new Error("offline"));
+    render(<NarrativeEffectEditor nodes={nodes} owner={{ owner_version: 1, owner_kind: "node_entry", owner_id: "character-mara" }} persistence={client} projectId="project-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "State effects" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Readable explanation"), { target: { value: "Find ledger" } });
+    expect(screen.getByRole("button", { name: "Add effect" })).toBeDisabled();
+  });
+
+  it("cleans up an unattached effect when runtime rejects the owner", async () => {
+    const client = persistence();
+    vi.mocked(client.createNarrativeEffectBinding).mockRejectedValueOnce(new Error("owner"));
+    render(<NarrativeEffectEditor nodes={nodes} owner={{ owner_version: 1, owner_kind: "quest_branch", owner_id: "reply", context_node_id: "quest" }} persistence={client} projectId="project-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "State effects" }));
+    await screen.findByText("No state changes at this step.");
+    fireEvent.change(screen.getByLabelText("Readable explanation"), { target: { value: "Find ledger" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add effect" }));
+    await screen.findByRole("alert");
+    expect(client.deleteNarrativeEffect).toHaveBeenCalledWith("project-1", vi.mocked(client.createNarrativeEffect).mock.calls[0]![1].id, true);
+  });
+
   it("requires an explicit relationship preview before applying initial custody", async () => {
     const client = persistence();
     vi.mocked(client.previewRelationshipInitialState).mockResolvedValue({ project_id: "project-1", edge_id: "edge-owns", flow_id: "flow-main", custody: { custody_version: 1, item_node_id: "item-ledger", holder: { holder_version: 1, kind: "character", node_id: "character-mara" } }, already_applied: false, conflict_holder: null });

@@ -213,11 +213,21 @@ describe("graph store", () => {
     useGraphStore.getState().setRuntimePersistence(persistence);
     useGraphStore.setState({ runtimeStatus: "ready" });
 
-    useGraphStore.getState().updateDialogueDocument("node-dock-dialogue", document);
-    await flushPromises();
+    expect(await useGraphStore.getState().updateDialogueDocument("node-dock-dialogue", document)).toBe(true);
 
     expect(useGraphStore.getState().getActiveGraph().nodes.find((node) => node.id === "node-dock-dialogue")?.data.dialogueDocument).toEqual(document);
     expect(persistence.updateDialogueDocument).toHaveBeenCalledWith("node-dock-dialogue", document);
+  });
+
+  it("reports failed editor writes instead of treating optimistic updates as acknowledgements", async () => {
+    const persistence = runtimePersistenceMock();
+    useGraphStore.getState().setRuntimePersistence(persistence);
+    useGraphStore.setState({ runtimeStatus: "ready" });
+    vi.mocked(persistence.updateQuestDocument).mockRejectedValueOnce(new Error("save rejected"));
+    const store = useGraphStore.getState();
+    const quest = store.getActiveGraph().nodes.find((node) => node.id === "node-smuggler-route")!;
+    expect(await store.updateQuestDocument(quest.id, quest.data.questDocument!)).toBe(false);
+    expect(useGraphStore.getState().runtimeError).toContain("save rejected");
   });
 
   it("updates Quest documents and creates graph-visible branch outcomes", async () => {

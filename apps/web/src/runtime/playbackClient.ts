@@ -1,10 +1,13 @@
 /* Playback runtime endpoint ownership. */
-import type { PlaybackPreparation, PlaybackSession } from "../playback/contracts";
+import type { ConditionPreview, PlaybackPreparation, PlaybackSession } from "../playback/contracts";
 import type { RuntimePlaybackPersistence } from "./apiTypes";
 import type { RuntimeTransport } from "./transport";
 export function createPlaybackRuntimeClient(transport: RuntimeTransport): RuntimePlaybackPersistence {
   const { deleteResource, getJson, sendJson } = transport;
   return {
+    async previewCondition(command) {
+      return sendJson<ConditionPreview>("POST", "/playback/conditions/preview", command);
+    },
     async preparePlayback(command): Promise<PlaybackPreparation> {
       return sendJson<PlaybackPreparation>("POST", "/playback/prepare", command);
     },

@@ -71,7 +71,7 @@ test("blocks a Style request when applicable memory conflicts", async ({ page })
     name: "Get style recommendation: Text for Dockmaster Warning"
   }).click();
 
-  const request = page.getByLabel("Style recommendation");
+  const request = page.getByLabel("Style recommendation", { exact: true });
   await expect(request).toContainText("Remote request blocked until memory conflicts or broken owners are repaired.");
   await expect(request.getByRole("button", { name: "Request recommendation" })).toBeDisabled();
   await request.getByRole("button", { name: "Manage agent memory" }).hover();

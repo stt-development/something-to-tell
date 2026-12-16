@@ -294,6 +294,8 @@ it("authors the seeded Quest aggregate in its dedicated editor", () => {
     expect(within(dialog).getByLabelText("Available Requirements")).toHaveTextContent("Ledger Acquired");
     fireEvent.change(within(dialog).getByLabelText("Search Rewards"), { target: { value: "evidence" } });
     expect(within(dialog).getByLabelText("Available Rewards")).toHaveTextContent("Sealed Ledger");
+    expect(within(dialog).getByRole("region", { name: "Stage map" })).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stage list" }));
     expect(within(dialog).getByLabelText("Outcomes for branch-legal-route")).toHaveTextContent("Graph outcomes (1)");
     expect(within(dialog).getByLabelText("Outcomes for branch-legal-route").querySelector('button[title="Choose whether this outcome defines story order"]') as HTMLButtonElement).toHaveClass("dialogue-outcome-control");
     fireEvent.change(within(dialog).getByLabelText("Objective"), { target: { value: "Open either harbor route." } });

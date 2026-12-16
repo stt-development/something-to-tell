@@ -14,6 +14,15 @@ export async function openAuroraFixture(page: Page): Promise<FixtureRecord> {
   return importAndOpenFixture(page, AURORA_FIXTURE);
 }
 
+/** Use a new gate fixture per test so manual sessions never share its lock. */
+export function openGateFixture(page: Page) {
+  const directory = `/tmp/stt-e2e-fixtures/${randomUUID()}`;
+  mkdirSync(directory, { recursive: true });
+  const fixture = directory + "/gate.json";
+  execFileSync(process.execPath, ["tools/aurora-gate.mjs", fixture], { cwd: REPOSITORY_ROOT });
+  return importAndOpenFixture(page, fixture, directory);
+}
+
 /** Opens the reviewed P8-010 example without test-only condition/alias repairs. */
 export async function openExportAuroraFixture(page: Page): Promise<FixtureRecord> {
   return importAndOpenFixture(page, resolve(REPOSITORY_ROOT, "fixtures/projects/project-aurora-export.v1.json"));
