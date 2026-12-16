@@ -74,7 +74,8 @@ def test_public_product_and_browser_checks_keep_real_postgresql_and_no_stress_ru
     assert "perf:baseline" not in commands and "performance/run" not in commands and "benchmark_storage" not in commands
     assert "continue-on-error" not in str(job)
     native = jobs["desktop-unit"]
-    assert native["runs-on"] == "macos-15"
+    assert native["runs-on"] == "ubuntu-24.04"
+    assert any("libwebkit2gtk-4.1-dev" in step.get("run", "") for step in native["steps"])
     assert any("cargo test --locked" in step.get("run", "") for step in native["steps"])
 
 
