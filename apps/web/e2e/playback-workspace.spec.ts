@@ -428,12 +428,13 @@ test("keeps the playback slide and choices usable on minimum desktop", async ({ 
 
 test("plays the linear Project Aurora side route", async ({ page }) => {
   await page.getByRole("button", { name: "Open Story Flow Smuggler Route" }).click();
+  const quest = page.getByRole("dialog", { name: "Edit quest: Smuggler Route" });
   await page.getByRole("button", { name: "Play Smuggler Route" }).click();
 
   await expect(page.getByLabel("Quest slide: Smuggler Route")).toBeVisible();
   await page.getByRole("button", { name: "Open source in Edit" }).click();
-  await expect(page.getByRole("heading", { name: "Edit quest: Smuggler Route" })).toBeVisible();
-  await page.getByTitle("Close dialog").click();
+  await expect(quest.getByRole("heading", { name: "Edit quest: Smuggler Route" })).toBeVisible();
+  await quest.getByRole("button", { name: "Back to workspace" }).click();
   await page.getByRole("button", { name: "Return to Playback" }).click();
   await page.getByRole("button", { name: /Take the covert route/ }).click();
   await expect(page.getByLabel("Event slide: Mara Runs the Blockade")).toBeVisible();
@@ -445,8 +446,8 @@ test("plays the linear Project Aurora side route", async ({ page }) => {
   await page.getByLabel("Playback trace").getByRole("button", {
     name: /Open effect source: Choosing the blockade outcome/
   }).click();
-  await expect(page.getByRole("heading", { name: "Edit quest: Smuggler Route" })).toBeVisible();
-  await page.getByTitle("Close dialog").click();
+  await expect(quest.getByRole("heading", { name: "Edit quest: Smuggler Route" })).toBeVisible();
+  await quest.getByRole("button", { name: "Back to workspace" }).click();
   await page.getByRole("button", { name: "Return to Playback" }).click();
   await page.getByRole("button", { name: /Rejoin the harbor outcome/ }).click();
   await expect(page.getByText("Exit reached: Patrol evaded", { exact: true })).toBeVisible();

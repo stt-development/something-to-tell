@@ -191,6 +191,7 @@ HISTORY_EXCLUDED_MUTATIONS: dict[str, str] = {
     "cancel_canon_run": "process-local canon lifecycle",
     "request_canon_issue_suggestion": "read-only checksum-bound fixer preview",
     "start_canon_issue_impact_analysis": "read-only Canon-to-Impact bridge",
+    "preview_playback_condition": "read-only draft condition evaluation without a live session",
     "prepare_playback": "read-only playback definition preparation",
     "start_playback": "process-local playback lifecycle",
     "choose_playback_transition": "process-local playback traversal",
