@@ -80,6 +80,8 @@ Choose an answer. Click a line or the pencil beside a reply to edit it. **Back**
 
 ## Example: Project Aurora · Gate
 
+On the start screen, choose **Open** and select **Project Aurora · Gate** in the default project folder. The desktop app adds this editable example once. You can save your changes. Deleting the project removes it permanently.
+
 With the main flow selected, open **Dockmaster Warning**. Choose **Playtest** and start at the first line.
 
 1. Check the temporary flag `permit` and choose **Show the permit**. Ilya lets you pass.

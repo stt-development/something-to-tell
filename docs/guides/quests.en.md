@@ -79,6 +79,8 @@ Click a visited branch or the pencil beside an option to edit it. Check the old 
 
 ## Example: Project Aurora · Gate
 
+On the start screen, choose **Open** and select **Project Aurora · Gate** in the default project folder. The desktop app adds this editable example once. You can save your changes. Deleting the project removes it permanently.
+
 With the main flow selected, open **Smuggler Route**. Choose **Playtest** and start from **Secure the sealed ledger**. Check `map` then start and choose **Take the tunnel**. Look for one transfer of the ledger from Ilya to the party. Go back and repeat the choice: there should still be only one transfer. Without the flag the tunnel is locked.
 
 ## Right-click menu
