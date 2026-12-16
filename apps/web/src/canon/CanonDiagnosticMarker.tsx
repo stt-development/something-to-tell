@@ -1,3 +1,4 @@
+import type { NarrativeEffectOwnerRef } from "@something-to-tell/contracts/narrative-state";
 import type { CanonIssueProjection, CanonOwnerRef } from "@something-to-tell/contracts/canon-check";
 import { ShieldAlert } from "lucide-react";
 import { localizeRuntimeText, tr } from "../localization/i18n";
@@ -6,6 +7,14 @@ import { CanonIssueInlineDetail } from "./CanonIssueActions";
 export interface CanonDiagnosticFocus {
   issue: CanonIssueProjection;
   owner: CanonOwnerRef;
+  effectOwner?: NarrativeEffectOwnerRef | null;
+}
+
+/** Reveal the lazy panel containing the effect, keeping the marker on the effect itself. */
+export function effectPanelTarget(focus: CanonDiagnosticFocus | null | undefined, id: string,
+  ...kinds: NarrativeEffectOwnerRef["owner_kind"][]) {
+  const owner = focus?.effectOwner;
+  return owner?.owner_id === id && kinds.includes(owner.owner_kind) ? focus?.owner.owner_id : undefined;
 }
 
 /** Matches the exact selected owner rather than every record in its parent editor. */

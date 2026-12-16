@@ -26,7 +26,7 @@ UserPlus,
 X
 } from "lucide-react";
 import { useLayoutEffect,useMemo,useRef,useState,type ReactNode } from "react";
-import { CanonDiagnosticMarker,type CanonDiagnosticFocus } from "../../canon/CanonDiagnosticMarker";
+import { CanonDiagnosticMarker,effectPanelTarget,type CanonDiagnosticFocus } from "../../canon/CanonDiagnosticMarker";
 import { validateDialogueDocument,type DialogueDocument } from "../../dialogue/contracts";
 import {
 appendChoiceOption,
@@ -295,7 +295,7 @@ export function DialogueEditorDialog({
           <div className="dialogue-field-heading">
             <h3 className="text-xs font-semibold text-slate-700">{tr("style.dialogueNodeText")}</h3>
             <div className="flex items-center gap-2">
-              {engineTagContext || nodeEffects ? <SelectionDetails name={node.data.title}>
+              {engineTagContext || nodeEffects ? <SelectionDetails reveal={effectPanelTarget(canonFocus, node.data.canonicalNodeId ?? node.id, "node_entry")} name={node.data.title}>
                 {engineTagContext ? <EngineTagPicker
                   owners={[{ kind: "node", project_id: engineTagContext.projectId, node_id: node.data.canonicalNodeId ?? node.id }]}
                   persistence={engineTagContext.persistence}
@@ -511,7 +511,7 @@ export function DialogueBranchEditor({
                     {canonTargetId === element.id ? (canonFocus ? <CanonDiagnosticMarker focus={canonFocus} /> : <CanonDialogueIssueBadge />) : null}
                   </div>
                   <div className="flex items-center gap-1">
-                    {engineTagContext || renderEffects ? <SelectionDetails name={element.kind === "line" ? element.text || element.id : element.prompt || element.id}>
+                    {engineTagContext || renderEffects ? <SelectionDetails reveal={effectPanelTarget(canonFocus, element.id, "dialogue_element")} name={element.kind === "line" ? element.text || element.id : element.prompt || element.id}>
                       {engineTagContext ? <EngineTagPicker
                         owners={[element.kind === "line"
                           ? { kind: "dialogue_line", project_id: engineTagContext.projectId, dialogue_node_id: dialogueNode.data.canonicalNodeId ?? dialogueNode.id, line_id: element.id }
@@ -651,7 +651,7 @@ export function DialogueBranchEditor({
                           tabIndex={-1}
                         >
                           {canonTargetId === option.id ? (canonFocus ? <CanonDiagnosticMarker focus={canonFocus} /> : <CanonDialogueIssueBadge />) : null}
-                          {engineTagContext || renderEffects ? <SelectionDetails name={option.text || option.id}>
+                          {engineTagContext || renderEffects ? <SelectionDetails reveal={effectPanelTarget(canonFocus, option.id, "dialogue_option")} name={option.text || option.id}>
                             {engineTagContext ? <EngineTagPicker
                               owners={[{ kind: "dialogue_option", project_id: engineTagContext.projectId, dialogue_node_id: dialogueNode.data.canonicalNodeId ?? dialogueNode.id, choice_id: element.id, option_id: option.id }]}
                               persistence={engineTagContext.persistence}

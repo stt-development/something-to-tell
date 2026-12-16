@@ -27,6 +27,21 @@ describe("authoring details", () => {
     expect(line).toHaveFocus();
   });
 
+  it("opens the targeted effect once and respects dismissal until another target arrives", () => {
+    const details = (target: string) => <SelectionLayout>
+      <SelectionDetails name="Line">Line effects</SelectionDetails>
+      <SelectionDetails name="Answer" reveal={target}>Answer effects</SelectionDetails>
+    </SelectionLayout>;
+    const view = render(details("first"));
+    expect(screen.getByRole("complementary")).toHaveTextContent("Answer effects");
+    expect(screen.queryByText("Line effects")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
+    view.rerender(details("first"));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    view.rerender(details("second"));
+    expect(screen.getByRole("complementary")).toHaveTextContent("Answer effects");
+  });
+
   it("clears the panel when its owner is deleted", () => {
     const view = render(<Example />);
     fireEvent.click(screen.getByRole("button", { name: "Details: Answer" }));

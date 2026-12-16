@@ -254,11 +254,11 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
   }, [runtimePersistence]);
   const { nodes, edges, issues } = activeGraph ?? getActiveGraph();
   const selectedCanonIssue = canonIssues?.issues?.find((issue) => issue.id === selectedCanonIssueId) ?? null;
-  const canonDiagnosticFocus: CanonDiagnosticFocus | null = selectedCanonIssue && canonFocusedOwner
-    ? { issue: selectedCanonIssue, owner: canonFocusedOwner }
-    : null;
   const focusedTemporalOwner = canonFocusedOwner && ["effect", "effect_binding"].includes(canonFocusedOwner.owner_type)
     ? canonTemporalOwner(canonFocusedOwner, nodes, narrativeStateSnapshot)
+    : null;
+  const canonDiagnosticFocus: CanonDiagnosticFocus | null = selectedCanonIssue && canonFocusedOwner
+    ? { issue: selectedCanonIssue, owner: canonFocusedOwner, effectOwner: focusedTemporalOwner }
     : null;
   /** Keeps every domain editor on the same runtime-owned temporal state boundary. */
   const renderNarrativeEffects = (owner: NarrativeEffectOwnerRef) => (

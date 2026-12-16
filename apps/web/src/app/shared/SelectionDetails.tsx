@@ -29,7 +29,7 @@ export function SelectionLayout({ children }: { children: ReactNode }) {
 }
 
 /** Mount expensive owner controls on first use. Hiding them retains unfinished form inputs. */
-export function SelectionDetails({ name, children, condition }: { name: string; children: ReactNode; condition?: boolean }) {
+export function SelectionDetails({ name, children, condition, reveal }: { reveal?: string; name: string; children: ReactNode; condition?: boolean }) {
   const panel = useContext(Selection);
   const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
@@ -37,6 +37,12 @@ export function SelectionDetails({ name, children, condition }: { name: string; 
   const [visited, setVisited] = useState(false);
   const open = panel?.selected === id;
   const select = panel?.select;
+  // A diagnostic opens its owner once; ordinary rerenders must respect dismissal.
+  useEffect(() => {
+    if (!reveal || !select) return;
+    setVisited(true);
+    select(id);
+  }, [reveal, select, id]);
   useEffect(() => {
     if (!open) return;
     close.current?.focus({ preventScroll: true });

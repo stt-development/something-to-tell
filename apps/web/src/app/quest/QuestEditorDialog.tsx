@@ -20,7 +20,7 @@ Trash2,
 X
 } from "lucide-react";
 import { useMemo,useRef,useState,type ReactNode } from "react";
-import { CanonDiagnosticMarker,canonFocusMatches,type CanonDiagnosticFocus } from "../../canon/CanonDiagnosticMarker";
+import { CanonDiagnosticMarker,effectPanelTarget,canonFocusMatches,type CanonDiagnosticFocus } from "../../canon/CanonDiagnosticMarker";
 import {
 tr
 } from "../../localization/i18n";
@@ -263,7 +263,7 @@ export function QuestEditorDialog({
           <div className="dialogue-field-heading">
             <h3 className="text-xs font-semibold text-slate-700">{tr("common.text")}</h3>
             <div className="flex items-center gap-2">
-              {engineTagContext || nodeEffects ? <SelectionDetails name={node.data.title}>
+              {engineTagContext || nodeEffects ? <SelectionDetails reveal={effectPanelTarget(canonFocus, node.data.canonicalNodeId ?? node.id, "node_entry")} name={node.data.title}>
                 {engineTagContext ? <EngineTagPicker
                   owners={[{ kind: "node", project_id: engineTagContext.projectId, node_id: node.data.canonicalNodeId ?? node.id }]}
                   persistence={engineTagContext.persistence}
@@ -393,7 +393,7 @@ export function QuestEditorDialog({
                       return (
                         <div className={`rounded-md border border-slate-200 bg-white p-3 aria-[current=true]:ring-2 aria-[current=true]:ring-teal-500 ${canonFocusMatches(canonFocus ?? null, branch.id) ? "canon-specialized-owner-target" : ""}`} data-canon-issue-target={canonFocusMatches(canonFocus ?? null, branch.id) || undefined} aria-current={selected === branch.id || undefined} data-canon-owner-id={branch.id} key={branch.id} tabIndex={-1}>
                           {canonFocusMatches(canonFocus ?? null, branch.id) ? <CanonDiagnosticMarker focus={canonFocus!} /> : null}
-                          {engineTagContext || renderEffects ? <SelectionDetails name={branch.label || branch.id}>
+                          {engineTagContext || renderEffects ? <SelectionDetails reveal={effectPanelTarget(canonFocus, branch.id, "quest_branch", "quest_outcome")} name={branch.label || branch.id}>
                             {engineTagContext ? <EngineTagPicker
                               owners={[{ kind: "quest_branch", project_id: engineTagContext.projectId, quest_node_id: node.data.canonicalNodeId ?? node.id, stage_id: stage.id, branch_id: branch.id }]}
                               persistence={engineTagContext.persistence}
