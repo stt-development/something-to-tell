@@ -122,9 +122,14 @@ def test_rejects_changed_recipe_before_output(case, mutation, code):
 
 
 def test_bad_download_never_creates_complete_output_or_poisoned_cache(case):
-    args, _, _ = case
-    with pytest.raises(ValueError, match="notice_input_changed"):
+    args, metadata, _ = case
+    with pytest.raises(ValueError, match="notice_input_changed") as caught:
         notices.assemble(**dict(args, fetch=lambda url: b"modified source"))
+    source = metadata["inputs"]["source"]
+    assert str(caught.value) == (
+        f"notice_input_changed: {source['url']} sha256 expected={source['sha256']} "
+        f"actual={notices.digest(b'modified source')}"
+    )
     assert not args["output"].exists()
     assert not list(args["cache"].iterdir())
 
@@ -382,6 +387,25 @@ def test_signed_https_cdn_redirect_is_not_a_persisted_source_url(monkeypatch, re
             notices.download("https://example.com/public-release")
 
 
+def test_short_response_retries_before_hashing_or_caching(monkeypatch, tmp_path):
+    payload = b"complete archive"
+    replies = iter([payload[:3], payload])
+    delays = []
+
+    def open_url(request, timeout):
+        response = io.BytesIO(next(replies))
+        response.length = len(payload)
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    monkeypatch.setattr(notices.time, "sleep", delays.append)
+    recipe = {"url": "https://example.com/archive", "sha256": notices.digest(payload)}
+    assert notices.input_bytes(recipe, tmp_path) == payload
+    assert delays == [5]
+    assert (tmp_path / recipe["sha256"]).read_bytes() == payload
+
+
 def test_transient_connection_reset_retries_a_bounded_get(monkeypatch):
     attempts, delays = [], []
 
@@ -551,6 +575,13 @@ def test_appimage_static_inputs_preserve_exact_versions_and_library_notices():
     assert len(fuse_headers) >= 20  # Preserve original library/include copyright headers, not source bodies.
     assert any("patches/libfuse" in source["url"] for source in components["libfuse"]["sources"])
     assert any("c973d294927355eac1d2a6e97d86e41fbab8ffda" in source["url"] for source in components["zlib"]["sources"])
+    # A mirror change must preserve the reviewed archive, not just its extracted license.
+    zlib = components["zlib"]
+    recipe = metadata["notices"][zlib["notices"][0]]
+    assert metadata["inputs"][recipe["input"]] == zlib["sources"][0] == {
+        "url": "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz",
+        "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+    }
     workflow = (root / ".github/workflows/linux-candidate.yml").read_text()
     assert "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46" in workflow
 

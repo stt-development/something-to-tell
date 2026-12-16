@@ -41,13 +41,30 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _native(tool, *arguments, payload=None):
+def _service_container():
     container = os.getenv("STT_TEST_POSTGRES_CONTAINER")
+    if container and not re.fullmatch(r"[a-f0-9]{12,64}", container):
+        raise ValueError("Invalid disposable PostgreSQL container id")
+    return container
+
+
+def _service_port():
+    """Keep local Compose fixed; check the CI URL against the owned container."""
+    container = _service_container()
+    if not container:
+        return 55432
+    result = subprocess.run(
+        ["docker", "inspect", "--format", '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}', container],
+        capture_output=True, text=True, timeout=10, check=True,
+    )
+    return int(result.stdout.strip())
+
+
+def _native(tool, *arguments, payload=None):
+    container = _service_container()
     if container:
         # CI supplies its owned service container id; local operators retain the
         # existing Compose service path. Neither branch ever invokes a shell.
-        if not re.fullmatch(r"[a-f0-9]{12,64}", container):
-            raise ValueError("Invalid disposable PostgreSQL container id")
         command = ["docker", "exec", "-i", container, tool, *arguments]
     else:
         command = ["docker-compose", "exec", "-T", "postgres", tool, *arguments]
@@ -99,7 +116,7 @@ def test_native_shared_database_restore_and_explicit_new_machine_cutover(tmp_pat
     with disposable_database() as source_url, disposable_database() as target_url:
         # Docker's UNIX-socket tools must point at the same local service, not an
         # arbitrary configured remote server or a user's existing database.
-        assert source_url.host in {"127.0.0.1", "localhost"} and source_url.port == 55432
+        assert source_url.host in {"127.0.0.1", "localhost"} and source_url.port == _service_port()
         assert source_url.database != target_url.database
         versions = {}
         for tool in ("pg_dump", "pg_restore"):

@@ -1,6 +1,6 @@
 [package]
 name = "something-to-tell-desktop"
-version = "0.1.0"
+version = "0.2.0"
 license = "GPL-3.0-or-later"
 description = "Desktop shell for Something To Tell Engine"
 authors = ["Something To Tell Engine"]

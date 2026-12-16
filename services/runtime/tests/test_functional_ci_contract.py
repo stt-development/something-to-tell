@@ -29,7 +29,7 @@ def test_automatic_workflows_separate_product_checks_from_preview_releases():
     }
     assert {name: events["push"] for name, events in triggers.items() if "push" in events} == {
         "functional-tests.yml": {"branches": ["main"]},
-        "preview-draft.yml": {"tags": ["v*-preview.*"]},
+        "preview-draft.yml": {"tags": ["v[0-9]+.[0-9]+.[0-9]+", "v*-preview.*"]},
     }
     assert set(triggers["preview-draft.yml"]) == {"push"}
     current = workflow("functional-tests.yml")
@@ -62,11 +62,12 @@ def test_public_product_and_browser_checks_keep_real_postgresql_and_no_stress_ru
     job = jobs["foundation"]
     assert job["runs-on"] == "ubuntu-24.04"
     assert job["services"]["postgres"]["image"] == "postgres:17-alpine"
-    assert "STT_TEST_POSTGRES_URL" in job["env"]
+    assert job["services"]["postgres"]["ports"] == ["5432"]
     assert job["env"]["STT_TEST_POSTGRES_TLS"] == "1"
     assert job["env"]["STT_TEST_POSTGRES_NATIVE_DOCKER"] == "1"
     verify = next(step for step in job["steps"] if step.get("run") == "pnpm verify:public")
     assert verify["env"]["STT_TEST_POSTGRES_CONTAINER"] == "${{ job.services.postgres.id }}"
+    assert "127.0.0.1:${{ job.services.postgres.ports[5432] }}/" in verify["env"]["STT_TEST_POSTGRES_URL"]
     assert "--junitxml=" in verify["env"]["PYTEST_ADDOPTS"]
     commands = "\n".join(step.get("run", "") for step in job["steps"])
     for gate in ["pnpm verify:public", "--frozen-lockfile", "uv sync --all-extras --locked", "check-ci-test-report.py"]:
@@ -74,7 +75,8 @@ def test_public_product_and_browser_checks_keep_real_postgresql_and_no_stress_ru
     assert "perf:baseline" not in commands and "performance/run" not in commands and "benchmark_storage" not in commands
     assert "continue-on-error" not in str(job)
     native = jobs["desktop-unit"]
-    assert native["runs-on"] == "macos-15"
+    assert native["runs-on"] == "ubuntu-24.04"
+    assert any("libwebkit2gtk-4.1-dev" in step.get("run", "") for step in native["steps"])
     assert any("cargo test --locked" in step.get("run", "") for step in native["steps"])
 
 
@@ -156,6 +158,7 @@ def test_compiler_jobs_are_reusable_pinned_and_reject_skips(name, pin):
     assert ("test_export_ink.py" if name == "ink-export.yml" else "test_export_yarn_spinner.py") in commands
     assert "continue-on-error" not in str(job)
     if name == "ink-export.yml":
+        assert "--retry 4" in commands and "--retry-max-time" in commands
         assert "1997ff5bca618c90003ecd5fecb286e7468abb955005a2a185042949642f8fb5" in commands
         assert "sha256sum --check" in commands
 
@@ -194,6 +197,21 @@ def test_restore_tools_target_only_explicit_ci_container_or_existing_compose_ser
     assert command == (["docker", "exec", "-i", container, "pg_restore", "--version"] if container
                        else ["docker-compose", "exec", "-T", "postgres", "pg_restore", "--version"])
     assert options["input"] == b"owned input" and "shell" not in options
+
+
+def test_restore_drill_checks_the_owned_service_port(monkeypatch):
+    monkeypatch.delenv("STT_TEST_POSTGRES_CONTAINER", raising=False)
+    assert restore._service_port() == 55432
+    container = "a" * 64
+    monkeypatch.setenv("STT_TEST_POSTGRES_CONTAINER", container)
+
+    def inspect_port(command, **kwargs):
+        assert command[:3] == ["docker", "inspect", "--format"]
+        assert "5432/tcp" in command[3] and command[4] == container
+        return subprocess.CompletedProcess(command, 0, stdout="32781\n")
+
+    monkeypatch.setattr(restore.subprocess, "run", inspect_port)
+    assert restore._service_port() == 32781
 
 
 def test_restore_tool_rejects_non_container_identifiers_before_process_creation(monkeypatch):

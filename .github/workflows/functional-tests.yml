@@ -24,12 +24,12 @@ jobs:
           POSTGRES_DB: something_to_tell_test
           POSTGRES_USER: stt_test
           POSTGRES_PASSWORD: stt_test_password
-        ports: [55432:5432]
+        # Docker assigns a free host port for this job's disposable database.
+        ports: [5432]
         options: >-
           --health-cmd "pg_isready -U stt_test -d something_to_tell_test"
           --health-interval 2s --health-timeout 3s --health-retries 20
     env:
-      STT_TEST_POSTGRES_URL: postgresql+psycopg://stt_test:stt_test_password@127.0.0.1:55432/something_to_tell_test?sslmode=disable
       STT_TEST_POSTGRES_TLS: "1"
       STT_TEST_POSTGRES_NATIVE_DOCKER: "1"
     steps:
@@ -57,6 +57,7 @@ jobs:
         # Product coverage is shared; private documentation archives are not shipped.
         env:
           STT_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          STT_TEST_POSTGRES_URL: postgresql+psycopg://stt_test:stt_test_password@127.0.0.1:${{ job.services.postgres.ports[5432] }}/something_to_tell_test?sslmode=disable
           PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/python.xml -ra
         run: pnpm verify:public
       - name: Check reviewed artifact drift
@@ -126,7 +127,8 @@ jobs:
           retention-days: 7
 
   desktop-unit:
-    runs-on: macos-15
+    # macos-candidate runs these checks natively; keep Functional off the Apple queue.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -145,8 +147,11 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Install locked test and build dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev
           npm install --global pnpm@10.15.0
           pnpm install --frozen-lockfile
           uv sync --all-extras --group build --locked

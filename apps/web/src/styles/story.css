@@ -573,13 +573,13 @@
   padding-top: 12px;
 }
 
-.story-dialogue-lines > p {
+.story-dialogue-line {
   display: grid;
   gap: 4px;
   margin: 0 0 10px;
 }
 
-.story-dialogue-lines > p strong,
+.story-dialogue-line strong,
 .story-dialogue-choice > strong,
 .story-quest-outline > strong,
 .story-type-note strong {
@@ -587,7 +587,7 @@
   font-size: 11px;
 }
 
-.story-dialogue-lines > p span {
+.story-dialogue-line span {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 15px;
   line-height: 1.55;

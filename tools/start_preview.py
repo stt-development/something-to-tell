@@ -1,4 +1,4 @@
-"""Start reviewed desktop builds from a deliberately pushed preview tag."""
+"""Start reviewed desktop builds from a deliberately pushed release tag."""
 from __future__ import annotations
 
 import json
@@ -25,12 +25,13 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
     version = release.version(root)
     repository, commit, ref = (env.get(name, "") for name in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_REF"))
     prefix = f"repos/{repository}"
-    match = re.fullmatch(rf"refs/tags/v{re.escape(version)}-preview\.([1-9][0-9]*)", ref)
+    match = re.fullmatch(rf"refs/tags/v{re.escape(version)}(?:-preview\.[1-9][0-9]*)?", ref)
     if (env.get("GITHUB_EVENT_NAME") != "push" or not match
             or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
             or not re.fullmatch(r"[a-f0-9]{40}", commit)):
         raise ValueError("release_preview_tag_push_required")
     tag = ref.removeprefix("refs/tags/")
+    prerelease = "-" in tag
     platforms = release.approved_review(root).get("platforms")
     if not isinstance(platforms, dict) or not platforms or not platforms.keys() <= release.PLATFORMS.keys():
         raise ValueError("release_preview_platforms_invalid")
@@ -41,12 +42,12 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
 
     descriptions = {
         "linux": "- Ubuntu Desktop 26.10 x86_64: AppImage. Requires FUSE; verify the signed checksums.",
-        "windows": "- Windows 11 x64: self-signed preview installer. WebView2 is downloaded if needed; "
+        "windows": "- Windows 11 x64: self-signed installer. WebView2 is downloaded if needed; "
                    "the Microsoft Visual C++ x64 Redistributable is installed separately.",
         "macos": "- macOS 15+ Apple Silicon: ad-hoc-signed DMG, not notarized.",
     }
     body = "\n".join([
-        "Desktop preview. Verify checksums before installation.",
+        "Desktop release. Verify checksums before installation.",
         "",
         *(descriptions[p] for p in sorted(platforms)),
         "",
@@ -72,14 +73,14 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
         page += 1
     draft = create(f"{prefix}/releases", {
         "tag_name": tag, "target_commitish": commit,
-        "name": f"Something To Tell Engine {version} Preview {match[1]}",
-        "body": body, "draft": True, "prerelease": True,
+        "name": tag,
+        "body": body, "draft": True, "prerelease": prerelease,
     })
     release_id = draft.get("id") if isinstance(draft, dict) else None
     if (type(release_id) is not int or release_id <= 0 or draft.get("tag_name") != tag
-            or draft.get("draft") is not True or draft.get("prerelease") is not True):
+            or draft.get("draft") is not True or draft.get("prerelease") is not prerelease):
         raise ValueError("release_preview_draft_not_created")
-    print(f"Preview draft {release_id} created for {tag}.", flush=True)
+    print(f"Release draft {release_id} created for {tag}.", flush=True)
     for platform in sorted(platforms):
         create(f"{prefix}/actions/workflows/{platform}-candidate.yml/dispatches", {
             "ref": tag, "inputs": {"draft_release_id": str(release_id), "expected_commit": commit},
