@@ -8,7 +8,7 @@
       "source_delivery_reviewed": true,
       "signing": {"mode":"gpg-checksums","gpg_fingerprint":"8AEB9E4C83ACF4A0D8278C634DBD49BBE1A28F10"},
       "lock_sha256": {"uv.lock":"cfdfd4af069a4145efb952e0206a93dfaf40c6b24e8daab83ee52c367ce03dd7","pnpm-lock.yaml":"1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00","apps/desktop/src-tauri/Cargo.lock":"2d8aa60d42d7e74af9cb778e595882dca175b482ab81a6c517abb24ef4d45c76"},
-      "files": {"THIRD_PARTY_NOTICES.md":"69ca796718d09d4ccb8abc59c99e14be7dc13ca5cdd9660c07cfc41a398a72fc","DEPENDENCY_SOURCES.md":"e558e462f46e0e6a763ba71a5d56850c73a1702dcfdf4b6d60e7814b5a2a053c"},
+      "files": {"THIRD_PARTY_NOTICES.md":"69ca796718d09d4ccb8abc59c99e14be7dc13ca5cdd9660c07cfc41a398a72fc","DEPENDENCY_SOURCES.md":"cc43235c65efc20dec497fdaf3648b458d3f38dafdc0e485e01cb82517bf2c62"},
       "build_identity_sha256": "341d4487842bd05d5ad6db08280c9ad453d94f707011d57882cfa987d05bb6dc",
       "required_sources": [
         {"name":"at-spi2-core_2.52.0.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0.orig.tar.xz","sha256":"0ac3fc8320c8d01fa147c272ba7fa03806389c6b03d3c406d0823e30e35ff5ab","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},

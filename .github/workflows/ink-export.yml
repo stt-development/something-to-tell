@@ -18,7 +18,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install pinned official Ink compiler
         run: |
-          curl --fail --location https://github.com/inkle/ink/releases/download/v1.2.1/inklecate_linux.zip -o "$RUNNER_TEMP/ink.zip"
+          # Retry transient HTTP failures (including 504), never a checksum failure.
+          curl --fail --location --retry 4 --retry-max-time 240 --connect-timeout 15 --max-time 90 \
+            https://github.com/inkle/ink/releases/download/v1.2.1/inklecate_linux.zip -o "$RUNNER_TEMP/ink.zip"
           echo "1997ff5bca618c90003ecd5fecb286e7468abb955005a2a185042949642f8fb5  $RUNNER_TEMP/ink.zip" | sha256sum --check
           unzip "$RUNNER_TEMP/ink.zip" -d "$RUNNER_TEMP/inklecate"
           chmod +x "$RUNNER_TEMP/inklecate/inklecate"

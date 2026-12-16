@@ -575,6 +575,13 @@ def test_appimage_static_inputs_preserve_exact_versions_and_library_notices():
     assert len(fuse_headers) >= 20  # Preserve original library/include copyright headers, not source bodies.
     assert any("patches/libfuse" in source["url"] for source in components["libfuse"]["sources"])
     assert any("c973d294927355eac1d2a6e97d86e41fbab8ffda" in source["url"] for source in components["zlib"]["sources"])
+    # A mirror change must preserve the reviewed archive, not just its extracted license.
+    zlib = components["zlib"]
+    recipe = metadata["notices"][zlib["notices"][0]]
+    assert metadata["inputs"][recipe["input"]] == zlib["sources"][0] == {
+        "url": "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz",
+        "sha256": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16",
+    }
     workflow = (root / ".github/workflows/linux-candidate.yml").read_text()
     assert "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46" in workflow
 
