@@ -133,6 +133,10 @@ it("runs and reviews canon checks from the docked header workspace", async () =>
     expect(questEditor).toBeVisible();
     expect(questDraftInput).toHaveValue("Unsaved quest draft");
     fireEvent.click(within(questEditor).getByRole("button", { name: "Close dialog" }));
+    // The restored draft must still require an explicit decision before leaving.
+    const confirmation = within(questEditor).getByRole("alertdialog");
+    fireEvent.click(within(confirmation).getByRole("button", { name: /Discard/ }));
+    expect(questEditor).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Explore solutions" }));
     const issueImpact = await screen.findByRole("complementary", { name: "Impact analysis" });
@@ -1141,8 +1145,9 @@ it("round-trips Playback sources through Flow, Story, and specialized editors", 
     fireEvent.click(screen.getByRole("button", { name: "Return to Playback" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Open source in Edit" }));
-    expect(screen.getByRole("heading", { name: "Edit dialogue: Dockmaster Warning" })).toBeInTheDocument();
-    fireEvent.click(screen.getByTitle("Close dialog"));
+    const dialogueEditor = screen.getByRole("dialog", { name: "Edit dialogue: Dockmaster Warning" });
+    fireEvent.click(within(dialogueEditor).getByRole("button", { name: "Close dialog" }));
+    expect(dialogueEditor).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Return to Playback" }));
     expect(screen.getByLabelText("Dialogue slide: Dockmaster Warning")).toBeInTheDocument();
   });

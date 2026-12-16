@@ -1,3 +1,4 @@
+import type { ConditionPreview, PlaybackCondition, PlaybackState } from "../playback/contracts";
 /* Shared runtime DTO and domain persistence contracts. */
 import type { CanonProviderModelsResponse, CanonProviderProfileCreate, CanonProviderProfileDeleteResponse, CanonProviderProfileUpdate, CanonProviderProfilesResponse } from "@something-to-tell/contracts/canon-agent";
 import type { CanonCheckRun, CanonFixSuggestionDecision, CanonFixSuggestionDecisionResponse, CanonIssueImpactRequest, CanonIssueListResponse, CanonIssueProjection, CanonIssueStatusChange, CanonIssueSuggestionRequest, CanonIssueSuggestionResponse, CanonRunStart } from "@something-to-tell/contracts/canon-check";
@@ -279,6 +280,7 @@ export interface RuntimeStoryFlowPersistence {
   }>;
 }
 export interface RuntimePlaybackPersistence {
+  previewCondition?: (command: { condition: PlaybackCondition; state: PlaybackState }) => Promise<ConditionPreview>;
   preparePlayback: (command: PlaybackPrepareCommand) => Promise<PlaybackPreparation>;
   startPlayback: (command: PlaybackStartCommand) => Promise<PlaybackSession>;
   inspectPlayback: (sessionId: string, sourceRevision: string) => Promise<PlaybackSession>;

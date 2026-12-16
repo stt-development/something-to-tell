@@ -70,6 +70,7 @@ def build_arguments(destination: Path, work: Path) -> list[str]:
         "--specpath", str(work / "spec"), "--paths", str(ROOT),
         "--collect-submodules", "services.runtime.stt_runtime",
         "--add-data", f"{ROOT / 'services/runtime/alembic.ini'}:services/runtime",
+        "--add-data", f"{work / 'aurora-gate.json'}:services/runtime/stt_runtime",
     ]
     # Include only authored migration inputs, not stale caches or bytecode.
     migrations = ROOT / "services/runtime/migrations"
@@ -119,6 +120,15 @@ def artifact_manifest(candidate: Path) -> dict:
             "sources": sources, "runtime_dependencies": dependencies, "files": files}
 
 
+def prepare_example(work: Path) -> None:
+    """Ship only the reviewed walkthrough; Node is needed at build time only."""
+    from services.runtime.stt_runtime.project_fixture import load_project_fixture
+
+    fixture = work / "aurora-gate.json"
+    subprocess.run(["node", str(ROOT / "tools/aurora-gate.mjs"), str(fixture)], cwd=ROOT, check=True)
+    load_project_fixture(fixture)
+
+
 def main() -> None:
     output = ROOT / "dist/desktop-runtime"
     output.mkdir(parents=True, exist_ok=True)
@@ -127,6 +137,7 @@ def main() -> None:
     work = ROOT / "build/desktop-runtime"
     work.mkdir(parents=True, exist_ok=True)
     workspace = Path(mkdtemp(prefix="build-", dir=work))
+    prepare_example(workspace)
     freeze_runtime(destination, workspace)
     candidate = destination / "stt-runtime"
     report = artifact_manifest(candidate)

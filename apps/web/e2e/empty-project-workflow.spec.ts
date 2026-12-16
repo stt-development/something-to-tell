@@ -403,7 +403,7 @@ test("keeps Dialogue fields aligned and expands style review across the wide edi
   expect(mainStoryBox!.height).toBe(outcomeLabelBox!.height);
 
   await dialog.getByRole("button", { name: "Get style recommendation: Text for Dockmaster Warning" }).click();
-  const request = page.getByLabel("Style recommendation");
+  const request = page.getByLabel("Style recommendation", { exact: true });
   await expect(request).toBeVisible();
   const styleDialog = request.locator("xpath=ancestor::section[1]");
   const dialogBox = await styleDialog.boundingBox();

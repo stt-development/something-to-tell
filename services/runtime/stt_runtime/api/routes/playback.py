@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 
+from ...playback.condition_preview import ConditionPreview, PreviewCommand, preview_condition
 from ...playback.traversal_service import (
     PlaybackSessionService,
     PlaybackSessionServiceError,
@@ -19,6 +20,15 @@ from ..dependencies import get_playback_sessions
 
 router = APIRouter(prefix="/playback", tags=["playback"])
 PlaybackDep = Annotated[PlaybackSessionService, Depends(get_playback_sessions)]
+
+
+@router.post("/conditions/preview", response_model=ConditionPreview)
+def preview_playback_condition(payload: PreviewCommand) -> ConditionPreview:
+    """Explain one draft rule without preparing a flow or touching a live session."""
+    try:
+        return preview_condition(payload)
+    except ValueError as exc:
+        raise api_error(422, "condition_preview_limit", "Condition exceeds preview limits") from exc
 
 
 @router.post("/prepare", response_model=PlaybackPreparation)
@@ -41,6 +51,7 @@ def start_playback(
     try:
         return sessions.start(
             payload.definition,
+            draft_quest=payload.draft_quest,
             initial_state=payload.initial_state,
             visit_threshold=payload.visit_threshold,
         )
@@ -70,6 +81,7 @@ def choose_playback_transition(
         return sessions.choose(
             session_id,
             payload.transition_id,
+            quest_branch_id=payload.quest_branch_id,
             dialogue_option_id=payload.dialogue_option_id,
             source_revision=payload.source_revision,
             allow_visit_threshold=payload.allow_visit_threshold,

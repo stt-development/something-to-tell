@@ -31,6 +31,7 @@ class PlaybackStartCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     command_version: Literal[1] = 1
+    draft_quest: bool = False
     definition: PlaybackDefinition
     initial_state: PlaybackState | None = None
     visit_threshold: int = Field(default=3, ge=1, le=1000)
@@ -48,12 +49,13 @@ class PlaybackRevisionCommand(BaseModel):
 class PlaybackChooseCommand(PlaybackRevisionCommand):
     transition_id: str | None = Field(default=None, min_length=1)
     dialogue_option_id: str | None = Field(default=None, min_length=1)
+    quest_branch_id: str | None = Field(default=None, min_length=1)
     allow_visit_threshold: bool = False
 
     @model_validator(mode="after")
     def validate_single_choice(self) -> "PlaybackChooseCommand":
-        if (self.transition_id is None) == (self.dialogue_option_id is None):
-            raise ValueError("playback command requires exactly one transition or Dialogue option")
+        if (self.transition_id, self.dialogue_option_id, self.quest_branch_id).count(None) != 2:
+            raise ValueError("playback command requires exactly one transition, Dialogue option or Quest branch")
         return self
 
 

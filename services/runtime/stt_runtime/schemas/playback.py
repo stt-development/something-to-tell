@@ -429,6 +429,16 @@ class PlaybackDialoguePath(BaseModel):
     option_ids: list[str] = Field(default_factory=list)
 
 
+class PlaybackQuestBranch(BaseModel):
+    """Draft-only branch; the identifier is never a Story Flow transition."""
+
+    branch_id: str
+    label: str
+    target_stage_id: str | None
+    condition_result: PlaybackConditionResult | None
+    eligible: bool
+
+
 class PlaybackStep(BaseModel):
     """Type-neutral authored slide plus deterministic outgoing choices."""
 
@@ -439,6 +449,8 @@ class PlaybackStep(BaseModel):
     node_kind: str = Field(min_length=1)
     title: str = Field(min_length=1)
     summary: str = ""
+    quest_stage_id: str | None = None
+    quest_branches: list[PlaybackQuestBranch] = Field(default_factory=list)
     dialogue: PlaybackDialogueStep | None = None
     choices: list[PlaybackChoice] = Field(default_factory=list)
     facts: list[PlaybackFact] = Field(default_factory=list)
@@ -494,6 +506,8 @@ class PlaybackTraceEntry(BaseModel):
     node_id: str = Field(min_length=1)
     transition_id: str | None = Field(default=None, min_length=1)
     dialogue_option_id: str | None = Field(default=None, min_length=1)
+    quest_stage_before: str | None = None
+    quest_branch_id: str | None = None
     dialogue_path_before: PlaybackDialoguePath | None = None
     dialogue_path_after: PlaybackDialoguePath | None = None
     condition_results: list[PlaybackConditionResult] = Field(default_factory=list)

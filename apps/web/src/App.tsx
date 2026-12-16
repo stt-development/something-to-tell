@@ -254,11 +254,11 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
   }, [runtimePersistence]);
   const { nodes, edges, issues } = activeGraph ?? getActiveGraph();
   const selectedCanonIssue = canonIssues?.issues?.find((issue) => issue.id === selectedCanonIssueId) ?? null;
-  const canonDiagnosticFocus: CanonDiagnosticFocus | null = selectedCanonIssue && canonFocusedOwner
-    ? { issue: selectedCanonIssue, owner: canonFocusedOwner }
-    : null;
   const focusedTemporalOwner = canonFocusedOwner && ["effect", "effect_binding"].includes(canonFocusedOwner.owner_type)
     ? canonTemporalOwner(canonFocusedOwner, nodes, narrativeStateSnapshot)
+    : null;
+  const canonDiagnosticFocus: CanonDiagnosticFocus | null = selectedCanonIssue && canonFocusedOwner
+    ? { issue: selectedCanonIssue, owner: canonFocusedOwner, effectOwner: focusedTemporalOwner }
     : null;
   /** Keeps every domain editor on the same runtime-owned temporal state boundary. */
   const renderNarrativeEffects = (owner: NarrativeEffectOwnerRef) => (
@@ -952,14 +952,15 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     }
   }
 
-  async function applyStyleRewriteApproval(response: RuntimeStyleRewriteApprovalResponse) {
+  async function applyStyleRewriteApproval(response: RuntimeStyleRewriteApprovalResponse, returnToParent?: () => void) {
     const current = useGraphStore.getState(), source = response.result.project.session;
     if (current.activeProjectId !== source.project_id || (current.activeSessionId && current.activeSessionId !== source.session_id)) return;
     // Approval is an ordinary dirty history command. Rebuild every projection
     // from its canonical response and close editor drafts bound to old Text.
     setProjectHistory(response.result.history);
     await rehydrateHistoryProject(response.result.project);
-    setDialog(null);
+    if (returnToParent) returnToParent();
+    else setDialog(null);
   }
 
   async function runProjectHistory(direction: "undo" | "redo") {
@@ -1264,7 +1265,10 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     updateWorkspacePreference, visibleStoryFlows, workspaceGraph
   });
 
+  // A slow read for a closed editor must never seed the next node's draft.
+  const editorLoad = useRef(0);
   async function openDialogueEditor(node: Node<NarrativeNodeData>) {
+    const request = ++editorLoad.current;
     const fallbackDocument = node.data.dialogueDocument ?? createEmptyDialogueDocument();
     const dialogueNodeId = node.data.canonicalNodeId ?? node.id;
     selectItem({ type: "node", id: node.id });
@@ -1278,16 +1282,19 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     }
     setDialogueLoading(true);
     try {
-      setDialogueDraft(await runtimePersistence.loadDialogueDocument(dialogueNodeId));
+      const loaded = await runtimePersistence.loadDialogueDocument(dialogueNodeId);
+      if (request === editorLoad.current) setDialogueDraft(loaded);
     } catch (error) {
+      if (request !== editorLoad.current) return;
       // The seeded/local document remains editable when the desktop runtime is unavailable.
       setDialogueLoadError(error instanceof Error ? error.message : "Dialogue loading failed");
     } finally {
-      setDialogueLoading(false);
+      if (request === editorLoad.current) setDialogueLoading(false);
     }
   }
 
   async function openQuestEditor(node: Node<NarrativeNodeData>) {
+    const request = ++editorLoad.current;
     const fallbackDocument = node.data.questDocument ?? createQuestDocument(node.data.title, node.data.summary);
     const questNodeId = node.data.canonicalNodeId ?? node.id;
     selectItem({ type: "node", id: node.id });
@@ -1298,12 +1305,14 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     if (!runtimeAuthoringAvailable) return;
     setQuestLoading(true);
     try {
-      setQuestDraft(await runtimePersistence.loadQuestDocument(questNodeId));
+      const loaded = await runtimePersistence.loadQuestDocument(questNodeId);
+      if (request === editorLoad.current) setQuestDraft(loaded);
     } catch (error) {
+      if (request !== editorLoad.current) return;
       // Seeded and local Quest documents remain editable without the runtime.
       setQuestLoadError(error instanceof Error ? error.message : "Quest loading failed");
     } finally {
-      setQuestLoading(false);
+      if (request === editorLoad.current) setQuestLoading(false);
     }
   }
 

@@ -6,12 +6,29 @@ import {
   deleteDialogueElement,
   dialogueDeletionImpact,
   duplicateDialogueElement,
+  insertDialogueTurn,
   moveDialogueElement,
   updateChoiceOption,
   updateDialogueLine
 } from "./editor";
 
 describe("dialogue editor operations", () => {
+  it("inserts a turn in a loop without mutating the original or guessing in a crowd", () => {
+    const original: DialogueDocument = {
+      dialogue_version: 1, entry_element_id: "line-1", participants: ["a", "b"],
+      elements: [{ id: "line-1", kind: "line", text: "Hello", speaker_node_id: "a", next_element_id: "line-1" }]
+    };
+    const next = insertDialogueTurn(original, "line-1");
+    expect(next.elements).toMatchObject([
+      { id: "line-1", next_element_id: "line-2" },
+      { id: "line-2", speaker_node_id: "b", text: "", next_element_id: "line-1" }
+    ]);
+    expect(original.elements).toHaveLength(1);
+    expect(insertDialogueTurn(original, "unknown")).toBe(original);
+    expect(insertDialogueTurn({ ...original, participants: ["a", "b", "c"] }, "line-1").elements[1])
+      .toMatchObject({ speaker_node_id: "a" });
+  });
+
   it("builds a valid linear conversation from an empty document", () => {
     let document: DialogueDocument = { dialogue_version: 1, elements: [], entry_element_id: null, participants: ["character-a"] };
     document = appendDialogueElement(document, "line");

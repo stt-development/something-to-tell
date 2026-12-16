@@ -374,6 +374,30 @@ it("creates the first line and choice in an empty dialogue", () => {
     });
   });
 
+it("keeps the dialogue draft on flow cancellation and scopes duplicate prevention to each reply", () => {
+    render(<App />);
+    fireEvent.doubleClick(screen.getByTestId("rf__node-node-dock-dialogue"));
+    const editor = screen.getByRole("dialog", { name: "Edit dialogue: Dockmaster Warning" });
+    const text = within(editor).getAllByLabelText("Text")[0]!;
+    fireEvent.change(text, { target: { value: "Before the gate." } });
+    const outcomes = within(editor).getByLabelText("Outcomes for line-mara-orders-run");
+    fireEvent.click(within(outcomes).getByRole("button", { name: "Blockade Outcome" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep semantic only" }));
+    expect(within(editor).getAllByLabelText("Text")[0]).toHaveValue("Before the gate.");
+    for (const id of ["answer-show-ledger", "answer-run-blockade", "answer-show-ledger"]) {
+      const area = within(editor).getByLabelText("Outcomes for " + id);
+      fireEvent.click(within(area).getByRole("button", { name: "Add outcome" }));
+      fireEvent.change(within(area).getByLabelText("Target node"), { target: { value: "node-mara-runs-blockade" } });
+      const labels = within(area).getAllByLabelText("Outcome label");
+      fireEvent.change(labels[labels.length - 1]!, { target: { value: "Open gate" } });
+      const create = within(area).getByRole("button", { name: "Create outcome" });
+      if (labels.length > 1) expect(create).toBeDisabled();
+      else fireEvent.click(create);
+    }
+    const created = useGraphStore.getState().getActiveGraph().edges.filter((edge) => edge.label === "Open gate");
+    expect(created.map((edge) => edge.data?.dialogueElementId)).toEqual(["answer-show-ledger", "answer-run-blockade"]);
+  });
+
 it("creates outcomes to existing and new narrative targets", () => {
     render(<App />);
     fireEvent.doubleClick(screen.getByTestId("rf__node-node-dock-dialogue"));

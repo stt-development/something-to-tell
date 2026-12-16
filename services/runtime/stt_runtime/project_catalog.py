@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 from .project_format.service import (
     PROJECT_CONFIG_FILE,
@@ -64,6 +65,10 @@ def discover_project_catalog(
             resolved.mkdir(parents=True, exist_ok=True)
         except OSError as error:
             raise ProjectCatalogError(f"Default project directory cannot be created: {resolved}") from error
+        if getattr(sys, "frozen", False):
+            from .desktop_example import install_example
+
+            install_example(resolved)
     if not resolved.is_dir():
         raise ProjectCatalogError(f"Project directory does not exist: {resolved}")
 

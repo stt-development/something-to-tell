@@ -20,7 +20,7 @@ test("reviews and retries a bounded Style recommendation in the wide workspace",
     "Get style recommendation"
   );
 
-  const request = page.getByLabel("Style recommendation");
+  const request = page.getByLabel("Style recommendation", { exact: true });
   await expect(request).toContainText(SOURCE_TEXT);
   await expect(request).toContainText("Luna harbor test");
   await expect(request).toContainText("Opening Dock");
@@ -58,7 +58,7 @@ test("keeps Russian controls and English project prose inside the compact worksp
     "Получить рекомендацию по стилю"
   );
 
-  const request = page.getByLabel("Рекомендация по стилю");
+  const request = page.getByLabel("Рекомендация по стилю", { exact: true });
   await request.getByLabel("Я согласен отправить это содержимое для данного запроса.").check();
   await request.getByRole("button", { name: "Запросить рекомендацию" }).click();
   await expect(request).toContainText("Проверка рекомендации");

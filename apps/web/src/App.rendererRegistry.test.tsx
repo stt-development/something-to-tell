@@ -145,7 +145,7 @@ it("renders changed authored Text with the same renderer and existing node DOM",
   render(<App />);
   const hero = screen.getByTestId("rf__node-node-hero");
   const registry = latest().nodeTypes;
-  act(() => useGraphStore.getState().updateNode("node-hero", {
+  act(() => void useGraphStore.getState().updateNode("node-hero", {
     kind: "Character", title: "Updated actor", summary: "Changed authored Text", tags: []
   }));
   expect(within(hero).getByText("Character: Updated actor")).toBeInTheDocument();
@@ -249,7 +249,7 @@ it("distinguishes one authored Text change from wider rendered data replacement"
   const source = useGraphStore.getState().getActiveGraph().nodes.find((node) => node.id === "node-hero")!.data;
   const faction = screen.getByTestId("rf__node-node-trade-guild");
   const factionTitle = faction.querySelector(".narrative-node-title")!.textContent;
-  act(() => useGraphStore.getState().updateNode("node-hero", {
+  act(() => void useGraphStore.getState().updateNode("node-hero", {
     ...source, summary: "Changed authored Text"
   }));
   expect(changes(before, sample())).toMatchInlineSnapshot(`

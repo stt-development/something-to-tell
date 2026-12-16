@@ -194,6 +194,11 @@
   gap: 0.5rem;
 }
 
+.dialogue-field-heading > button.icon-button {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
 .dialogue-outcome-control {
   height: 2.25rem;
 }
@@ -320,4 +325,102 @@
   border-color: #86efac;
   background: #f0fdf4;
   color: #166534;
+}
+
+/* Constrain prose independently of map width and the optional details pane. */
+.authoring-reading {
+  max-width: 71rem;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.authoring-switch {
+  display: flex;
+  width: fit-content;
+  gap: .25rem;
+  padding: .25rem;
+  border-radius: .375rem;
+  background: #f1f5f9;
+  margin-bottom: .75rem;
+}
+.authoring-switch {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.quest-editor-form .authoring-switch { margin-bottom: 0; }
+/* Keep the tabs in normal flow; sticky tabs would cover the script on scroll. */
+.authoring-reading .authoring-rail { top: 0; }
+.authoring-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.authoring-rail {
+  min-width: 0;
+  max-height: 15rem;
+  overflow: auto;
+  padding-right: .875rem;
+  scrollbar-width: thin;
+}
+@container (min-width: 54rem) {
+  .authoring-columns {
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+  }
+  .authoring-rail {
+    position: sticky;
+    top: 3.5rem;
+    align-self: start;
+    max-height: calc(100dvh - 9rem);
+    border-right: 1px solid #e2e8f0;
+  }
+}
+.authoring-body {
+  container-type: inline-size;
+  min-width: 0;
+}
+.authoring-body [data-canon-owner-id] {
+  scroll-margin-top: 3.5rem;
+}
+.authoring-body :is(input, select, textarea, .grid > *) {
+  min-width: 0;
+  max-width: 100%;
+}
+.authoring-body :is(input, select, textarea) { font-weight: 400; }
+.authoring-body .authoring-outcome {
+  grid-template-columns: repeat(3, minmax(0,1fr)) minmax(6rem, .8fr) 2.25rem 2.25rem;
+}
+.authoring-body .dialogue-outcome-control:is(button) {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.quest-editor-form .authoring-answer {
+  align-items: end;
+}
+.quest-editor-form .authoring-answer :is(input, select) {
+  height: 2.25rem;
+  display: block;
+}
+.authoring-body .authoring-answer {
+  grid-template-columns: minmax(0,1.3fr) repeat(2, minmax(0,1fr)) 2.25rem;
+}
+.authoring-answer:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(2, minmax(0,1fr)) 2.25rem;
+}
+.authoring-body [data-outcomes-for] { container-type: inline-size; }
+@container (max-width: 44rem) {
+  .authoring-body .authoring-answer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 37rem) {
+  .authoring-body .authoring-outcome {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .authoring-body .authoring-outcome button.icon-button {
+    justify-self: start;
+  }
+}
+@container (max-width: 32rem) {
+  .authoring-body .grid { grid-template-columns: minmax(0, 1fr); }
+  .authoring-body .grid > * { grid-column: auto; }
+  .authoring-body .flex { flex-wrap: wrap; }
 }

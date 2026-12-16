@@ -649,3 +649,120 @@ def test_api_exposes_owner_addressable_condition_default_and_blocked_facts(
 
     assert choices["transition-conditioned"]["eligible"] is False
     assert choices["transition-default"]["eligible"] is True
+
+@pytest.mark.parametrize("expression", [
+    "flags.pass and (inventory.key or visited.gate == false)",
+    '"answer-a" in dialogue.gate.choices',
+    'quests.gate.status == "completed"',
+    "not flags.guard",
+    "ledger_verified",
+])
+def test_preview_matches_playback_without_a_session(client: TestClient, expression: str) -> None:
+    from services.runtime.stt_runtime.playback.condition_evaluator import evaluate_playback_condition
+
+    state = PlaybackState(flags={"pass": True}, dialogue_choice_ids={"gate": ["answer-a"]})
+    condition = {"expression": expression, "condition_version": 2}
+    response = client.post("/api/playback/conditions/preview", json={
+        "condition": condition, "state": state.model_dump(mode="json"),
+    })
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["result"] == evaluate_playback_condition(condition, state).model_dump(mode="json")
+    if expression.startswith("flags."):
+        assert preview["editable"]["kind"] == "and"
+        assert preview["editable"]["children"][1]["kind"] == "or"
+    if expression.startswith('"answer'):
+        assert preview["editable"]["literal"] == '"answer-a"'
+    if expression in {"not flags.guard", "ledger_verified"}:
+        assert preview["editable"] is None
+    assert client.get("/api/playback/sessions/session-api?source_revision=1").status_code == 404
+
+
+def test_preview_bounds_and_preserves_a_running_session(client: TestClient) -> None:
+    started = _start(client, _definition(transitions=[("next", "event-entry", "event-ending", "next")]))
+    session = f"/api/playback/sessions/{started['id']}?source_revision=revision-1"
+    before = client.get(session)
+    assert before.status_code == 200
+    url = "/api/playback/conditions/preview"
+    condition = {"expression": "flags.permit"}
+    assert client.post(url, json={"condition": condition}).status_code == 422
+    assert client.post(url, json={"condition": condition, "state": {}, "project_id": "test"}).status_code == 422
+    assert client.post(url, json={"condition": condition, "state": {"flags": {"x" * 65536: True}}}).status_code == 422
+    deep = {"expression": "(" * 30 + "flags.x" + ")" * 30}
+    assert client.post(url, json={"condition": deep, "state": {}}).status_code == 422
+    for permit in (True, False):
+        response = client.post(url, json={"condition": condition, "state": {"flags": {"permit": permit}}})
+        assert response.json()["result"]["value"] is permit
+    assert client.get(session).json() == before.json()
+
+
+def _stage_draft(entry="one"):
+    """No synthetic Story transitions are required to walk an unsaved quest."""
+    data = _definition(transitions=[], entry="quest").model_dump(mode="json")
+    data["canonical_nodes"][0]["type"] = "Quest"
+    data["quest_documents"] = {"quest": {"entry_stage_id": entry, "stages": [
+        {"id": "one", "title": "First", "branches": [
+            {"id": "locked", "label": "Locked", "condition": "flags.permit"},
+            {"id": "next", "label": "Next", "target_stage_id": "two"}]},
+        {"id": "two", "title": "Second", "branches": [
+            {"id": "loop", "label": "Return", "target_stage_id": "one"},
+            {"id": "finish", "label": "Leave"}]},
+    ]}}
+    data["typed_effect_definitions"] = [
+        dict(id=flag, owner_kind=kind, owner_id="finish", context_node_id="quest",
+             owner_node_id="quest", project_id="project-aurora", flow_id="flow-main",
+             explanation="Record exit", operation="set_flag", payload={"flag": flag})
+        for flag, kind in [("before", "quest_branch"), ("after", "quest_outcome")]
+    ]
+    return PlaybackDefinition.model_validate(data)
+
+
+def test_draft_quest_api_walks_only_available_branches(client: TestClient):
+    base = "/api/playback/sessions"
+    definition = _stage_draft().model_dump(mode="json")
+    response = client.post(base, json={"definition": definition, "draft_quest": True, "visit_threshold": 1})
+    assert response.status_code == 201, response.text
+    session = response.json()
+    path = f"{base}/{session['id']}"
+    revision = {"source_revision": session["source_revision"]}
+    assert session["step"]["quest_branches"][0]["condition_result"]["status"] == "false"
+
+    def choose(branch):
+        return client.post(path + "/choices", json={**revision, "quest_branch_id": branch})
+
+    assert choose("locked").is_error
+    assert choose("finish").is_error
+    assert choose("next").json()["step"]["quest_stage_id"] == "two"
+    assert choose("loop").json()["facts"][0]["code"] == "visit_threshold"
+    done = choose("finish").json()
+    assert done["status"] == "ended"
+    assert done["trace"][-1]["applied_effect_ids"] == ["before", "after"]
+    assert client.post(path + "/back", json=revision).json()["state"]["flags"] == {}
+    assert client.post(path + "/restart", json={"definition": definition}).json()["step"] == session["step"]
+    assert client.delete(path).is_success
+
+
+def test_stage_draft_does_not_change_ordinary_playback_or_definition():
+    service = PlaybackSessionService()
+    definition = _stage_draft("two")
+    main = service.start(definition)
+    assert main.status == "ended" and main.step.quest_stage_id is None
+    draft = service.start(definition, draft_quest=True)
+    assert draft.step.quest_stage_id == "two"
+    service.choose(draft.id, None, quest_branch_id="finish", source_revision=draft.source_revision)
+    service.close(draft.id)
+    assert service.inspect(main.id, main.source_revision) == main
+    assert definition.initial_state.flags == {}
+
+
+def test_draft_outcome_failure_rolls_back_first_effect():
+    definition = _stage_draft("two")
+    # Two conflicting writes in the outcome must also undo the prior branch flag.
+    clear = definition.typed_effect_definitions[-1].model_dump()
+    clear.update(id="clear", operation="clear_flag")
+    definition.typed_effect_definitions.append(EFFECT_ADAPTER.validate_python(clear))
+    service = PlaybackSessionService()
+    draft = service.start(definition, draft_quest=True)
+    result = service.choose(draft.id, None, quest_branch_id="finish", source_revision=draft.source_revision)
+    assert result.status == "blocked" and result.facts
+    assert result.state == draft.state and not result.trace

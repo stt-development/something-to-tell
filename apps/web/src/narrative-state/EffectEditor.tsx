@@ -127,6 +127,7 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
 
   async function reload() {
     const loaded = await persistence.getNarrativeStateSnapshot(projectId);
+    setError(null);
     setSnapshot(loaded);
     onSnapshot?.(loaded);
   }
@@ -134,6 +135,7 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setSnapshot(null);
     void reload().catch((caught) => setError(localizeRuntimeError(caught, "narrativeState.loadFailed")));
   }, [open, projectId]);
 
@@ -144,7 +146,7 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
   }
 
   async function saveEffect() {
-    if (!validDraft(draft) || busy) return;
+    if (!snapshot || !validDraft(draft) || busy) return;
     setBusy(true);
     setError(null);
     const effectId = editingEffectId ?? `effect-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`;
@@ -215,6 +217,7 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
       <span className="tooltip-wrapper" data-tooltip={tr("narrativeState.effectsTooltip")}>
         <button
           aria-expanded={open}
+          data-state-effects
           className="inline-flex items-center gap-2 rounded-md border border-teal-300 bg-white px-3 py-2 text-sm font-semibold text-teal-800"
           onClick={() => open ? close() : setOpen(true)}
           ref={triggerRef}
@@ -244,13 +247,13 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
             </div>
             );
           })}
-          {!snapshot ? <p className="text-xs text-slate-500" role="status">{tr("narrativeState.loading")}</p> : null}
+          {!snapshot && !error ? <p className="text-xs text-slate-500" role="status">{tr("narrativeState.loading")}</p> : null}
           {snapshot && !rows.length ? <p className="text-xs text-slate-500">{tr("narrativeState.noEffects")}</p> : null}
           <EffectDraftFields draft={draft} nodes={canonicalNodes} onChange={setDraft} snapshot={snapshot} />
           {error ? <p className="text-sm font-semibold text-rose-700" role="alert">{error}</p> : null}
           <div className="flex justify-end gap-2">
             {editingEffectId ? <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" onClick={() => { setEditingEffectId(null); setDraft(emptyDraft(canonicalNodes, owner)); }} type="button">{tr("common.cancel")}</button> : null}
-            <button className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy || !validDraft(draft)} onClick={() => void saveEffect()} type="button">{editingEffectId ? <Save size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}{tr(editingEffectId ? "common.save" : "narrativeState.addEffect")}</button>
+            <button className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={!snapshot || busy || !validDraft(draft)} onClick={() => void saveEffect()} type="button">{editingEffectId ? <Save size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}{tr(editingEffectId ? "common.save" : "narrativeState.addEffect")}</button>
           </div>
         </div>
       ) : null}

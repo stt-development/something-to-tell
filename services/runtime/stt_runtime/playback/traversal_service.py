@@ -31,6 +31,8 @@ from ..schemas.narrative_state import StateHolderRef
 from ..schemas.playback_api import PlaybackPrepareCommand
 from ..schemas.story_flow import FlowTransition
 from .condition_evaluator import ConditionEvaluator, LarkConditionEvaluator
+from .draft_quest import DraftQuest
+from .session_error import PlaybackSessionServiceError
 from .definition_builder import build_playback_definition
 from .effect_application import apply_playback_effects
 
@@ -38,18 +40,11 @@ Clock = Callable[[], datetime]
 IdFactory = Callable[[], str]
 
 
-class PlaybackSessionServiceError(ValueError):
-    """Stable command error returned by the ephemeral Playback API adapter."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
 @dataclass
 class _SessionRecord:
     definition: PlaybackDefinition
     session: PlaybackSession
+    draft_quest: bool = False
     stale: bool = False
     stale_revision: str | None = None
 
@@ -78,6 +73,7 @@ class PlaybackSessionService:
         id_factory: IdFactory | None = None,
     ) -> None:
         self._evaluator = evaluator or LarkConditionEvaluator()
+        self._quest = DraftQuest(self._evaluator, self._owned_effect_ids)
         self._clock = clock or (lambda: datetime.now(UTC))
         self._id_factory = id_factory or (lambda: str(uuid4()))
         self._records: dict[str, _SessionRecord] = {}
@@ -101,6 +97,7 @@ class PlaybackSessionService:
         definition: PlaybackDefinition,
         *,
         initial_state: PlaybackState | None = None,
+        draft_quest: bool = False,
         visit_threshold: int = 3,
     ) -> PlaybackSession:
         if not 1 <= visit_threshold <= 1000:
@@ -116,7 +113,10 @@ class PlaybackSessionService:
             initial_state,
             visit_threshold,
         )
+        if draft_quest:
+            self._quest.begin(owned_definition, session)
         self._records[session_id] = _SessionRecord(
+            draft_quest=draft_quest,
             definition=owned_definition,
             session=session,
         )
@@ -143,6 +143,7 @@ class PlaybackSessionService:
         session_id: str,
         transition_id: str | None,
         *,
+        quest_branch_id: str | None = None,
         dialogue_option_id: str | None = None,
         source_revision: str,
         allow_visit_threshold: bool = False,
@@ -162,6 +163,10 @@ class PlaybackSessionService:
                 "playback_session_not_active",
                 "Playback session has no current step.",
             )
+        if record.draft_quest:
+            return self._quest.choose(record.definition, session, quest_branch_id, allow_visit_threshold, self._clock())
+        if quest_branch_id is not None:
+            raise PlaybackSessionServiceError("playback_not_draft_quest", "Branch requires a Quest draft.")
         if dialogue_option_id is not None:
             return self._choose_dialogue_option(record, dialogue_option_id)
         if transition_id is None:
@@ -412,6 +417,11 @@ class PlaybackSessionService:
             )
         trace = list(record.session.trace)
         boundary = trace.pop()
+        if record.draft_quest:
+            record.session.state = boundary.state_before.model_copy(deep=True)
+            record.session.trace = trace
+            self._quest.show(record.definition, record.session, boundary.quest_stage_before)
+            return record.session.model_copy(deep=True)
         record.session.current_flow_id = boundary.flow_id_before or record.session.flow_id
         record.session.call_stack = [frame.model_copy(deep=True) for frame in boundary.call_stack_before]
         record.session.terminal_exit = boundary.terminal_exit_before.model_copy(deep=True) if boundary.terminal_exit_before else None
@@ -468,6 +478,8 @@ class PlaybackSessionService:
             initial_state,
             threshold,
         )
+        if record.draft_quest:
+            self._quest.begin(replacement, session)
         record.definition = replacement
         record.session = session
         record.stale = False

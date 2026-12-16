@@ -1,0 +1,39 @@
+/** Generate an isolated walkthrough from the reviewed fixture, never from a user's workspace. */
+import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+export function gateFixture() {
+  const project = "gate-" + randomUUID();
+  const data = JSON.parse(readFileSync(new URL("../fixtures/projects/project-aurora.v1.json", import.meta.url), "utf8"),
+    (key, value) => key === "project_id" ? project : value);
+  data.manifest.name = "Project Aurora · Gate";
+  const turns = data.dialogues.find(d => d.node_id === "node-dock-dialogue").document.elements;
+  const question = turns.find(t => t.id === "choice-mara-response");
+  question.prompt = "How will you get past the guard?";
+  const permit = question.options.find(o => o.id === "answer-show-ledger");
+  Object.assign(permit, { text: "Show the permit", condition: "flags.permit" });
+  question.options.unshift(
+    { ...permit, id: "answer-persuade", text: "Persuade Ilya", condition: "" },
+    { id: "answer-leave", text: "Walk away", condition: "", next_element_id: null });
+  turns.find(t => t.id === "line-ilya-concedes").text = "Go ahead. Take the ledger with you.";
+  const quest = data.quests.find(q => q.node_id === "node-smuggler-route").document;
+  const entrance = quest.stages.find(s => s.id === quest.entry_stage_id);
+  entrance.branches.push({ id: "branch-tunnel", label: "Take the tunnel", condition: "flags.map", target_stage_id: null });
+  // Independent draft starts at initial custody, not the end of another playtest.
+  const reward = structuredClone(data.narrative_effects.find(e => e.id === "effect-01-ledger-ilya-to-mara"));
+  reward.id = "effect-tunnel-ledger";
+  reward.explanation = "Ilya gives the party the ledger at the tunnel.";
+  reward.payload.to_holder = { holder_version: 1, kind: "party" };
+  data.narrative_effects.push(reward);
+  const binding = data.narrative_effect_bindings.find(b => b.id === "binding-03-quest-reward");
+  data.narrative_effect_bindings.push({ ...binding, id: "binding-tunnel", owner_id: "branch-tunnel",
+    effect_id: reward.id, application_order: 0 });
+  data.expected_validation.narrative_effect_count++;
+  data.expected_validation.narrative_effect_binding_count++;
+  return data;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  writeFileSync(process.argv[2], JSON.stringify(gateFixture()), { flag: "wx" });
+}

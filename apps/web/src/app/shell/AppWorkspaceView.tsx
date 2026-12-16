@@ -1,3 +1,5 @@
+import { DraftSource } from "../shared/DraftPlaytest";
+import { ConditionSource } from "../shared/ConditionField";
 import type {
 CanonCheckRun,
 CanonFixSuggestion,
@@ -179,7 +181,7 @@ export interface AppWorkspaceViewProps {
   addLinkedInstance: (canonicalNodeId: string, frameId: string) => { message: string; valid: boolean; };
   addNodeAt: (draft: NodeDraft, position: XYPosition) => void;
   alternatePanGestureRef: MutableRefObject<boolean>;
-  applyStyleRewriteApproval: (response: RuntimeStyleRewriteApprovalResponse) => Promise<void>;
+  applyStyleRewriteApproval: (response: RuntimeStyleRewriteApprovalResponse, returnToParent?: () => void) => Promise<void>;
   analysisHeaderButtonRef: MutableRefObject<HTMLButtonElement | null>;
   analyzeScene: (title: string, sceneText: string) => Promise<void>;
   archiveStoryFlow: (snapshot: StoryFlowSnapshot) => Promise<void>;
@@ -218,10 +220,10 @@ export interface AppWorkspaceViewProps {
   connectionTargetId: string | null;
   continueFrameDraw: (event: ReactMouseEvent<HTMLDivElement>) => void;
   continueStoryFlow: (command: { mode: "existing" | "new"; targetNodeId: string; node: NodeDraft; transition: FlowTransitionDraft; }) => Promise<void>;
-  createDialogueTransition: (draft: DialogueTransitionDraft) => void;
+  createDialogueTransition: (draft: DialogueTransitionDraft) => void | Promise<boolean>;
   createFlowExit: (key: string, label: string) => Promise<void>;
   createFlowInvocation: (command: { mode: "existing" | "new"; targetFlowId: string; newFlowName: string; label: string; condition: string; priority: number; isDefault: boolean; }) => Promise<void>;
-  createQuestTransition: (draft: QuestTransitionDraft) => void;
+  createQuestTransition: (draft: QuestTransitionDraft) => void | Promise<boolean>;
   createStoryFlow: (draft: { description: string; kind: StoryFlowKind; name: string; }) => Promise<void>;
   createWorldbuildingNode: (draft: NodeDraft) => void;
   decideCanonSuggestion: (decision: "approved" | "rejected") => Promise<void>;
@@ -420,10 +422,10 @@ export interface AppWorkspaceViewProps {
   toolMode: ToolMode;
   totalNodeCount: number;
   undoButtonRef: MutableRefObject<HTMLButtonElement | null>;
-  updateDialogueDocument: (nodeId: string, document: DialogueDocument) => void;
+  updateDialogueDocument: (nodeId: string, document: DialogueDocument) => void | Promise<boolean>;
   updateEdge: (edgeId: string, draft: EdgeDraft) => void;
-  updateNode: (nodeId: string, draft: NodeDraft) => void;
-  updateQuestDocument: (nodeId: string, document: QuestDocument) => void;
+  updateNode: (nodeId: string, draft: NodeDraft) => void | Promise<boolean>;
+  updateQuestDocument: (nodeId: string, document: QuestDocument) => void | Promise<boolean>;
   updateStoryTransition: (transition: FlowTransition, updates: Partial<FlowTransitionEdit>) => Promise<boolean>;
   updateWorkspacePreference: (update: Partial<ProjectWorkspacePreference>) => void;
   verifyApprovedImpactResolution: () => Promise<void>;
@@ -486,6 +488,22 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
   } = props;
   const [agentMemoryDraftSeed, setAgentMemoryDraftSeed] = useState<AgentMemoryDraftSeed | null>(null);
   const toolInteractivity = useExperimentalToolInteractivity(toolMode, STABLE_TOOL_INTERACTION_EXPERIMENT_ENABLED);
+  // Park only the launching placement. The mounted editor owns its unsaved draft and camera.
+  const [parentQuest, setParentQuest] = useState<string | null>(null);
+  const showingDialogue = dialog === "edit-dialogue" ||
+    (dialog === "integrate-outcome" && outcomeReturnDialog === "edit-dialogue");
+  if (parentQuest && !showingDialogue) setParentQuest(null);
+  const parkedQuest = showingDialogue && parentQuest
+    ? nodes.find((candidate) => candidate.id === parentQuest && candidate.data.kind === "Quest") : undefined;
+  const questOwner = parkedQuest ?? ((dialog === "edit-quest" ||
+    (dialog === "integrate-outcome" && outcomeReturnDialog === "edit-quest")) &&
+    selectedNode?.data.kind === "Quest" ? selectedNode : undefined);
+  function closeDialogue() {
+    setCanonFocusedOwner(null);
+    if (parkedQuest) selectItem({ type: "node", id: parkedQuest.id });
+    setParentQuest(null);
+    setDialog(parkedQuest ? "edit-quest" : null);
+  }
   const focusedFrame = nodes.find((node) => node.id === focusedFrameId);
   const clickHandlers = useCanvasClickHandlers({
     toolMode, workspaceMode, nodes, groupDragActiveRef, suppressPaneClickRef,
@@ -1309,6 +1327,8 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
         />
       ) : null}
       {/* Keep editor drafts mounted while Canon hands review to another workspace. */}
+      <DraftSource.Provider value={{ nodes, project: activeProjectId, flow: activeStoryFlow?.flow.id, state: narrativeStateSnapshot, api: runtimePersistence }}>
+      <ConditionSource.Provider value={{ nodes, preview: runtimePersistence.previewCondition }}>
       <div
         className="editor-dialog-host"
         hidden={
@@ -1344,8 +1364,11 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
           engineTagContext={activeSessionId ? { persistence: runtimePersistence, projectId: activeProjectId, sessionId: activeSessionId } : undefined}
         />
       ) : null}
-      {dialog === "edit-dialogue" && selectedNode?.data.kind === "Dialogue" && dialogueDraft ? (
+      {(dialog === "edit-dialogue" || (dialog === "integrate-outcome" && outcomeReturnDialog === "edit-dialogue")) && selectedNode?.data.kind === "Dialogue" && dialogueDraft ? (
+        <div hidden={dialog === "integrate-outcome"}>
         <DialogueEditorDialog
+          key={JSON.stringify([activeProjectId, activeSessionId, selectedNode.data.canonicalNodeId ?? selectedNode.id])}
+          origin={{ project: activeProject.name, mode: workspaceMode, parent: parkedQuest?.data.title }}
           canonFocus={canonDiagnosticFocus}
           canonTargetId={canonFocusedOwner?.owner_id ?? null}
           characters={nodes.filter((node) => node.data.kind === "Character" && !node.data.isLinkedInstance)}
@@ -1356,20 +1379,13 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
           node={selectedNode}
           nodes={nodes.filter((node) => !node.data.isLinkedInstance)}
           nodeEffects={renderNarrativeEffects({ owner_version: 1, owner_kind: "node_entry", owner_id: selectedNode.data.canonicalNodeId ?? selectedNode.id })}
-          onClose={() => {
-            setCanonFocusedOwner(null);
-            setDialog(null);
-          }}
+          onClose={closeDialogue}
           onCreateTransition={createDialogueTransition}
           onConfigureStoryFlow={(edge) => openOutcomeFlow(edge, "edit-dialogue")}
           onDeleteTransition={(edgeId) => void deleteSpecializedOutcome(edgeId)}
           outcomeDeletionImpact={outcomeDeletionImpact}
           renderEffects={(owner) => renderNarrativeEffects(owner)}
-          onSave={(document) => {
-            updateDialogueDocument(selectedNode.id, document);
-            setCanonFocusedOwner(null);
-            setDialog(null);
-          }}
+          onSave={(document) => updateDialogueDocument(selectedNode.id, document)}
           onSaveNodeText={(summary) => updateNode(selectedNode.id, {
             kind: "Dialogue",
             summary,
@@ -1385,7 +1401,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
             contentLocale: activeProjectManifest?.settings.content_locale ?? "en",
             onCreateMemory: openAgentMemorySettings,
             onManageMemory: () => openAgentMemorySettings(),
-            onApproved: applyStyleRewriteApproval,
+            onApproved: (response) => applyStyleRewriteApproval(response, parkedQuest ? closeDialogue : undefined),
             persistence: runtimePersistence,
             providerConfigured: activeProjectManifest?.settings.style_system.agent_mode === "configured",
             sessionId: activeSessionId
@@ -1393,35 +1409,40 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
           engineTagContext={activeSessionId ? { persistence: runtimePersistence, projectId: activeProjectId, sessionId: activeSessionId } : undefined}
           transitions={edges.filter((edge) => edge.source === (selectedNode.data.canonicalNodeId ?? selectedNode.id) && Boolean(edge.data?.dialogueElementId))}
         />
+        </div>
       ) : null}
-      {dialog === "edit-quest" && selectedNode?.data.kind === "Quest" && questDraft ? (
+      {questOwner && questDraft ? (
+        <div hidden={dialog !== "edit-quest"}>
         <QuestEditorDialog
+          key={JSON.stringify([activeProjectId, activeSessionId, questOwner.data.canonicalNodeId ?? questOwner.id])}
+          origin={{ project: activeProject.name, mode: workspaceMode }}
           canonFocus={canonDiagnosticFocus}
           document={questDraft}
           error={questLoadError}
           loading={questLoading}
-          node={selectedNode}
+          node={questOwner}
           nodes={nodes.filter((node) => !node.data.isLinkedInstance)}
-          nodeEffects={renderNarrativeEffects({ owner_version: 1, owner_kind: "node_entry", owner_id: selectedNode.data.canonicalNodeId ?? selectedNode.id })}
+          nodeEffects={renderNarrativeEffects({ owner_version: 1, owner_kind: "node_entry", owner_id: questOwner.data.canonicalNodeId ?? questOwner.id })}
           onClose={() => setDialog(null)}
+          onOpenDialogue={(target) => {
+            setParentQuest(questOwner.id);
+            void openDialogueEditor(target);
+          }}
           onCreateTransition={createQuestTransition}
           onConfigureStoryFlow={(edge) => openOutcomeFlow(edge, "edit-quest")}
           onDeleteTransition={(edgeId) => void deleteSpecializedOutcome(edgeId)}
           outcomeDeletionImpact={outcomeDeletionImpact}
           renderEffects={(owner) => renderNarrativeEffects(owner)}
-          onSave={(document) => {
-            updateQuestDocument(selectedNode.id, document);
-            setDialog(null);
-          }}
-          onSaveNodeText={(summary) => updateNode(selectedNode.id, {
+          onSave={(document) => updateQuestDocument(questOwner.id, document)}
+          onSaveNodeText={(summary) => updateNode(questOwner.id, {
             kind: "Quest",
             summary,
-            tags: selectedNode.data.tags,
-            title: selectedNode.data.title
+            tags: questOwner.data.tags,
+            title: questOwner.data.title
           })}
           onUpdateTransition={(edgeId, draft) => {
             updateEdge(edgeId, draft);
-            selectItem({ type: "node", id: selectedNode.id });
+            selectItem({ type: "node", id: questOwner.id });
           }}
           storyFlowNames={outcomeStoryFlowNames}
           styleContext={activeSessionId ? {
@@ -1434,8 +1455,9 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
             sessionId: activeSessionId
           } : undefined}
           engineTagContext={activeSessionId ? { persistence: runtimePersistence, projectId: activeProjectId, sessionId: activeSessionId } : undefined}
-          transitions={edges.filter((edge) => edge.source === (selectedNode.data.canonicalNodeId ?? selectedNode.id) && Boolean(edge.data?.questBranchId))}
+          transitions={edges.filter((edge) => edge.source === (questOwner.data.canonicalNodeId ?? questOwner.id) && Boolean(edge.data?.questBranchId))}
         />
+        </div>
       ) : null}
       {dialog === "edit-edge" && selectedEdge ? (
         <EditEdgeDialog
@@ -1463,6 +1485,8 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
         />
       ) : null}
       </div>
+      </ConditionSource.Provider>
+      </DraftSource.Provider>
       {selectedAnalysisOperation !== null && sceneAnalysisResult?.patch.operations[selectedAnalysisOperation] ? (
         <AnalysisOperationDialog
           decision={sceneOperationDecisions[selectedAnalysisOperation]}
