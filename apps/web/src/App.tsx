@@ -377,17 +377,24 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     }, 450);
     return () => window.clearTimeout(timer);
   }, [activeSessionId, impactResolutionRun, runtimePersistence]);
+  // A fast Play click shares the opening request. Keep the promise scoped to
+  // this client so a project switch or a later edit cannot reuse an old read.
+  const readNarrativeState = useMemo(() => {
+    let pending: ReturnType<typeof runtimePersistence.getNarrativeStateSnapshot> | undefined;
+    return () => pending ??= runtimePersistence.getNarrativeStateSnapshot(activeProjectId)
+      .finally(() => { pending = undefined; });
+  }, [activeProjectId, runtimePersistence]);
   useEffect(() => {
     let current = true;
     if (!runtimeAuthoringAvailable) {
       setNarrativeStateSnapshot(null);
-      return () => { current = false; };
+      return;
     }
-    void runtimePersistence.getNarrativeStateSnapshot(activeProjectId)
+    void readNarrativeState()
       .then((snapshot) => { if (current) setNarrativeStateSnapshot(snapshot); })
       .catch(() => { if (current) setNarrativeStateSnapshot(null); });
     return () => { current = false; };
-  }, [activeProjectId, activeSessionId, runtimeAuthoringAvailable, runtimePersistence]);
+  }, [readNarrativeState, runtimeAuthoringAvailable, setNarrativeStateSnapshot]);
   const temporalStateProjection = useMemo(
     () => projectTemporalState(narrativeStateSnapshot, nodes),
     [narrativeStateSnapshot, nodes]
@@ -919,6 +926,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
   const { backPlayback, choosePlaybackSelection, exitPlayback, openPlaybackEffectSource, openPlaybackNodeSource, openPlaybackSource, openPlaybackTransitionSource, restartPlayback, returnToPlayback, startPlayback } = createPlaybackController({
     activeStoryFlow, buildEdges: canvasEdges, canonOpen, editStoryNode, focusRenderedNode,
     narrativeStateSnapshot, nodes, openStoryNodeInWorkspace, openTemporalEffectOwner,
+    loadPlaybackState: runtimeAuthoringAvailable ? readNarrativeState : undefined,
     playbackEffectsByFlow, playbackOriginModeRef, playbackPlayButtonRef, playbackSession,
     playbackSubmittingRef, projectStoryFlows, runtimePersistence, selectItem, setDialog,
     setPlaybackAnnouncement, setPlaybackBusy, setPlaybackError, setPlaybackLoading,

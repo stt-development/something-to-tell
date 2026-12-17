@@ -37,6 +37,7 @@ export interface PlaybackControllerContext {
   editStoryNode: (node: Node<NarrativeNodeData>) => void;
   focusRenderedNode: (node: Node<NarrativeNodeData>, zoom?: number) => void;
   narrativeStateSnapshot: NarrativeStateSnapshot | null;
+  loadPlaybackState?: () => Promise<NarrativeStateSnapshot>;
   nodes: Node<NarrativeNodeData>[];
   openStoryNodeInWorkspace: (node: Node<NarrativeNodeData>, mode: "flow" | "relationships") => void;
   openTemporalEffectOwner: (owner: NarrativeEffectOwnerRef) => void;
@@ -74,6 +75,16 @@ export function createPlaybackController(context: PlaybackControllerContext) {
   } = context;
 
 
+  /** A pending or failed read is not an authored empty initial state. */
+  async function prepareCommandFor(flow: StoryFlowSnapshot) {
+    const snapshot = narrativeStateSnapshot?.project_id === flow.flow.project_id
+      ? narrativeStateSnapshot : await context.loadPlaybackState?.() ?? null;
+    if (snapshot && snapshot.project_id !== flow.flow.project_id) {
+      throw new Error("Playback state belongs to another project.");
+    }
+    return buildPlaybackPrepareCommand(flow, nodes, Object.values(playbackEffectsByFlow).flat(), visibleStoryFlows, snapshot);
+  }
+
   /** Opens an isolated runtime session without changing the selected authoring projection. */
   async function startPlayback(flowOverride?: StoryFlowSnapshot) {
     const playbackFlow = flowOverride ?? activeStoryFlow;
@@ -107,8 +118,7 @@ export function createPlaybackController(context: PlaybackControllerContext) {
         });
         return;
       }
-      const effects = Object.values(playbackEffectsByFlow).flat();
-      const prepareCommand = buildPlaybackPrepareCommand(playbackFlow, nodes, effects, visibleStoryFlows, narrativeStateSnapshot);
+      const prepareCommand = await prepareCommandFor(playbackFlow);
       const preparation = await runtimePersistence.preparePlayback(prepareCommand);
       if (!preparation.definition) {
         setPlaybackPreparationFacts(preparation.facts);
@@ -204,10 +214,7 @@ export function createPlaybackController(context: PlaybackControllerContext) {
     setPlaybackError(null);
     try {
       if (!activeStoryFlow) throw new Error("The selected Story Flow is no longer available.");
-      const effects = Object.values(playbackEffectsByFlow).flat();
-      const preparation = await runtimePersistence.preparePlayback(
-        buildPlaybackPrepareCommand(activeStoryFlow, nodes, effects, visibleStoryFlows, narrativeStateSnapshot)
-      );
+      const preparation = await runtimePersistence.preparePlayback(await prepareCommandFor(activeStoryFlow));
       if (!preparation.definition) {
         throw new Error(preparation.facts.map((fact) => fact.message).join(" ") || "The Story Flow could not be prepared.");
       }
@@ -334,11 +341,10 @@ export function createPlaybackController(context: PlaybackControllerContext) {
   async function returnToPlayback() {
     if (!playbackSession || !activeStoryFlow) return;
     setDialog(null);
-    const effects = Object.values(playbackEffectsByFlow).flat();
-    const observedRevision = buildPlaybackPrepareCommand(activeStoryFlow, nodes, effects, visibleStoryFlows, narrativeStateSnapshot).source_revision;
     setPlaybackOpen(true);
     setPlaybackBusy(true);
     try {
+      const observedRevision = (await prepareCommandFor(activeStoryFlow)).source_revision;
       const inspectedSession = await runtimePersistence.inspectPlayback(playbackSession.id, observedRevision);
       setPlaybackSession(inspectedSession);
       const stale = inspectedSession.facts.some((fact) => fact.code === "stale_source_revision");

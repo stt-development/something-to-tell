@@ -6,6 +6,7 @@ import { applyProjectLocale } from "../src/localization/i18n";
 import { connectRuntime } from "../src/runtime/runtimeBootstrap";
 import { configuredRuntimeBaseUrl } from "../src/runtime/runtimeConnection";
 import { RuntimeStartup } from "../src/startup/RuntimeStartup";
+import { DesktopUpdates } from "../src/startup/DesktopUpdates";
 import "../src/styles.css";
 
 const parameters = new URLSearchParams(location.search);
@@ -41,6 +42,29 @@ function Editor() {
   </main>;
 }
 
+// Simulate native progress without filesystem access or a public update feed.
+if (scenario === "update") {
+  let phase = "idle";
+  window.__TAURI_INTERNALS__ = { invoke: async command => {
+    if (command === "update_status") return { phase, version: "8.2.1" };
+    if (command === "check_update") {
+      phase = "downloading";
+      await new Promise(resolve => setTimeout(resolve, 900));
+      phase = "ready";
+    }
+    if (command === "install_update") document.body.dataset.installed = "true";
+    return null;
+  }};
+}
+
+function UpdateFixture() {
+  const [blocked, setBlocked] = useState(false);
+  return <main>
+    <button onClick={() => setBlocked(!blocked)}>{blocked ? "Close" : "Open"}</button>
+    <DesktopUpdates blocked={blocked} hasProject={() => blocked} />
+  </main>;
+}
+
 const connect = () => connectRuntime({ desktop: true, development: false, invoke: async command => {
   if (command !== "start_bundled_runtime") throw new Error("unexpected fixture command");
   attempts += 1;
@@ -50,6 +74,6 @@ const connect = () => connectRuntime({ desktop: true, development: false, invoke
 } });
 
 createRoot(document.getElementById("root")!).render(<RuntimeStartup
-  connect={connect} loadApplication={async () => ({ App: Editor })}
+  connect={connect} loadApplication={async () => ({ App: scenario === "update" ? UpdateFixture : Editor })}
   isRunning={async () => !scenario.startsWith("lost") || Date.now() - mounted < 2500} pollInterval={100}
 />);

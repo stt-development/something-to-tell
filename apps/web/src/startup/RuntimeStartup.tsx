@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { tr } from "../localization/i18n";
 import { bundledRuntimeIsRunning, connectRuntime, type RuntimeMode } from "../runtime/runtimeBootstrap";
+import { isInstallingUpdate } from "../runtime/updateHandoff";
 import { markRuntimeUnavailable } from "../runtime/runtimeConnection";
 import { requestNativeProjectClose, resolveNativeClose, useNativeCloseRequests } from "../runtime/nativeClose";
 
@@ -74,7 +75,7 @@ export function RuntimeStartup({ loadApplication, connect = connectRuntime,
     let timer: ReturnType<typeof setTimeout>;
     async function inspect() {
       try {
-        if (!(await isRunning())) throw new Error("unavailable");
+        if (!isInstallingUpdate() && !(await isRunning()) && !isInstallingUpdate()) throw new Error("unavailable");
         if (current) timer = setTimeout(() => void inspect(), pollInterval);
       } catch {
         if (!current) return;

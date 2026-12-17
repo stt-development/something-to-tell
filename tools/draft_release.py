@@ -1,6 +1,11 @@
 """Attach verified packages to an existing tagged draft; never create or publish it."""
 from __future__ import annotations
 
+try:
+    from . import update_package
+except ImportError:
+    import update_package
+
 import argparse
 import hashlib
 import json
@@ -366,12 +371,18 @@ def verify_authenticode(directory: Path, stem: str, entry: dict) -> None:
         raise ValueError("release_authenticode_evidence_changed")
 
 
-def verify_assets(root: Path, platform: str, directory: Path, *, signed=True) -> list[str]:
+def verify_assets(root: Path, platform: str, directory: Path, *, signed=True, stable=False) -> list[str]:
     entry = review(root, platform)
     verify_notices(directory / "licenses", entry)
     verify_build(directory / "build-evidence", entry, platform)
     stem = f"SomethingToTellEngine-{version(root)}-{platform}"
     names = [f"{stem}.{extension}" for extension in PLATFORMS[platform]]
+    if stable:
+        payload = update_package.name(platform, version(root))
+        update_package.verify(directory / payload, version(root), update_package.pinned_key(root))
+        if platform == "macos":
+            names.append(payload)
+        names.append(payload + ".sig")
     evidence = list(evidence_names(platform))
     if platform == "windows":
         names.append(f"{stem}.cer")
@@ -408,7 +419,7 @@ def verify_assets(root: Path, platform: str, directory: Path, *, signed=True) ->
 
 
 def upload(root: Path, platform: str, directory: Path, env: dict, request=api, run=subprocess.run) -> None:
-    names = verify_assets(root, platform, directory)
+    names = verify_assets(root, platform, directory, stable=env["GITHUB_REF"] == "refs/tags/v" + version(root))
     for name in names:
         release = gate(root, platform, env, request)
         if any(asset.get("name") == name for asset in release.get("assets", [])):

@@ -3,6 +3,7 @@ mod close_requests;
 mod export_directory;
 mod runtime_commands;
 mod runtime_supervisor;
+mod updates;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
@@ -13,35 +14,53 @@ fn runtime_url() -> String {
 
 #[tauri::command]
 /// Opens the operating system folder picker without exposing filesystem access to web code.
-fn pick_project_directory(initial_directory: Option<String>) -> Option<String> {
-    pick_directory(initial_directory)
+fn pick_project_directory(
+    initial_directory: Option<String>,
+    state: tauri::State<'_, close_requests::DesktopCloseRequests>,
+) -> Option<String> {
+    pick_directory(initial_directory, state)
 }
 
 #[tauri::command]
 /// Selects a transient export destination; the web layer does not retain the path.
-fn pick_export_directory(initial_directory: Option<String>) -> Option<String> {
-    pick_directory(initial_directory)
+fn pick_export_directory(
+    initial_directory: Option<String>,
+    state: tauri::State<'_, close_requests::DesktopCloseRequests>,
+) -> Option<String> {
+    pick_directory(initial_directory, state)
 }
 
-fn pick_directory(initial_directory: Option<String>) -> Option<String> {
+fn pick_directory(
+    initial_directory: Option<String>,
+    state: tauri::State<'_, close_requests::DesktopCloseRequests>,
+) -> Option<String> {
+    if !state.lock().ok()?.reserve(false) {
+        return None;
+    }
     let mut picker = rfd::FileDialog::new();
     if let Some(directory) = initial_directory.filter(|value| !value.trim().is_empty()) {
         picker = picker.set_directory(directory);
     }
-    picker
-        .pick_folder()
-        .map(|path| path.to_string_lossy().into_owned())
+    let selected = picker.pick_folder();
+    state.lock().ok()?.finish_picker();
+    selected.map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Coordinator::default())
         .manage(close_requests::DesktopCloseRequests::default())
         .manage(Arc::new(Mutex::new(
             runtime_supervisor::RuntimeSupervisor::new(),
         )))
         .invoke_handler(tauri::generate_handler![
             runtime_url,
+            updates::update_status,
+            updates::check_update,
+            updates::cancel_update,
+            updates::install_update,
             runtime_commands::start_bundled_runtime,
             runtime_commands::bundled_runtime_running,
             close_requests::native_close_request,

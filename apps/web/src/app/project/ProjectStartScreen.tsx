@@ -23,6 +23,7 @@ import { createRuntimeApiClient,RuntimeApiError } from "../../runtime/apiClient"
 import { enterProjectSession } from "./projectSessionEntry";
 import { useProjectEntryReleaseReporter } from "./ProjectEntryReleaseNotice";
 import { hasDesktopDirectoryPicker,pickProjectDirectory } from "../../runtime/desktopBridge";
+import { DesktopUpdates } from "../../startup/DesktopUpdates";
 import { DecorativeGraphBackground } from "../../startup/DecorativeGraphBackground";
 import { useGraphStore } from "../../state/graphStore";
 import {
@@ -276,6 +277,10 @@ export function ProjectStartScreen() {
               {tr("common.open")}
             </button>
           </div>
+          {!import.meta.env.DEV && window.__TAURI_INTERNALS__ && <DesktopUpdates
+            blocked={Boolean(dialog || directoryPickerMode || schemaPath || busy || catalogLoading)}
+            hasProject={() => Boolean(useGraphStore.getState().activeSessionId || useGraphStore.getState().activeProjectId)}
+          />}
           <HelpLauncher link />
           {error && !dialog ? <p className="mt-4 text-sm text-red-700" role="alert">{error}</p> : null}
         </div>

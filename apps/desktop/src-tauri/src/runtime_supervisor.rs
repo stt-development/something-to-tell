@@ -100,6 +100,40 @@ impl RuntimeSupervisor {
             .is_some_and(|child| child.alive().unwrap_or(false))
     }
 
+    /// Unlike normal exit, a busy or unresponsive child must never be killed here.
+    pub fn stop_for_update(&mut self) -> Result<(), &'static str> {
+        let child = self.child.as_mut().ok_or("unavailable")?;
+        let response = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .map_err(|_| "busy")?
+            .post(format!(
+                "{}/_desktop/stop-for-update",
+                child.connection.origin
+            ))
+            .bearer_auth(&child.connection.token)
+            .send()
+            .map_err(|_| "unavailable")?;
+        if response.status() != reqwest::StatusCode::NO_CONTENT {
+            return Err("busy");
+        }
+        let deadline = Instant::now() + Duration::from_secs(STOP_SECONDS);
+        while Instant::now() < deadline {
+            if let Some(status) = child.child.try_wait().map_err(|_| "unavailable")? {
+                self.child.take();
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err("unavailable")
+                };
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        Err("unavailable")
+    }
+
     pub fn stop(&mut self) -> Result<(), String> {
         if let Some(mut child) = self.child.take() {
             child.stop(Duration::from_secs(STOP_SECONDS))?;

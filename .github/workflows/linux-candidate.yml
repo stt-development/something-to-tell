@@ -133,12 +133,13 @@ jobs:
         run: |
           node --test tools/linux-runtime-finalizer.test.mjs
           mapfile -d '' appdirs < <(find apps/desktop/src-tauri/target/release/bundle/appimage -maxdepth 1 -type d -name '*.AppDir' -print0)
-          test "${#appdirs[@]}" = 1
+          test "${#appdirs[@]}" = 1 || { echo "::error::Expected one AppDir, found ${#appdirs[@]}"; exit 1; }
           runtime="$(dirname "$STT_STAGED_MANIFEST")/runtime"
           node tools/linux-runtime-finalizer.mjs "${appdirs[0]}" "$runtime" "$STT_STAGED_MANIFEST" > "$RUNNER_TEMP/linux-finalized.json"
           appdir=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).appdir' "$RUNNER_TEMP/linux-finalized.json")
-          plugin="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-plugin-appimage.AppImage"
-          test -x "$plugin"
+          # Tauri CLI 2.13 caches linuxdeploy plugins per architecture.
+          plugin="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage"
+          test -x "$plugin" || { echo "::error::Missing executable Tauri AppImage plugin: $plugin"; exit 1; }
           output="$(dirname "$appdir")/SomethingToTellEngine-x86_64.AppImage"
           # Upstream build39320578745: type2-runtime commit fedfad51acc2860b2916a1eef32ba4a500ff31ef.
           # Fail closed if its rolling release asset changes; never silently change the shipped native input.
@@ -227,6 +228,15 @@ jobs:
           test "${#runtimes[@]}" = 1
           notices="$(dirname "$(dirname "${runtimes[0]}")")/licenses"
           python tools/draft_release.py collect linux "$RUNNER_TEMP/draft-packages" "$notices" "$RUNNER_TEMP" "$STT_VERIFIED_APPIMAGE"
+      - name: Verify update package with a disposable key
+        if: github.event_name != 'workflow_dispatch' || inputs.draft_release_id == ''
+        run: .venv/bin/python tools/update_package.py linux --probe
+      - name: Sign stable update and verify pinned identity
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != '' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: .venv/bin/python tools/update_package.py linux
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''
         with:
@@ -264,6 +274,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked verification dependencies
+        run: uv sync --locked --no-dev
       - uses: actions/download-artifact@v4
         with:
           name: draft-packages-linux-${{ github.run_id }}-${{ github.run_attempt }}
@@ -275,10 +288,10 @@ jobs:
           STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           STT_GPG_PRIVATE_KEY: ${{ secrets.STT_GPG_PRIVATE_KEY }}
           STT_GPG_PASSPHRASE: ${{ secrets.STT_GPG_PASSPHRASE }}
-        run: python3 tools/preview_signing.py checksums linux "$RUNNER_TEMP/draft-packages"
+        run: .venv/bin/python tools/preview_signing.py checksums linux "$RUNNER_TEMP/draft-packages"
       - name: Revalidate and attach without publishing
         env:
           GH_TOKEN: ${{ github.token }}
           STT_DRAFT_RELEASE_ID: ${{ inputs.draft_release_id }}
           STT_EXPECTED_COMMIT: ${{ inputs.expected_commit }}
-        run: python3 tools/draft_release.py upload linux "$RUNNER_TEMP/draft-packages"
+        run: .venv/bin/python tools/draft_release.py upload linux "$RUNNER_TEMP/draft-packages"

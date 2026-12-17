@@ -10,7 +10,9 @@ def job():
     workflow = yaml.load((ROOT / ".github/workflows/macos-candidate.yml").read_text(), Loader=yaml.BaseLoader)
     assert set(workflow["on"]) == {"pull_request", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
-    assert "secrets." not in str(workflow) and "continue-on-error" not in str(workflow)
+    # The only exception is checked against the exact stable-tag guard in test_preview_signing.
+    assert "secrets." not in str(workflow).replace("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").replace("secrets.TAURI_SIGNING_PRIVATE_KEY", "")
+    assert "continue-on-error" not in str(workflow)
     return workflow["jobs"]["macos-candidate"]
 
 

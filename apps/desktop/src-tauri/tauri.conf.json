@@ -31,6 +31,13 @@
       }]
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI5QjA5NTVFRTgwNDA0Q0QKUldUTkJBVG9YcFd3S2M2c216WUZOYllzLzdxWHhIcHB0eWtRN1AwYXNnNXp3aWtYZ3RlQnVUWjIK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "icon": ["icons/icon.png"],

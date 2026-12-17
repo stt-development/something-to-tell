@@ -7,13 +7,37 @@ pub struct CloseRequests {
     sequence: u32,
     pending: Option<u32>,
     approved: bool,
+    updating: bool,
+    picking: bool,
 }
 
 impl CloseRequests {
+    /// Reserve the same idle slot for either a native picker or an install.
+    pub fn reserve(&mut self, update: bool) -> bool {
+        if self.pending.is_some() || self.approved || self.updating || self.picking {
+            return false;
+        }
+        self.updating = update;
+        self.picking = !update;
+        true
+    }
+
+    pub fn finish_picker(&mut self) {
+        self.picking = false;
+    }
+
+    pub fn finish_update(&mut self, restart: bool) {
+        self.updating = false;
+        self.approved = restart;
+    }
+
     /// Repeated OS gestures share one pending request; failure stays closed to exit.
     pub fn prevent_exit(&mut self) -> bool {
         if self.approved {
             return false;
+        }
+        if self.updating {
+            return true;
         }
         if self.pending.is_none() {
             if let Some(next) = self.sequence.checked_add(1) {
@@ -90,6 +114,24 @@ mod tests {
         assert!(state.resolve(1, true).is_err());
         assert!(!state.approved);
         state.resolve(2, true).unwrap();
+        assert!(!state.prevent_exit());
+    }
+
+    #[test]
+    fn install_excludes_picker_and_close_and_can_recover() {
+        let mut state = CloseRequests::default();
+        assert!(state.reserve(false));
+        assert!(!state.reserve(true));
+        state.finish_picker();
+        assert!(state.reserve(true));
+        assert!(state.prevent_exit());
+        assert!(!state.reserve(false));
+        state.finish_update(false);
+        assert!(state.prevent_exit());
+        assert!(!state.reserve(true));
+        state.resolve(1, false).unwrap();
+        assert!(state.reserve(true));
+        state.finish_update(true);
         assert!(!state.prevent_exit());
     }
 

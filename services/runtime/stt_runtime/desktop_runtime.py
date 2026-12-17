@@ -72,6 +72,13 @@ async def _serve(bootstrap: DesktopBootstrapV1, reader: _PrivateInput, output):
         log_level="critical", ws="none", lifespan="on",
         timeout_graceful_shutdown=DESKTOP_SHUTDOWN_TIMEOUT_SECONDS,
     ))
+    # A successful idle reservation shuts down from the same event loop.
+    # No timed lease can expire between the idle check and process exit.
+    def stop_for_update():
+        app.state.update_reserved = True
+        server.should_exit = True
+
+    app.state.stop_for_update = stop_for_update
     # Keep this bound socket for the entire server lifetime: no free-port race.
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server_task = control_task = None
@@ -92,6 +99,9 @@ async def _serve(bootstrap: DesktopBootstrapV1, reader: _PrivateInput, output):
         _emit(output, frame.model_dump())
         control_task = asyncio.create_task(reader.next_frame())
         done, _ = await asyncio.wait((server_task, control_task), return_when=asyncio.FIRST_COMPLETED)
+        if server_task in done and getattr(app.state, "update_reserved", False):
+            await server_task
+            return
         if control_task not in done:
             raise RuntimeError("desktop_startup_failed")
         control = control_task.result()

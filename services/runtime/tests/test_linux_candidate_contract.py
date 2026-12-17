@@ -17,7 +17,8 @@ def definition():
     workflow = yaml.load((ROOT / ".github/workflows/linux-candidate.yml").read_text(), Loader=yaml.BaseLoader)
     assert set(workflow["on"]) == {"pull_request", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
-    assert "secrets." not in str(workflow["jobs"]["linux-candidate"])
+    # The only exception is checked against the exact stable-tag guard in test_preview_signing.
+    assert "secrets." not in str(workflow["jobs"]["linux-candidate"]).replace("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "").replace("secrets.TAURI_SIGNING_PRIVATE_KEY", "")
     assert "continue-on-error" not in str(workflow)
     return workflow["jobs"]["linux-candidate"]
 
@@ -94,7 +95,7 @@ def test_appimage_runtime_pin_is_verified_before_plugin_execution(tmp_path, corr
     digest = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
     assert script.count(digest) == 1
     assert "fedfad51acc2860b2916a1eef32ba4a500ff31ef" in script
-    start = script.index('appimage_runtime="$RUNNER_TEMP/')
+    start = script.index('plugin="${XDG_CACHE_HOME:')
     end = script.index('test -s "$output"', start)
     acquisition = script[start:end]
     assert "--proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 15 --max-time 120" in acquisition
@@ -109,14 +110,16 @@ def test_appimage_runtime_pin_is_verified_before_plugin_execution(tmp_path, corr
     curl = tools / "curl"
     curl.write_text('#!/bin/sh\nfor last; do :; done\ncp "$FIXTURE" "$last"\n')
     curl.chmod(0o755)
-    plugin = tools / "plugin"
+    cache = tmp_path / "test cache"
+    plugin = cache / "tauri/linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage"
+    plugin.parent.mkdir(parents=True)
     plugin.write_text('#!/bin/sh\ntest "$LDAI_RUNTIME_FILE" = "$RUNNER_TEMP/appimage-runtime-x86_64" || exit 3\nprintf invoked > "$MARKER"\n')
     plugin.chmod(0o755)
     marker = tmp_path / "invoked"
     result = subprocess.run(["bash", "-e", "-c", acquisition.replace(digest, hashlib.sha256(expected).hexdigest())],
                             capture_output=True, text=True, env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
                             "RUNNER_TEMP": str(tmp_path), "FIXTURE": str(fixture), "MARKER": str(marker),
-                            "plugin": str(plugin), "output": str(tmp_path / "output"), "appdir": str(tmp_path)})
+                            "XDG_CACHE_HOME": str(cache), "appdir": str(tmp_path)})
     assert (result.returncode == 0) is not corrupt, result.stderr
     assert marker.exists() is not corrupt
 
@@ -128,11 +131,12 @@ def library_listing_script():
     assert steps[index - 1]["name"] == "Verify both extracted payloads before artifact collection"
     assert steps[index + 1]["name"] == "Collect reviewed tagged-draft packages"
     assert steps[index + 1]["if"] == "github.event_name == 'workflow_dispatch' && inputs.draft_release_id != ''"
-    assert steps[index + 2]["uses"] == "actions/upload-artifact@v4"
-    assert steps[index + 3]["uses"] == "actions/upload-artifact@v4"
-    assert steps[index + 3]["if"] == "always()"
+    packages, evidence = [step for step in steps[index + 2:]
+                          if step.get("uses") == "actions/upload-artifact@v4"]
+    assert packages["if"] == steps[index + 1]["if"]
+    assert evidence["if"] == "always()"
     assert steps[index]["env"] == {"LC_ALL": "C"}
-    assert "${{ runner.temp }}/appimage-library-packages.txt" in steps[index + 3]["with"]["path"].splitlines()
+    assert "${{ runner.temp }}/appimage-library-packages.txt" in evidence["with"]["path"].splitlines()
     script = steps[index]["run"]
     assert "${source:Package}" in script and "${source:Version}" in script
     return script

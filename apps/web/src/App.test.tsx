@@ -1088,6 +1088,32 @@ it("never mutates authored Graph or Story Flow records during Playback", async (
     expect(JSON.stringify(PROJECT_AURORA_STORY_FLOWS)).toBe(flowsBefore);
   });
 
+it("shares the opening read with Play and retries a failed state read before preparation", async () => {
+    const runtime = createProjectFixtureRuntimeFetch();
+    const requests: string[] = [];
+    let rejectRead!: (reason: Error) => void;
+    const pending = new Promise<Response>((_, reject) => { rejectRead = reject; });
+    vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/narrative-state/projects/")) {
+        requests.push("read");
+        if (requests.length === 1) return pending;
+      }
+      if (url.endsWith("/playback/prepare")) requests.push("prepare");
+      return runtime(input, init);
+    });
+    useGraphStore.setState({ runtimeStatus: "ready" });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Play Main Story" }));
+    expect(requests).toEqual(["read"]);
+    rejectRead(new Error("State unavailable"));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(requests).toEqual(["read"]);
+    fireEvent.click(retry);
+    await screen.findByLabelText("Scene slide: Opening Dock");
+    expect(requests).toEqual(["read", "read", "prepare"]);
+  });
+
 it("inspects Playback state and restores deterministic boundaries with Back and Restart", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Play Main Story" }));
