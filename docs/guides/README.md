@@ -10,7 +10,7 @@ Tell. Выберите английский или русский язык ин�
 
 | English | Русский | Topics / Темы |
 |---------|---------|---------------|
-| Getting started | Начало работы | First story, projects / Первая история, проекты |
+| Getting started | Начало работы | First story, projects, updates / Первая история, проекты, обновления |
 | Graph and elements | Граф и элементы | Canvas, node types / Канвас, типы нод |
 | Stories and playback | Истории и прохождение | Dialogue, Quests, Flows, state, Playback / Диалоги, квесты, потоки, состояние, прохождение |
 | Checks and AI assistance | Проверки и помощь ИИ | Canon, Impact, solutions, providers, Style, memory / Канон, влияние, решения, провайдеры, стиль, память |
@@ -23,6 +23,7 @@ Tell. Выберите английский или русский язык ин�
 
 - [Your first story](getting-started.en.md) / [Первая история](getting-started.ru.md)
 - [Projects and saving](projects.en.md) / [Проекты и сохранение](projects.ru.md)
+- [Desktop updates](updates.en.md) / [Обновление приложения](updates.ru.md)
 
 ### Graph and elements / Граф и элементы
 

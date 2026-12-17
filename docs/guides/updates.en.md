@@ -1,0 +1,24 @@
+# Desktop updates
+
+Save and close your project. On the start screen, open **Updates**. This setting applies to the app on this device, not to an individual project.
+
+## Choose when to update
+
+- **Automatic** checks at startup and downloads a new version. When the update is ready, a 15-second countdown starts on the idle start screen. Choose **Later** to postpone it for this launch.
+- **Notify only** checks at startup. Choose **Download** when convenient, then **Update and restart**.
+- **Manual** waits for **Check now**. If an update is available, choose **Download**, then **Update and restart**.
+
+Opening a project stops the countdown. Save and close the project before restarting. You can cancel a download and check again later.
+
+## Upgrading from v0.1.0
+
+This version has no **Updates** button. Install the first upgrade manually.
+
+1. Save your work, make a [project copy](projects.en.md) and quit the app.
+2. Open https://github.com/stt-development/something-to-tell/releases/latest in your browser.
+3. On Windows, run the new .exe installer. On Mac, open the .dmg and replace the app in Applications. On Ubuntu, allow the new AppImage to run as a program and open it from a folder you can write to.
+4. Launch the new version and open your saved project. Check your last changes before removing your backup.
+
+## If an update fails
+
+You can keep working offline. When reconnected, choose **Check now**. If installation fails, check free space and write permissions. If verification fails, do not run the rejected download. Use the manual steps above with a fresh installer from the official release page.
