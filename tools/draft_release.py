@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 try:
-    from . import update_package
+    from . import update_package, update_feed
 except ImportError:
-    import update_package
+    import update_package, update_feed
 
 import argparse
 import hashlib
@@ -371,26 +371,46 @@ def verify_authenticode(directory: Path, stem: str, entry: dict) -> None:
         raise ValueError("release_authenticode_evidence_changed")
 
 
+def package_names(platform: str, number: str, *, signed: bool, stable: bool) -> list[str]:
+    """The same checksum members drive native verification and feed assembly."""
+    stem = f"SomethingToTellEngine-{number}-{platform}"
+    names = [f"{stem}.{extension}" for extension in PLATFORMS[platform]]
+    if stable:
+        payload = update_package.name(platform, number)
+        if platform == "macos":
+            names.append(payload)
+        names.append(payload + ".sig")
+    if platform == "windows":
+        names.append(f"{stem}.cer")
+    if signed and platform != "macos":
+        names.append(f"PREVIEW-SIGNING-KEY-{platform}.asc")
+    return names
+
+
+def stable_assets(number: str) -> dict[str, set[str]]:
+    groups = {}
+    for platform in PLATFORMS:
+        sums = f"SHA256SUMS-{platform}.txt"
+        groups[platform] = set(package_names(platform, number, signed=True, stable=True)) | {sums}
+        if platform != "macos":
+            groups[platform].add(sums + ".asc")
+    return groups
+
+
 def verify_assets(root: Path, platform: str, directory: Path, *, signed=True, stable=False) -> list[str]:
     entry = review(root, platform)
     verify_notices(directory / "licenses", entry)
     verify_build(directory / "build-evidence", entry, platform)
     stem = f"SomethingToTellEngine-{version(root)}-{platform}"
-    names = [f"{stem}.{extension}" for extension in PLATFORMS[platform]]
+    names = package_names(platform, version(root), signed=signed, stable=stable)
     if stable:
         payload = update_package.name(platform, version(root))
         update_package.verify(directory / payload, version(root), update_package.pinned_key(root))
-        if platform == "macos":
-            names.append(payload)
-        names.append(payload + ".sig")
     evidence = list(evidence_names(platform))
     if platform == "windows":
-        names.append(f"{stem}.cer")
         evidence.append("windows-signature.json")
         verify_authenticode(directory, stem, entry)
     sums = f"SHA256SUMS-{platform}.txt"
-    if signed and platform != "macos":
-        names.append(f"PREVIEW-SIGNING-KEY-{platform}.asc")
     expected = set(names + [sums] + ["licenses/" + name for name in entry["files"]])
     expected.update("build-evidence/" + name for name in evidence)
     if signed and platform != "macos":
@@ -420,6 +440,16 @@ def verify_assets(root: Path, platform: str, directory: Path, *, signed=True, st
 
 def upload(root: Path, platform: str, directory: Path, env: dict, request=api, run=subprocess.run) -> None:
     names = verify_assets(root, platform, directory, stable=env["GITHUB_REF"] == "refs/tags/v" + version(root))
+    if env["GITHUB_REF"] == "refs/tags/v" + version(root):
+        context = dispatch_context(root, env)
+
+        def refresh():
+            return gate(root, platform, env, request)
+
+        for name in names:
+            update_feed.attach(directory / name, context, refresh, run)
+        update_feed.finish(root, context, stable_assets(version(root)), refresh, run)
+        return
     for name in names:
         release = gate(root, platform, env, request)
         if any(asset.get("name") == name for asset in release.get("assets", [])):

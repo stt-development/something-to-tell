@@ -183,9 +183,12 @@ def test_source_assets_can_span_github_pages(case):
     ("source", "release_source_asset_changed"),
     ("duplicate", "release_preview_already_exists"),
     ("unknown", "release_preview_platforms_invalid"),
+    ("partial_stable", "release_stable_targets_incomplete"),
 ])
 def test_preview_starter_does_not_create_or_dispatch_when_preflight_fails(case, failure, error):
     env = {**case.env, "GITHUB_EVENT_NAME": "push"}
+    if failure == "partial_stable":
+        env["GITHUB_REF"] = "refs/tags/v0.1.0"
     if failure == "non_tag_event":
         env["GITHUB_EVENT_NAME"] = "pull_request"
     if failure == "functional":

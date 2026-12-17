@@ -10,8 +10,8 @@ import pytest
 from tools import update_package as updates
 
 
-def signed(package):
-    private = Ed25519PrivateKey.generate()
+def signed(package, private=None):
+    private = private or Ed25519PrivateKey.generate()
     identifier = b"12345678"
     public = b"Ed" + identifier + private.public_key().public_bytes_raw()
     payload = private.sign(blake2b(package.read_bytes()).digest())

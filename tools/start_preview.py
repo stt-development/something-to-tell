@@ -35,6 +35,8 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
     platforms = release.approved_review(root).get("platforms")
     if not isinstance(platforms, dict) or not platforms or not platforms.keys() <= release.PLATFORMS.keys():
         raise ValueError("release_preview_platforms_invalid")
+    if not prerelease and platforms.keys() != release.PLATFORMS.keys():
+        raise ValueError("release_stable_targets_incomplete")
     if (request(f"{prefix}/git/ref/heads/main").get("object", {}).get("sha") != commit
             or request(f"{prefix}/commits/{tag}").get("sha") != commit):
         raise ValueError("release_preview_tag_not_at_main")

@@ -70,6 +70,18 @@
       }
     },
     {
+      "id": "updates",
+      "category": "start",
+      "title": {
+        "en": "Desktop updates",
+        "ru": "Обновление приложения"
+      },
+      "summary": {
+        "en": "Choose when to install an update or upgrade manually.",
+        "ru": "Выберите режим обновлений или установите новую версию вручную."
+      }
+    },
+    {
       "id": "canvas",
       "category": "graph",
       "title": {

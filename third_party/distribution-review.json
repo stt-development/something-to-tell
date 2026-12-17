@@ -7,9 +7,9 @@
     "linux": {
       "source_delivery_reviewed": true,
       "signing": {"mode":"gpg-checksums","gpg_fingerprint":"8AEB9E4C83ACF4A0D8278C634DBD49BBE1A28F10"},
-      "lock_sha256": {"uv.lock":"cfdfd4af069a4145efb952e0206a93dfaf40c6b24e8daab83ee52c367ce03dd7","pnpm-lock.yaml":"1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00","apps/desktop/src-tauri/Cargo.lock":"2d8aa60d42d7e74af9cb778e595882dca175b482ab81a6c517abb24ef4d45c76"},
-      "files": {"THIRD_PARTY_NOTICES.md":"69ca796718d09d4ccb8abc59c99e14be7dc13ca5cdd9660c07cfc41a398a72fc","DEPENDENCY_SOURCES.md":"cc43235c65efc20dec497fdaf3648b458d3f38dafdc0e485e01cb82517bf2c62"},
-      "build_identity_sha256": "341d4487842bd05d5ad6db08280c9ad453d94f707011d57882cfa987d05bb6dc",
+      "lock_sha256": {"uv.lock":"cfdfd4af069a4145efb952e0206a93dfaf40c6b24e8daab83ee52c367ce03dd7","pnpm-lock.yaml":"d0f4d5a1a9295536c8878bd0c982ddc35fbe34117dfabd1860996248777bcf36","apps/desktop/src-tauri/Cargo.lock":"0119d3714b3f20ac042a14b46c03f789ead4ee5a6b3bb8ba00ad004613a0fe60"},
+      "files": {"THIRD_PARTY_NOTICES.md":"1dbf626902a58f50f4f95f353adc0865559318f06b62d134ac4ae5ddcd17efed","DEPENDENCY_SOURCES.md":"ce3090de701f630266dfadec7e9bc2ac2dca1a9aab79d2093fbfd5649fe504a4"},
+      "build_identity_sha256": "1957963eaee5fe9a745b976aa32171d8f3ce6e144877c9b3dff388e46bc04b2f",
       "required_sources": [
         {"name":"at-spi2-core_2.52.0.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0.orig.tar.xz","sha256":"0ac3fc8320c8d01fa147c272ba7fa03806389c6b03d3c406d0823e30e35ff5ab","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"at-spi2-core_2.52.0-1build1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0-1build1.debian.tar.xz","sha256":"20bda0a6815fb1e7c6ca286a02b4b70aaa706f304664aad30bd88a4ee163b91c","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},
@@ -90,7 +90,23 @@
         {"name":"fuse-3.15.0.tar.xz","url":"https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz","sha256":"70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0","component":"FUSE 3.15.0","obligation":"LGPL library source candidate for runtime relink"},
         {"name":"type2-runtime-fedfad51.tar.gz","url":"https://codeload.github.com/AppImage/type2-runtime/tar.gz/fedfad51acc2860b2916a1eef32ba4a500ff31ef","sha256":"e27ea3c837e9c660e1a9a2993b673ae93bbb53077330efba8654031e302d4e8e","component":"type2-runtime","obligation":"Linked work source, scripts and provider's FUSE patch"},
         {"name":"libxcrypt-4.5.2.tar.xz","url":"https://github.com/besser82/libxcrypt/releases/download/v4.5.2/libxcrypt-4.5.2.tar.xz","sha256":"71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071","component":"libxcrypt 4.5.2","obligation":"LGPL library corresponding-source candidate"},
-        {"name":"keyutils-1.5.8-3.el7.src.rpm","url":"https://vault.centos.org/7.9.2009/os/Source/SPackages/keyutils-1.5.8-3.el7.src.rpm","sha256":"eff16e16f707fd28436afe4cf7b7c2e34b9f827e7f6beacf3c6eecbf74e9f850","component":"CentOS keyutils 1.5.8-3.el7","obligation":"LGPL library corresponding-source candidate"}
+        {"name":"keyutils-1.5.8-3.el7.src.rpm","url":"https://vault.centos.org/7.9.2009/os/Source/SPackages/keyutils-1.5.8-3.el7.src.rpm","sha256":"eff16e16f707fd28436afe4cf7b7c2e34b9f827e7f6beacf3c6eecbf74e9f850","component":"CentOS keyutils 1.5.8-3.el7","obligation":"LGPL library corresponding-source candidate"},
+        {"name":"curl_8.5.0.orig.tar.gz","url":"https://archive.ubuntu.com/ubuntu/pool/main/c/curl/curl_8.5.0.orig.tar.gz","sha256":"05fc17ff25b793a437a0906e0484b82172a9f4de02be5ed447e0cab8c3475add","component":"curl 8.5.0-2ubuntu10.16","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"curl_8.5.0-2ubuntu10.16.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/c/curl/curl_8.5.0-2ubuntu10.16.debian.tar.xz","sha256":"4ccc6c6a0c4b41c4d753d60c2991541c7f2a41d81c0000f582cf6b4901c746a4","component":"curl 8.5.0-2ubuntu10.16","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"cyrus-sasl2_2.1.28+dfsg1.orig.tar.xz","url":"https://snapshot.ubuntu.com/ubuntu/20261120T000000Z/pool/main/c/cyrus-sasl2/cyrus-sasl2_2.1.28%2Bdfsg1.orig.tar.xz","sha256":"e796a5d85d1a85e1b433d43504e467f9075c7ebc0b45730a3996cf11b1deada4","component":"cyrus-sasl2 2.1.28+dfsg1-5ubuntu3.1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"cyrus-sasl2_2.1.28+dfsg1-5ubuntu3.1.debian.tar.xz","url":"https://snapshot.ubuntu.com/ubuntu/20261120T000000Z/pool/main/c/cyrus-sasl2/cyrus-sasl2_2.1.28%2Bdfsg1-5ubuntu3.1.debian.tar.xz","sha256":"a1017cf9d4fd098325338d1d7f1f71cb87102934e7b35c8f5e726d246360689e","component":"cyrus-sasl2 2.1.28+dfsg1-5ubuntu3.1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"dconf_0.40.0.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/d/dconf/dconf_0.40.0.orig.tar.xz","sha256":"cf7f22a4c9200421d8d3325c5c1b8b93a36843650c9f95d6451e20f0bcb24533","component":"dconf 0.40.0-4ubuntu0.1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"dconf_0.40.0-4ubuntu0.1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/d/dconf/dconf_0.40.0-4ubuntu0.1.debian.tar.xz","sha256":"5ff0fb472fd6a451142c052ebe06df43444a57a42c305af89036c7c5265776d6","component":"dconf 0.40.0-4ubuntu0.1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"duktape_2.7.0+tests.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/d/duktape/duktape_2.7.0%2Btests.orig.tar.xz","sha256":"012fe77bffc8daf8f68c6932c1c926ce155c09aed9a3705fb4606c19bfd093fd","component":"duktape 2.7.0+tests-0ubuntu3","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"duktape_2.7.0+tests-0ubuntu3.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/d/duktape/duktape_2.7.0%2Btests-0ubuntu3.debian.tar.xz","sha256":"8faa4eeba9079ad47392d07c55c19ab34e9de514a9c8ec2700f4b8a38aabd660","component":"duktape 2.7.0+tests-0ubuntu3","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"libproxy_0.5.4.orig.tar.gz","url":"https://archive.ubuntu.com/ubuntu/pool/main/libp/libproxy/libproxy_0.5.4.orig.tar.gz","sha256":"a6e2220349b2025de9b6d9d7f8bb347bf0c728f02a921761ad5f9f66c7436de9","component":"libproxy 0.5.4-4build1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"libproxy_0.5.4-4build1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/libp/libproxy/libproxy_0.5.4-4build1.debian.tar.xz","sha256":"d64cf4ebb48bd4aa333527bcfe196d8a95f741415ba928ea9b59d63f27a33790","component":"libproxy 0.5.4-4build1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"libssh_0.10.6.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/libs/libssh/libssh_0.10.6.orig.tar.xz","sha256":"1861d498f5b6f1741b6abc73e608478491edcf9c9d4b6630eef6e74596de9dc1","component":"libssh 0.10.6-2ubuntu0.6","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"libssh_0.10.6-2ubuntu0.6.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/libs/libssh/libssh_0.10.6-2ubuntu0.6.debian.tar.xz","sha256":"3c49b3903c976dffc4ebe45cf83ccc8670a07bae0048b66940e84a4c93221757","component":"libssh 0.10.6-2ubuntu0.6","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"openldap_2.6.10+dfsg.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/o/openldap/openldap_2.6.10%2Bdfsg.orig.tar.xz","sha256":"e871102bda1e42155fd4d6be4825a297e1c593cb0907b84fc7dde888dc847877","component":"openldap 2.6.10+dfsg-0ubuntu0.24.04.1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"openldap_2.6.10+dfsg-0ubuntu0.24.04.1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/o/openldap/openldap_2.6.10%2Bdfsg-0ubuntu0.24.04.1.debian.tar.xz","sha256":"91bdd643954645ce8ba51152516831ce4dcb497a222b88a5df847c4780e5f79e","component":"openldap 2.6.10+dfsg-0ubuntu0.24.04.1","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"rtmpdump_2.4+20151223.gitfa8646d.1.orig.tar.gz","url":"https://archive.ubuntu.com/ubuntu/pool/main/r/rtmpdump/rtmpdump_2.4%2B20151223.gitfa8646d.1.orig.tar.gz","sha256":"5c032f5c8cc2937eb55a81a94effdfed3b0a0304b6376147b86f951e225e3ab5","component":"rtmpdump 2.4+20151223.gitfa8646d.1-2build7","obligation":"Ubuntu library corresponding-source candidate"},
+        {"name":"rtmpdump_2.4+20151223.gitfa8646d.1-2build7.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/r/rtmpdump/rtmpdump_2.4%2B20151223.gitfa8646d.1-2build7.debian.tar.xz","sha256":"bbc24a32c42f37238190944ecfc640387373d7dfa8e570fa23353d6a1f0e3d0b","component":"rtmpdump 2.4+20151223.gitfa8646d.1-2build7","obligation":"Ubuntu library corresponding-source candidate"}
       ]
     },
     "macos": {
@@ -100,12 +116,12 @@
       },
       "lock_sha256": {
         "uv.lock": "cfdfd4af069a4145efb952e0206a93dfaf40c6b24e8daab83ee52c367ce03dd7",
-        "pnpm-lock.yaml": "1eaba1776a2bef70a14b9c22c7894e93209b49b1fd2cfc7e8ec873398927ad00",
-        "apps/desktop/src-tauri/Cargo.lock": "2d8aa60d42d7e74af9cb778e595882dca175b482ab81a6c517abb24ef4d45c76"
+        "pnpm-lock.yaml": "d0f4d5a1a9295536c8878bd0c982ddc35fbe34117dfabd1860996248777bcf36",
+        "apps/desktop/src-tauri/Cargo.lock": "0119d3714b3f20ac042a14b46c03f789ead4ee5a6b3bb8ba00ad004613a0fe60"
       },
       "files": {
-        "THIRD_PARTY_NOTICES.md": "ca94e645f23d621e308a052f2ebd0dc069e89309b6d972c63b6092edf5be470d",
-        "DEPENDENCY_SOURCES.md": "883c671f62e2f629cbd9f124a308fe889cd67f5f38b60ba311975338f6645191"
+        "THIRD_PARTY_NOTICES.md": "e5b90c6c0ff972854ae84db2c5d320a9b7c660a2e02692dae5835755592b1b2b",
+        "DEPENDENCY_SOURCES.md": "965ebd99922004743bcda003969008094df31bd4860d8b2f9a2f16b593da0f77"
       },
       "build_identity_sha256": "97fc29c55d7746fd2d3f130a650228fc017bb0999fa2fe4fad687be8ea92f839",
       "required_sources": [
@@ -127,12 +143,12 @@
       },
       "lock_sha256": {
         "uv.lock": "da550c5bb6c1492522d679cffbe5a42d5c093f71878b34c2fb2fc1fca5a4856f",
-        "pnpm-lock.yaml": "fea3740269ce90ed1fd890767dd81c166e285ca6f139b05884171c98b6733c1b",
-        "apps/desktop/src-tauri/Cargo.lock": "d03816ddd6b40295d94d5925ac5037bc56c63791352c5dc51aac25f7973a624d"
+        "pnpm-lock.yaml": "dd4a856fd899e665688df946c4f13b51815574168e8c1688754b653f9f8801d9",
+        "apps/desktop/src-tauri/Cargo.lock": "0e3bd39e068e15158439b53a68b4be11866d9ca93e4ed0831b387a2f002d31b5"
       },
       "files": {
-        "THIRD_PARTY_NOTICES.md": "4be0f8f28b993c52b1cc8c0234570920a49eb12119722428626e2ee380b3627c",
-        "DEPENDENCY_SOURCES.md": "0df36e4816a4583365d87cf1b1208b1fc0ffdf2db9e409a93013efb6e79c6f39",
+        "THIRD_PARTY_NOTICES.md": "db5d069810c178a20d3df5c0f8e0cf2a8c37e2a7a3fbabd1f84b6294c018b0af",
+        "DEPENDENCY_SOURCES.md": "94aaacfe3ca12e2a38fa85f787badfdfa2bc74ad090d45f0495d551e424fe737",
         "licenses/WEBVIEW2_INSTALLATION_TERMS.txt": "9ed8a917a29bd6e27af894690447e062e917a181976ee4193703b4186d6c17a9"
       },
       "build_identity_sha256": "b7a968020ae2dd0c3c2cc10e486cadb534d182895854e6e179eb1ba6109f8bc3",
