@@ -133,12 +133,13 @@ jobs:
         run: |
           node --test tools/linux-runtime-finalizer.test.mjs
           mapfile -d '' appdirs < <(find apps/desktop/src-tauri/target/release/bundle/appimage -maxdepth 1 -type d -name '*.AppDir' -print0)
-          test "${#appdirs[@]}" = 1
+          test "${#appdirs[@]}" = 1 || { echo "::error::Expected one AppDir, found ${#appdirs[@]}"; exit 1; }
           runtime="$(dirname "$STT_STAGED_MANIFEST")/runtime"
           node tools/linux-runtime-finalizer.mjs "${appdirs[0]}" "$runtime" "$STT_STAGED_MANIFEST" > "$RUNNER_TEMP/linux-finalized.json"
           appdir=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).appdir' "$RUNNER_TEMP/linux-finalized.json")
-          plugin="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-plugin-appimage.AppImage"
-          test -x "$plugin"
+          # Tauri CLI 2.13 caches linuxdeploy plugins per architecture.
+          plugin="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage"
+          test -x "$plugin" || { echo "::error::Missing executable Tauri AppImage plugin: $plugin"; exit 1; }
           output="$(dirname "$appdir")/SomethingToTellEngine-x86_64.AppImage"
           # Upstream build39320578745: type2-runtime commit fedfad51acc2860b2916a1eef32ba4a500ff31ef.
           # Fail closed if its rolling release asset changes; never silently change the shipped native input.

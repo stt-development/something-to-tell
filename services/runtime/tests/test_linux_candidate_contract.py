@@ -95,7 +95,7 @@ def test_appimage_runtime_pin_is_verified_before_plugin_execution(tmp_path, corr
     digest = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
     assert script.count(digest) == 1
     assert "fedfad51acc2860b2916a1eef32ba4a500ff31ef" in script
-    start = script.index('appimage_runtime="$RUNNER_TEMP/')
+    start = script.index('plugin="${XDG_CACHE_HOME:')
     end = script.index('test -s "$output"', start)
     acquisition = script[start:end]
     assert "--proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 15 --max-time 120" in acquisition
@@ -110,14 +110,16 @@ def test_appimage_runtime_pin_is_verified_before_plugin_execution(tmp_path, corr
     curl = tools / "curl"
     curl.write_text('#!/bin/sh\nfor last; do :; done\ncp "$FIXTURE" "$last"\n')
     curl.chmod(0o755)
-    plugin = tools / "plugin"
+    cache = tmp_path / "test cache"
+    plugin = cache / "tauri/linuxdeploy-plugin-appimage-x86_64/linuxdeploy-plugin-appimage.AppImage"
+    plugin.parent.mkdir(parents=True)
     plugin.write_text('#!/bin/sh\ntest "$LDAI_RUNTIME_FILE" = "$RUNNER_TEMP/appimage-runtime-x86_64" || exit 3\nprintf invoked > "$MARKER"\n')
     plugin.chmod(0o755)
     marker = tmp_path / "invoked"
     result = subprocess.run(["bash", "-e", "-c", acquisition.replace(digest, hashlib.sha256(expected).hexdigest())],
                             capture_output=True, text=True, env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
                             "RUNNER_TEMP": str(tmp_path), "FIXTURE": str(fixture), "MARKER": str(marker),
-                            "plugin": str(plugin), "output": str(tmp_path / "output"), "appdir": str(tmp_path)})
+                            "XDG_CACHE_HOME": str(cache), "appdir": str(tmp_path)})
     assert (result.returncode == 0) is not corrupt, result.stderr
     assert marker.exists() is not corrupt
 

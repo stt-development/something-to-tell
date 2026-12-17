@@ -92,7 +92,7 @@ def test_nsis_invokes_node_directly_to_preserve_cargo_separator_on_windows():
 def test_native_prerequisite_matrix_runs_with_real_nsis_before_delivery():
     script = commands()
     assert ".bundle.windows.nsis.installerHooks = (Resolve-Path apps/desktop/src-tauri/windows/prerequisites.nsh).Path" in script
-    assert "test-windows-prerequisites.ps1 -Compiler (Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe')" in script
+    assert "test-windows-prerequisites.ps1 -Compiler $compiler" in script
     assert script.index("tauri.js build --bundles nsis") < script.index("test-windows-prerequisites.ps1")
     assert script.index("test-windows-prerequisites.ps1") < script.index("preview_signing.py windows-installer")
     assert "vc_runtime = 'external-user-installed-x64'" in script
