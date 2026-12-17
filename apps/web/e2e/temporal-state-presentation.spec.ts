@@ -63,10 +63,26 @@ test("separates the selected-step state overlay from authored Graph relationship
 });
 
 test("shows persisted Item custody in the Playback state panel", async ({ page }) => {
-  await openTemporalStateFixture(page);
+  // Hold successful project reads until Play is clicked, even on a fast runner.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/narrative-state/projects/*", async (route) => {
+    await gate;
+    await route.continue();
+  });
   const prepareResponse = page.waitForResponse((response) => response.url().endsWith("/api/playback/prepare"));
-  await page.getByRole("button", { name: "Play Main Story" }).click();
-  const preparation = await (await prepareResponse).json() as { definition: unknown; facts: unknown[] };
+  const [snapshot] = await Promise.all([
+    openTemporalStateFixture(page),
+    page.getByRole("button", { name: "Play Main Story" }).click().finally(release)
+  ]);
+  const response = await prepareResponse;
+  expect(snapshot.initial_states).toContainEqual(expect.objectContaining({
+    item_custody: expect.arrayContaining([expect.objectContaining({ item_node_id: "node-sealed-ledger" })])
+  }));
+  expect(response.request().postDataJSON().initial_state.item_holders).toMatchObject({
+    "node-sealed-ledger": { kind: "character", node_id: "node-dockmaster" }
+  });
+  const preparation = await response.json() as { definition: unknown; facts: unknown[] };
   expect(preparation.facts).toEqual([]);
   expect(preparation.definition).not.toBeNull();
   await page.getByRole("button", { name: "Diagnostics" }).click();
