@@ -49,7 +49,13 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
         "macos": "- macOS 15+ Apple Silicon: ad-hoc-signed DMG, not notarized.",
     }
     body = "\n".join([
-        "Desktop release. Verify checksums before installation.",
+        "## What's new",
+        "",
+        release.update_feed.release_notes(root, version),
+        "",
+        "## Installation",
+        "",
+        "Verify checksums before installation.",
         "",
         *(descriptions[p] for p in sorted(platforms)),
         "",

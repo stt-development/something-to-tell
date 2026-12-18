@@ -16,6 +16,20 @@ TARGETS = {"windows": "windows-x86_64", "macos": "darwin-aarch64", "linux": "lin
 FEED = "latest.json"
 
 
+def release_notes(root: Path, version: str) -> str:
+    """Share a short, version-specific list between GitHub and the desktop updater."""
+    catalog = json.loads((root / "release-notes.json").read_text(encoding="utf-8"))
+    lines = catalog.get(version) if isinstance(catalog, dict) else None
+    if (not isinstance(lines, list) or not 1 <= len(lines) <= 5
+            or any(not isinstance(line, str) or not line.strip() or not line.isprintable()
+                   for line in lines)):
+        raise ValueError(f"release_notes_missing_or_invalid: {version}")
+    notes = "\n".join(f"- {line.strip()}" for line in lines)
+    if len(notes) > 500:
+        raise ValueError(f"release_notes_too_long: {version}")
+    return notes
+
+
 def fingerprint(path: Path) -> str:
     with path.open("rb") as stream:
         return "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
@@ -91,6 +105,7 @@ def finish(root, context, groups, refresh, run):
 
     tag = context[3]
     version = tag[1:]
+    notes = release_notes(root, version)
     public = update_package.pinned_key(root)
     platforms = {}
     with TemporaryDirectory() as temp:
@@ -110,7 +125,7 @@ def finish(root, context, groups, refresh, run):
                 "signature": update_package.verify(Path(temp) / filename, version, public),
             }
         manifest = Path(temp) / FEED
-        data = {"version": version, "platforms": platforms}
+        data = {"version": version, "notes": notes, "platforms": platforms}
         manifest.write_bytes((json.dumps(data, sort_keys=True, indent=2) + "\n").encode())
         attach(manifest, context, unchanged, run)
     return True
