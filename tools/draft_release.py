@@ -15,7 +15,6 @@ import re
 import shutil
 import subprocess
 import tomllib
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 # The deb is a CI probe only; only the AppImage is admitted for Linux delivery.
@@ -181,13 +180,8 @@ def verify_notices(directory: Path, entry: dict) -> None:
 
 
 def api(endpoint: str):
-    companion = f"repos/{SOURCE_REPOSITORY}"
-    if endpoint == companion or endpoint.startswith(companion + "/"):
-        # A repository-scoped Actions token must not be needed to read the public sources.
-        request = Request(f"https://api.github.com/{endpoint}", headers={"Accept": "application/vnd.github+json"})
-        with urlopen(request, timeout=20) as response:
-            return json.load(response)
-    # gh owns token handling; never interpolate user input into a shell command.
+    # Use the workflow token for both repositories. The public source gate still
+    # requires a public repository and published release with matching digests.
     result = subprocess.run(["gh", "api", endpoint], check=True, stdout=subprocess.PIPE, text=True)
     return json.loads(result.stdout)
 
@@ -288,7 +282,13 @@ def admit(root: Path, platform: str, env: dict, request=api) -> str:
 def require_admission(root: Path, platform: str, env: dict) -> None:
     # The privileged job supplies this binding via needs; the native job has no
     # token that can read draft releases. Uploads still revalidate against GitHub.
-    if env.get("STT_DRAFT_ADMISSION") != admission_id(root, platform, env):
+    # A failed-job retry can reuse a successful admission from this same run.
+    current = env.get("GITHUB_RUN_ATTEMPT", "")
+    issued = env.get("STT_ADMISSION_ATTEMPT", current)
+    if (not re.fullmatch(r"[1-9][0-9]*", current)
+            or not re.fullmatch(r"[1-9][0-9]*", issued) or int(issued) > int(current)
+            or env.get("STT_DRAFT_ADMISSION") != admission_id(
+                root, platform, {**env, "GITHUB_RUN_ATTEMPT": issued})):
         raise ValueError("release_admission_missing_or_changed")
 
 

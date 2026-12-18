@@ -1,6 +1,6 @@
 # Desktop updates
 
-Save and close your project. On the start screen, open **Updates**. This setting applies to the app on this device, not to an individual project.
+Save and close your project. On the start screen, select the circular arrows to the right of **Open** to see **Updates**. This setting applies to the app on this device, not to an individual project.
 
 ## Choose when to update
 

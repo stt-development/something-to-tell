@@ -84,6 +84,8 @@ export function DesktopUpdates({ blocked, hasProject }: { blocked: boolean; hasP
   }, [invoke, request]);
 
   function check(download: boolean) {
+    // Keep the result visible for an explicit check or download.
+    setExpanded(true);
     setRequest({download});
   }
 
@@ -116,13 +118,16 @@ export function DesktopUpdates({ blocked, hasProject }: { blocked: boolean; hasP
   }, [automatic, remaining]);
 
   if (!status || !phase || blocked) return null;
-  const attention = !later && ["available", "ready", "downloading", "failed", "invalid"].includes(phase);
-  return <div ref={root} className="mt-4 text-sm text-slate-700">
-    <button type="button" className="inline-flex items-center gap-1.5 font-semibold hover:text-slate-950"
-      aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      <RefreshCw size={15} aria-hidden />{tr("updates.title")}
-    </button>
-    {(attention || expanded) && <section className="mt-2 max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white p-3 text-left">
+  // Background checks only interrupt the start screen for a newer release.
+  const attention = !later && ["available", "ready", "downloading"].includes(phase);
+  return <div ref={root} className="contents text-sm text-slate-700">
+    <span className="tooltip-wrapper" data-tooltip={tr("updates.title")}>
+      <button type="button" className="inline-flex size-[46px] items-center justify-center rounded-md border border-slate-300 bg-white hover:bg-slate-50 hover:text-slate-950"
+        aria-label={tr("updates.title")} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <RefreshCw size={18} aria-hidden />
+      </button>
+    </span>
+    {(attention || expanded) && <section className="max-h-56 min-w-0 basis-full overflow-y-auto rounded-md border border-slate-200 bg-white p-3 text-left">
       <div role="status" className="flex flex-wrap items-center justify-between gap-2 font-semibold">
         <span>{tr(`updates.${phase}`)} {status.version}</span>
         {automatic && <span>{tr("updates.countdown", { seconds: remaining })}</span>}

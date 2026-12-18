@@ -30,6 +30,7 @@ jobs:
       actions: read
     outputs:
       admission: ${{ steps.admit.outputs.admission }}
+      admission_attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         # Match the raw Windows lockfile hashes on this Ubuntu runner.
@@ -50,6 +51,9 @@ jobs:
           printf 'admission=%s\n' "$admission" >> "$GITHUB_OUTPUT"
 
   windows-candidate:
+    # On a partial retry, download from the attempt that actually built the package.
+    outputs:
+      package_attempt: ${{ github.run_attempt }}
     needs: admit-draft
     if: >-
       !cancelled() && (needs.admit-draft.result == 'success' ||
@@ -63,6 +67,7 @@ jobs:
     env:
       STT_DRAFT_RELEASE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release_id || '' }}
       STT_EXPECTED_COMMIT: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_commit || '' }}
+      STT_ADMISSION_ATTEMPT: ${{ needs.admit-draft.outputs.admission_attempt }}
       STT_DRAFT_ADMISSION: ${{ needs.admit-draft.outputs.admission }}
     defaults:
       run:
@@ -256,7 +261,7 @@ jobs:
         run: uv sync --locked --no-dev
       - uses: actions/download-artifact@v4
         with:
-          name: draft-packages-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          name: draft-packages-windows-${{ github.run_id }}-${{ needs.windows-candidate.outputs.package_attempt }}
           path: ${{ runner.temp }}/draft-packages
       - name: Sign and verify preview checksums
         env:

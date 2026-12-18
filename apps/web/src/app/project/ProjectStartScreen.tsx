@@ -258,10 +258,10 @@ export function ProjectStartScreen() {
         <div className="clean-start-content w-full max-w-xl" data-testid="empty-project-start">
           <h2 className="text-2xl font-semibold">{tr("projects.title")}</h2>
           <p className="mt-2 text-sm text-slate-600">{tr("projects.intro")}</p>
-          <div className="mt-7 grid grid-cols-2 gap-3">
+          <div className="mt-7 flex flex-wrap items-stretch gap-3">
             <button
               autoFocus
-              className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-5 py-3 text-sm font-semibold text-white"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-slate-900 px-2 py-3 text-sm font-semibold sm:px-5 text-white"
               onClick={() => { setError(null); setDialog("create"); }}
               type="button"
             >
@@ -269,18 +269,18 @@ export function ProjectStartScreen() {
               {tr("common.create")}
             </button>
             <button
-              className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-3 text-sm font-semibold"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-2 py-3 text-sm font-semibold sm:px-5"
               onClick={() => { setError(null); setDialog("open"); }}
               type="button"
             >
               <FolderOpen size={18} aria-hidden="true" />
               {tr("common.open")}
             </button>
+            {!import.meta.env.DEV && window.__TAURI_INTERNALS__ && <DesktopUpdates
+              blocked={Boolean(dialog || directoryPickerMode || schemaPath || busy || catalogLoading)}
+              hasProject={() => Boolean(useGraphStore.getState().activeSessionId || useGraphStore.getState().activeProjectId)}
+            />}
           </div>
-          {!import.meta.env.DEV && window.__TAURI_INTERNALS__ && <DesktopUpdates
-            blocked={Boolean(dialog || directoryPickerMode || schemaPath || busy || catalogLoading)}
-            hasProject={() => Boolean(useGraphStore.getState().activeSessionId || useGraphStore.getState().activeProjectId)}
-          />}
           <HelpLauncher link />
           {error && !dialog ? <p className="mt-4 text-sm text-red-700" role="alert">{error}</p> : null}
         </div>

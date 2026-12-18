@@ -116,6 +116,17 @@ def test_matching_tagged_draft_is_admitted_without_mutating_github(case):
     assert len(case.calls) == 6
 
 
+def test_retry_accepts_only_the_issuing_attempt_from_this_run(case):
+    # Reuse the producer output, not the new consumer attempt number.
+    case.env["STT_DRAFT_ADMISSION"] = release.admit(case.root, "macos", case.env, case.request)
+    retry = {**case.env, "STT_ADMISSION_ATTEMPT": "1", "GITHUB_RUN_ATTEMPT": "3"}
+    release.require_admission(case.root, "macos", retry)
+    for patch in ({"STT_ADMISSION_ATTEMPT": "2"}, {"GITHUB_RUN_ID": "272"},
+                  {"STT_ADMISSION_ATTEMPT": ""}, {"STT_ADMISSION_ATTEMPT": "4"}):
+        with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
+            release.require_admission(case.root, "macos", {**retry, **patch})
+
+
 def test_native_admission_is_issued_only_after_live_draft_checks(case):
     with pytest.raises(ValueError, match="release_admission_missing_or_changed"):
         release.require_admission(case.root, "macos", case.env)
@@ -468,7 +479,8 @@ def test_pr_jobs_never_receive_release_write_or_upload_packages(platform):
     assert packages["with"]["if-no-files-found"] == "error"
     assert "github.run_id" in packages["with"]["name"] and "github.run_attempt" in packages["with"]["name"]
     download = next(s for s in attach["steps"] if s.get("uses") == "actions/download-artifact@v4")
-    assert download["with"]["name"] == packages["with"]["name"]
+    assert download["with"]["name"] == packages["with"]["name"].replace(
+        "github.run_attempt", f"needs.{platform}-candidate.outputs.package_attempt")
     scripts = "\n".join(s.get("run", "") for s in build["steps"])
     admit = workflow["jobs"]["admit-draft"]
     assert admit["permissions"] == {"contents": "write", "actions": "read"}

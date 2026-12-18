@@ -3,6 +3,6 @@
   "host_policy": {"linux_ready_timeout_seconds": 60},
   "bootstrap": {"protocol_version": 1, "type": "bootstrap", "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
   "shutdown": {"protocol_version": 1, "type": "shutdown"},
-  "ready": {"protocol_version": 1, "type": "ready", "port": 51234, "pid": 12345, "runtime_version": "0.2.0"},
+  "ready": {"protocol_version": 1, "type": "ready", "port": 51234, "pid": 12345, "runtime_version": "0.2.1"},
   "error": {"protocol_version": 1, "type": "error", "code": "desktop_startup_failed"}
 }
