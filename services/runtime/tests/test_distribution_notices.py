@@ -465,6 +465,46 @@ def test_retry_limit_never_waives_forbidden_inputs_or_tls_validation(monkeypatch
     assert len(attempts) == expected_attempts
 
 
+@pytest.mark.parametrize("source", ["missing", "corrupt", "bad_mirror", "forbidden", "tls", "unlisted", "other"])
+def test_ubuntu_fallback_keeps_the_original_digest_and_trust_boundary(tmp_path, monkeypatch, source):
+    payload = b"reviewed source"
+    sha = notices.digest(payload)
+    url = "https://archive.ubuntu.com/pool/package~1.tar.xz"
+    if source == "other":
+        url = "https://example.com/pool/package~1.tar.xz"
+    mirror = ("https://github.com/stt-development/something-to-tell-dependency-sources/"
+              "releases/download/v0.2.0/SomethingToTellEngine-0.2.0-linux-SOURCE-package-1.tar.xz")
+    monkeypatch.setattr(notices, "__file__", str(tmp_path / "tools/distribution_notices.py"))
+    review = tmp_path / "third_party/distribution-review.json"
+    review.parent.mkdir()
+    sources = [] if source == "unlisted" else [{"name": "package-1.tar.xz", "sha256": sha}]
+    review.write_text(json.dumps({"platforms": {"linux": {"required_sources": sources}}}))
+    calls = []
+
+    def open_url(request, timeout):
+        calls.append(request.full_url)
+        if request.full_url == url:
+            if source == "tls":
+                raise URLError(ssl.SSLCertVerificationError(1, "bad certificate"))
+            if source != "corrupt":
+                raise HTTPError(url, 403 if source == "forbidden" else 404, "unavailable", {}, None)
+        response = io.BytesIO(payload if source == "missing" else b"altered")
+        response.geturl = lambda: request.full_url
+        return response
+
+    monkeypatch.setattr(notices, "urlopen", open_url)
+    recipe = {"url": url, "sha256": sha}
+    cache = tmp_path / "cache"
+    if source == "missing":
+        assert notices.input_bytes(recipe, cache) == payload
+        assert notices.input_bytes(recipe, cache) == payload
+    else:
+        with pytest.raises(ValueError, match="notice_input_"):
+            notices.input_bytes(recipe, cache)
+        assert not (cache / sha).exists()
+    assert calls == ([url, mirror] if source in {"missing", "bad_mirror"} else [url])
+
+
 def test_tracked_recipe_graph_contains_metadata_only_and_covers_each_notice():
     root = Path(__file__).parents[3]
     def unique_keys(pairs):

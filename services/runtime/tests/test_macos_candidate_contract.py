@@ -18,7 +18,8 @@ def job():
 
 def test_native_arm64_minimum_and_explicit_signing_owner():
     definition = job()
-    assert definition["runs-on"] == "macos-15"
+    # The build host is newer than the minimum supported installation target.
+    assert definition["runs-on"] == "macos-26"
     assert definition["env"]["MACOSX_DEPLOYMENT_TARGET"] == "15.0"
     script = "\n".join(step.get("run", "") for step in definition["steps"])
     for value in ['test "$(uname -m)" = arm64', 'minimumSystemVersion:"15.0"', "--frozen-lockfile", "--group build --locked",

@@ -60,6 +60,10 @@ def safe_member(name: str) -> str:
     return name
 
 
+class SourceUnavailable(ValueError):
+    """Only transport outages and missing files may use a reviewed mirror."""
+
+
 def download(url: str) -> bytes:
     # Public archive hosts may reject Python's generic default user agent. Identify
     # this build client, without adding credentials or weakening hash/TLS checks.
@@ -83,16 +87,39 @@ def download(url: str) -> bytes:
             return data
         except HTTPError as error:
             # Retry only temporary upstream failures, not missing/forbidden inputs.
-            if final_attempt or error.code not in (429, 500, 502, 503, 504):
+            transient = error.code in (429, 500, 502, 503, 504)
+            if error.code in (404, 410) or (transient and final_attempt):
+                raise SourceUnavailable(f"notice_input_http_{error.code}: {url}") from error
+            if not transient:
                 raise ValueError(f"notice_input_http_{error.code}: {url}") from error
         except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
             reason = error.reason if isinstance(error, URLError) else error
-            if isinstance(reason, ssl.SSLCertVerificationError) or final_attempt:
+            if isinstance(reason, ssl.SSLError):
                 raise ValueError(f"notice_input_network_failed: {url}") from error
+            if final_attempt:
+                raise SourceUnavailable(f"notice_input_network_failed: {url}") from error
         # Idempotent public GET only. Hash validation happens after download and
         # is never retried, skipped or replaced with another source's bytes.
         time.sleep(DOWNLOAD_RETRY_DELAYS[attempt])
     raise AssertionError("unreachable notice download attempt")
+
+
+def fetch_with_companion(url: str, sha: str, fetch) -> bytes:
+    """Reuse the last published source set, never the draft being assembled."""
+    try:
+        return fetch(url)
+    except SourceUnavailable:
+        if urlsplit(url).hostname not in {"archive.ubuntu.com", "security.ubuntu.com", "snapshot.ubuntu.com"}:
+            raise
+        review = Path(__file__).resolve().parents[1] / "third_party/distribution-review.json"
+        sources = json.loads(review.read_bytes())["platforms"]["linux"]["required_sources"]
+        # Published asset names may differ from Ubuntu names (e.g. ~ becomes -).
+        name = next((item["name"] for item in sources if item["sha256"] == sha), None)
+        if not name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,159}", name):
+            raise
+        mirror = ("https://github.com/stt-development/something-to-tell-dependency-sources/"
+                  f"releases/download/v0.2.0/SomethingToTellEngine-0.2.0-linux-SOURCE-{name}")
+        return fetch(mirror)
 
 
 def input_bytes(recipe: dict, cache: Path, fetch=download) -> bytes:
@@ -110,7 +137,7 @@ def input_bytes(recipe: dict, cache: Path, fetch=download) -> bytes:
         raise ValueError("notice_cache_symlink")
     if path.exists() and (not path.is_file() or path.stat().st_size > MAX_INPUT):
         raise ValueError("notice_cache_invalid")
-    data = path.read_bytes() if path.exists() else fetch(url)
+    data = path.read_bytes() if path.exists() else fetch_with_companion(url, sha, fetch)
     if len(data) > MAX_INPUT:
         raise ValueError(f"notice_input_too_large: {url}")
     actual = hashlib.new(algorithm, data).hexdigest()

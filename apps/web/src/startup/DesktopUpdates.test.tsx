@@ -23,7 +23,7 @@ function mount(mode: string, result: string) {
   return invoke;
 }
 
-it.each(["current", "offline", "invalid", "failed"])(
+it.each(["current", "offline", "invalid", "failed"] as const)(
   "keeps the background result %s inside the closed update menu",
   async (phase) => {
     const invoke = mount("automatic", phase);
