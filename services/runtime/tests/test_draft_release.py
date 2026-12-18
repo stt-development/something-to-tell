@@ -23,7 +23,6 @@ def put(path, value):
 @pytest.fixture
 def case(tmp_path):
     root = tmp_path / "repo"
-    put(root / "release-notes.json", {"0.1.0": ["Edit dialogue on the map."]})
     for name in ("package.json", "apps/desktop/src-tauri/tauri.conf.json"):
         put(root / name, {"version": "0.1.0"})
     for name, section in (("pyproject.toml", "project"), ("apps/desktop/src-tauri/Cargo.toml", "package")):
@@ -90,6 +89,13 @@ def case(tmp_path):
 
     def request(endpoint):
         calls.append(endpoint)
+        if endpoint.endswith("/releases/latest"):
+            return {"tag_name": "v0.0.9"}
+        if "/compare/" in endpoint:
+            return {"status": "ahead", "total_commits": 1, "commits": [{"sha": SHA}]}
+        if "/pulls?" in endpoint:
+            return [{"number": 7, "merged_at": "today", "merge_commit_sha": SHA, "labels": [],
+                     "body": "## Release notes\n- Edit dialogue on the map."}]
         if endpoint.endswith("/releases/42"):
             return deepcopy(state["draft"])
         if "/commits/" in endpoint:
@@ -256,7 +262,7 @@ def test_tag_starts_only_reviewed_builds_on_the_new_draft(case, tag, prerelease)
 
     assert start_preview.start(case.root, env, request, create) == 123
     creation, *dispatches = writes
-    assert creation[1]["body"].startswith("## What's new\n\n- Edit dialogue on the map.\n")
+    assert creation[1]["body"].startswith("## What's new\n\n### Improvements\n\n- Edit dialogue on the map.\n")
     assert creation[1]["draft"] is True
     assert creation[1]["prerelease"] is prerelease
     assert creation[1]["name"] == creation[1]["tag_name"] == tag

@@ -7,27 +7,13 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 try:
-    from . import update_package
+    from . import update_package, release_notes
 except ImportError:
-    import update_package
+    import update_package, release_notes
 
 REPO = "stt-development/something-to-tell"
 TARGETS = {"windows": "windows-x86_64", "macos": "darwin-aarch64", "linux": "linux-x86_64"}
 FEED = "latest.json"
-
-
-def release_notes(root: Path, version: str) -> str:
-    """Share a short, version-specific list between GitHub and the desktop updater."""
-    catalog = json.loads((root / "release-notes.json").read_text(encoding="utf-8"))
-    lines = catalog.get(version) if isinstance(catalog, dict) else None
-    if (not isinstance(lines, list) or not 1 <= len(lines) <= 5
-            or any(not isinstance(line, str) or not line.strip() or not line.isprintable()
-                   for line in lines)):
-        raise ValueError(f"release_notes_missing_or_invalid: {version}")
-    notes = "\n".join(f"- {line.strip()}" for line in lines)
-    if len(notes) > 500:
-        raise ValueError(f"release_notes_too_long: {version}")
-    return notes
 
 
 def fingerprint(path: Path) -> str:
@@ -85,7 +71,8 @@ def download(path, asset, run):
 
 def finish(root, context, groups, refresh, run):
     """Earlier uploaders can exit; the last complete set must pass every check."""
-    assets = inventory(refresh(), context)
+    draft = refresh()
+    assets = inventory(draft, context)
     required = set().union(*groups.values())
     if groups.keys() != TARGETS.keys() or assets.keys() - required - {FEED}:
         raise ValueError("update_unexpected_assets")
@@ -99,13 +86,15 @@ def finish(root, context, groups, refresh, run):
     def unchanged():
         release = refresh()
         current = inventory(release, context)
+        if release_notes.from_draft(release["body"]) != notes:
+            raise ValueError("update_draft_changed")
         if {k: v for k, v in current.items() if k != FEED} != {k: assets[k] for k in required}:
             raise ValueError("update_draft_changed")
         return release
 
     tag = context[3]
     version = tag[1:]
-    notes = release_notes(root, version)
+    notes = release_notes.from_draft(draft["body"])
     public = update_package.pinned_key(root)
     platforms = {}
     with TemporaryDirectory() as temp:

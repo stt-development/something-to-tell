@@ -53,7 +53,8 @@ class Draft:
 @pytest.fixture()
 def draft(tmp_path, monkeypatch):
     draft = Draft(tmp_path)
-    (tmp_path / "release-notes.json").write_text(json.dumps({"0.2.0": ["New map.", "New example."]}))
+    draft.release["body"] = ("## What's new\n\n### Improvements\n\n- New map.\n- New example."
+                             "\n\n[Full changelog](https://github.com/example)")
     key = Ed25519PrivateKey.generate()
     for platform, group in GROUPS.items():
         package = tmp_path / update_package.name(platform, "0.2.0")
@@ -82,7 +83,7 @@ def test_last_upload_assembles_once_and_retries_verify_identical_bytes(draft, ra
     assert draft.finish() and draft.finish()
     assert draft.writes == ["latest.json"]
     manifest = json.loads(draft.files["latest.json"])
-    assert manifest["notes"] == "- New map.\n- New example."
+    assert manifest["notes"] == "Improvements\n\n- New map.\n- New example."
     assert manifest["version"] == "0.2.0"
     assert set(manifest["platforms"]) == {"windows-x86_64", "linux-x86_64", "darwin-aarch64"}
     for platform, target in feed.TARGETS.items():
@@ -128,17 +129,3 @@ def test_fail_closed_on_corruption_even_with_rewritten_checksums(draft):
     with pytest.raises(InvalidSignature):
         draft.finish()
     assert not draft.writes
-
-
-def test_workspace_version_has_release_notes():
-    # Catch a missing entry during PR verification, before pushing a release tag.
-    root = draft_release.ROOT
-    assert feed.release_notes(root, draft_release.version(root))
-
-
-@pytest.mark.parametrize("lines", [None, [], [" "], ["a\nb"], ["x" * 500], [42], ["a"] * 6])
-def test_reject_missing_or_invalid_release_notes(tmp_path, lines):
-    catalog = {} if lines is None else {"1.0.0": lines}
-    (tmp_path / "release-notes.json").write_text(json.dumps(catalog))
-    with pytest.raises(ValueError, match="release_notes"):
-        feed.release_notes(tmp_path, "1.0.0")
