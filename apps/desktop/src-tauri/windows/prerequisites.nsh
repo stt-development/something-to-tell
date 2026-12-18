@@ -71,6 +71,14 @@ stt_vc_runtime_exit:
   Quit
 FunctionEnd
 
+; Match the x64 machine and per-user EdgeUpdate locations used by Tauri.
+; A running desktop client already uses this runtime. /UPDATE never installs it.
+Function STT_ReadWebviewVersion
+  ReadRegStr $R1 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+  StrCmp $R1 "" 0 +2
+  ReadRegStr $R1 HKCU "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+FunctionEnd
+
 Function STT_CheckUnattendedWebviewTerms
   Push $R0
   Push $R1
@@ -80,6 +88,13 @@ Function STT_CheckUnattendedWebviewTerms
   ${GetOptions} $R0 "/P" $R1
   IfErrors stt_webview_terms_done
 stt_webview_terms_required:
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  IfErrors stt_webview_fresh
+  Call STT_ReadWebviewVersion
+  StrCmp $R1 "" stt_webview_terms_rejected
+  StrCmp $R1 "0.0.0.0" stt_webview_terms_rejected stt_webview_terms_done
+stt_webview_fresh:
   ClearErrors
   StrCpy $R1 ""
   ${GetOptions} $R0 "/ACCEPTWEBVIEW2TERMS=" $R1
@@ -92,6 +107,7 @@ stt_webview_terms_rejected:
   SetErrorLevel 1603
   Quit
 stt_webview_terms_done:
+  ClearErrors
   Pop $R1
   Pop $R0
 FunctionEnd

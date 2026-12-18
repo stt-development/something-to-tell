@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { type CanonDiagnosticFocus } from "./canon/CanonDiagnosticMarker";
 import { CanonIssueActionProvider } from "./canon/CanonIssueActions";
 import { canonTemporalOwner,highlightCanonTargets,resolveCanonOwner,type CanonAuthoringSurface } from "./canon/navigation";
+import { DesktopUpdates } from "./startup/DesktopUpdates";
 import { ViewportTooltip } from "./components/ViewportTooltip";
 import { absoluteNodePosition } from "./composition/layout";
 import { createEmptyDialogueDocument } from "./dialogue/contracts";
@@ -152,6 +153,8 @@ export function App({ sceneTextImportEnabled = false }: AppProps) {
             </FlowSummaryVisibilityProvider>
           </GraphFilterVisibilityProvider>
         ) : <ProjectStartScreen />}
+        {activeProjectId && !import.meta.env.DEV && window.__TAURI_INTERNALS__ &&
+          <DesktopUpdates blocked={false} hasProject={() => true} />}
         <ViewportTooltip />
       </ProjectEntryReleaseProvider>
     </ReactFlowProvider>

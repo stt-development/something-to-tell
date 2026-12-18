@@ -45,9 +45,17 @@ function Editor() {
 // Simulate native progress without filesystem access or a public update feed.
 if (scenario === "update") {
   let phase = "idle";
-  window.__TAURI_INTERNALS__ = { invoke: async command => {
+  if (parameters.has("automatic")) localStorage.setItem("stt.application.updates", "automatic");
+  Object.assign(window, { __TAURI__: { event: {
+    listen: async (name: string, handler: () => void) => {
+      window.addEventListener(name, handler);
+      return () => window.removeEventListener(name, handler);
+    }
+  } } });
+  window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
     if (command === "update_status") return { phase, version: "8.2.1" };
     if (command === "check_update") {
+      if (!args?.download) { phase = "available"; return null; }
       phase = "downloading";
       await new Promise(resolve => setTimeout(resolve, 900));
       phase = "ready";

@@ -114,7 +114,12 @@ def finish(root, context, groups, refresh, run):
                 "signature": update_package.verify(Path(temp) / filename, version, public),
             }
         manifest = Path(temp) / FEED
-        data = {"version": version, "notes": notes, "platforms": platforms}
+        # Older clients render this field as text. Keep the actual notes on GitHub.
+        data = {
+            "version": version,
+            "notes": f"https://github.com/{REPO}/releases/tag/{tag}",
+            "platforms": platforms,
+        }
         manifest.write_bytes((json.dumps(data, sort_keys=True, indent=2) + "\n").encode())
         attach(manifest, context, unchanged, run)
     return True
