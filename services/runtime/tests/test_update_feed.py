@@ -20,7 +20,8 @@ def sha(data):
 
 
 class Draft:
-    def __init__(self):
+    def __init__(self, root):
+        self.root = root
         self.release = dict(id=123, target_commitish=CONTEXT[1], tag_name=CONTEXT[3],
                             name=CONTEXT[3], draft=True, prerelease=False, assets=[])
         self.files = {}
@@ -46,12 +47,14 @@ class Draft:
         return subprocess.CompletedProcess(args, int(self.race))
 
     def finish(self):
-        return feed.finish(Path("."), CONTEXT, GROUPS, lambda: self.release, self.run)
+        return feed.finish(self.root, CONTEXT, GROUPS, lambda: self.release, self.run)
 
 
 @pytest.fixture()
 def draft(tmp_path, monkeypatch):
-    draft = Draft()
+    draft = Draft(tmp_path)
+    draft.release["body"] = ("## What's new\n\n### Improvements\n\n- New map.\n- New example."
+                             "\n\n[Full changelog](https://github.com/example)")
     key = Ed25519PrivateKey.generate()
     for platform, group in GROUPS.items():
         package = tmp_path / update_package.name(platform, "0.2.0")
@@ -80,6 +83,7 @@ def test_last_upload_assembles_once_and_retries_verify_identical_bytes(draft, ra
     assert draft.finish() and draft.finish()
     assert draft.writes == ["latest.json"]
     manifest = json.loads(draft.files["latest.json"])
+    assert manifest["notes"] == "Improvements\n\n- New map.\n- New example."
     assert manifest["version"] == "0.2.0"
     assert set(manifest["platforms"]) == {"windows-x86_64", "linux-x86_64", "darwin-aarch64"}
     for platform, target in feed.TARGETS.items():

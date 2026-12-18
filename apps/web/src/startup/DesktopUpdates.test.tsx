@@ -23,9 +23,26 @@ function mount(mode: string, result: string) {
   return invoke;
 }
 
+it.each(["current", "offline", "invalid", "failed"] as const)(
+  "keeps the background result %s inside the closed update menu",
+  async (phase) => {
+    const invoke = mount("automatic", phase);
+    const menu = await screen.findByRole("button", { name: tr("updates.title") });
+    expect(menu).toHaveTextContent(/^$/);
+    expect(menu.parentElement).toHaveAttribute("data-tooltip", tr("updates.title"));
+    // Wait for the poll after check_update, not just the initial idle read.
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(menu);
+    expect(await screen.findByText(tr(`updates.${phase}`))).toBeVisible();
+    fireEvent.click(menu);
+    expect(screen.queryByRole("status")).toBeNull();
+  },
+);
+
 it("manual checks are explicit and offline startup stays usable", async () => {
   const invoke = mount("manual", "offline");
-  fireEvent.click(await screen.findByText(tr("updates.title")));
+  fireEvent.click(await screen.findByRole("button", { name: tr("updates.title") }));
   expect(invoke).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText(tr("updates.check")));
   await screen.findByText(tr("updates.offline"));

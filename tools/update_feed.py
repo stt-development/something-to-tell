@@ -7,9 +7,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 try:
-    from . import update_package
+    from . import update_package, release_notes
 except ImportError:
-    import update_package
+    import update_package, release_notes
 
 REPO = "stt-development/something-to-tell"
 TARGETS = {"windows": "windows-x86_64", "macos": "darwin-aarch64", "linux": "linux-x86_64"}
@@ -71,7 +71,8 @@ def download(path, asset, run):
 
 def finish(root, context, groups, refresh, run):
     """Earlier uploaders can exit; the last complete set must pass every check."""
-    assets = inventory(refresh(), context)
+    draft = refresh()
+    assets = inventory(draft, context)
     required = set().union(*groups.values())
     if groups.keys() != TARGETS.keys() or assets.keys() - required - {FEED}:
         raise ValueError("update_unexpected_assets")
@@ -85,12 +86,15 @@ def finish(root, context, groups, refresh, run):
     def unchanged():
         release = refresh()
         current = inventory(release, context)
+        if release_notes.from_draft(release["body"]) != notes:
+            raise ValueError("update_draft_changed")
         if {k: v for k, v in current.items() if k != FEED} != {k: assets[k] for k in required}:
             raise ValueError("update_draft_changed")
         return release
 
     tag = context[3]
     version = tag[1:]
+    notes = release_notes.from_draft(draft["body"])
     public = update_package.pinned_key(root)
     platforms = {}
     with TemporaryDirectory() as temp:
@@ -110,7 +114,7 @@ def finish(root, context, groups, refresh, run):
                 "signature": update_package.verify(Path(temp) / filename, version, public),
             }
         manifest = Path(temp) / FEED
-        data = {"version": version, "platforms": platforms}
+        data = {"version": version, "notes": notes, "platforms": platforms}
         manifest.write_bytes((json.dumps(data, sort_keys=True, indent=2) + "\n").encode())
         attach(manifest, context, unchanged, run)
     return True

@@ -8,9 +8,10 @@ import re
 import subprocess
 
 try:
-    from . import draft_release as release
+    from . import draft_release as release, release_notes
 except ImportError:
     import draft_release as release
+    import release_notes
 
 
 def post(endpoint: str, payload: dict):
@@ -49,7 +50,11 @@ def start(root: Path, env: dict, request=release.api, create=post) -> int:
         "macos": "- macOS 15+ Apple Silicon: ad-hoc-signed DMG, not notarized.",
     }
     body = "\n".join([
-        "Desktop release. Verify checksums before installation.",
+        release_notes.collect(repository, commit, tag, request),
+        "",
+        "## Installation",
+        "",
+        "Verify checksums before installation.",
         "",
         *(descriptions[p] for p in sorted(platforms)),
         "",
