@@ -1,5 +1,6 @@
 /** Application startup errors follow UI locale and never expose native payloads. */
 export const enRuntimeCatalog = {
+  "updates.project": "Close the project to install the update.",
   "updates.title": "Updates",
   "updates.mode": "Application updates",
   "updates.automatic": "Automatic",
@@ -34,6 +35,7 @@ export const enRuntimeCatalog = {
 };
 
 export const ruRuntimeCatalog: Record<keyof typeof enRuntimeCatalog, string> = {
+  "updates.project": "Закройте проект, чтобы установить обновление.",
   "updates.title": "Обновления",
   "updates.mode": "Обновления приложения",
   "updates.automatic": "Автоматически",

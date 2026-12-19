@@ -3,7 +3,10 @@ mod close_requests;
 mod export_directory;
 mod runtime_commands;
 mod runtime_supervisor;
+mod update_menu;
 mod updates;
+#[cfg(any(windows, test))]
+mod update_cleanup;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
@@ -48,7 +51,13 @@ fn pick_directory(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    if !cfg!(debug_assertions) {
+        update_cleanup::schedule();
+    }
     tauri::Builder::default()
+        .menu(update_menu::build)
+        .on_menu_event(update_menu::handle)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Coordinator::default())
         .manage(close_requests::DesktopCloseRequests::default())
@@ -57,6 +66,8 @@ pub fn run() {
         )))
         .invoke_handler(tauri::generate_handler![
             runtime_url,
+            update_menu::update_menu_locale,
+            update_menu::open_release_notes,
             updates::update_status,
             updates::check_update,
             updates::cancel_update,

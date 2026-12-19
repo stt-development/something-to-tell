@@ -83,7 +83,7 @@ def test_last_upload_assembles_once_and_retries_verify_identical_bytes(draft, ra
     assert draft.finish() and draft.finish()
     assert draft.writes == ["latest.json"]
     manifest = json.loads(draft.files["latest.json"])
-    assert manifest["notes"] == "Improvements\n\n- New map.\n- New example."
+    assert manifest["notes"] == f"https://github.com/{feed.REPO}/releases/tag/v0.2.0"
     assert manifest["version"] == "0.2.0"
     assert set(manifest["platforms"]) == {"windows-x86_64", "linux-x86_64", "darwin-aarch64"}
     for platform, target in feed.TARGETS.items():

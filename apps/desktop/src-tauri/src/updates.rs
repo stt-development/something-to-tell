@@ -26,7 +26,7 @@ fn target() -> Option<&'static str> {
     }
 }
 
-fn enabled(app: &AppHandle) -> bool {
+pub(super) fn enabled(app: &AppHandle) -> bool {
     #[cfg(target_os = "linux")]
     if app.env().appimage.is_none() {
         return false;
@@ -110,7 +110,6 @@ enum Phase {
 pub(crate) struct Status {
     phase: Phase,
     version: Option<String>,
-    notes: Option<String>,
     received: u64,
     total: Option<u64>,
 }
@@ -221,7 +220,6 @@ async fn discover(
     {
         let mut f = state.0.lock().map_err(|_| Phase::Invalid)?;
         f.status.version = Some(update.version.clone());
-        f.status.notes = update.body.as_ref().map(|s| s.chars().take(4000).collect());
         if !download {
             return Err(Phase::Available);
         }

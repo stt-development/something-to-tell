@@ -258,7 +258,7 @@ export function ProjectStartScreen() {
         <div className="clean-start-content w-full max-w-xl" data-testid="empty-project-start">
           <h2 className="text-2xl font-semibold">{tr("projects.title")}</h2>
           <p className="mt-2 text-sm text-slate-600">{tr("projects.intro")}</p>
-          <div className="mt-7 flex flex-wrap items-stretch gap-3">
+          <div className="mt-7 grid grid-cols-2 gap-3">
             <button
               autoFocus
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-slate-900 px-2 py-3 text-sm font-semibold sm:px-5 text-white"
@@ -276,16 +276,16 @@ export function ProjectStartScreen() {
               <FolderOpen size={18} aria-hidden="true" />
               {tr("common.open")}
             </button>
-            {!import.meta.env.DEV && window.__TAURI_INTERNALS__ && <DesktopUpdates
-              blocked={Boolean(dialog || directoryPickerMode || schemaPath || busy || catalogLoading)}
-              hasProject={() => Boolean(useGraphStore.getState().activeSessionId || useGraphStore.getState().activeProjectId)}
-            />}
           </div>
           <HelpLauncher link />
           {error && !dialog ? <p className="mt-4 text-sm text-red-700" role="alert">{error}</p> : null}
         </div>
       </section>
 
+      {!import.meta.env.DEV && window.__TAURI_INTERNALS__ && <DesktopUpdates
+        blocked={Boolean(dialog || directoryPickerMode || schemaPath || busy || catalogLoading)}
+        hasProject={() => Boolean(useGraphStore.getState().activeSessionId || useGraphStore.getState().activeProjectId)}
+      />}
       {dialog === "create" ? (
         <DialogShell onClose={() => setDialog(null)} title={tr("projects.create")}>
           <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void createProjectSession(); }}>

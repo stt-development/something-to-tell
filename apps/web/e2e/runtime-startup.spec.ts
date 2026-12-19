@@ -58,7 +58,7 @@ for (const locale of ["en", "ru"] as const) {
 }
 
 test("opening during download defers restart; Later preserves explicit install", async ({ page }) => {
-  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update&locale=ru`);
+  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update&automatic&locale=ru`);
   await expect(page.getByRole("progressbar")).toBeVisible();
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page.getByText(/Перезапуск через/)).toHaveCount(0);
@@ -66,7 +66,7 @@ test("opening during download defers restart; Later preserves explicit install",
   await expect(page.getByText(/Перезапуск через/)).toBeVisible();
   await page.getByRole("button", { name: "Позже" }).click();
   await expect(page.getByText(/Перезапуск через/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Обновления" }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("check-for-updates")));
   await expect(page.locator("body")).not.toHaveAttribute("data-installed", "true");
   await page.getByRole("button", { name: "Обновить и перезапустить" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-installed", "true");
@@ -74,7 +74,7 @@ test("opening during download defers restart; Later preserves explicit install",
 
 test("a dialog cancels the countdown and idle restart gets a full new interval", async ({page}) => {
   await page.clock.install();
-  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update`);
+  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update&automatic`);
   await expect(page.getByText(/Restart in/)).toBeVisible();
   await page.clock.runFor(9000);
   await page.getByRole("button", {name: "Open"}).click();
@@ -86,4 +86,17 @@ test("a dialog cancels the countdown and idle restart gets a full new interval",
   await expect(page.locator("body")).not.toHaveAttribute("data-installed", "true");
   await page.clock.runFor(6000);
   await expect(page.locator("body")).toHaveAttribute("data-installed", "true");
+});
+
+test("default update notice stays in the lower right without starting a download", async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${origin}/e2e/runtime-startup.html?scenario=update`);
+  const notice = page.getByRole("region", {name: "Updates"});
+  await expect(notice.getByRole("combobox")).toHaveValue("notify");
+  await expect(notice.getByRole("button", {name: "Download"})).toBeVisible();
+  const box = await notice.boundingBox();
+  expect(box && box.x >= 0 && Math.abs(box.x + box.width - 370) < 2 && Math.abs(box.y + box.height - 824) < 2).toBeTruthy();
+  await notice.getByRole("button", {name: "Close", exact: true}).click();
+  await expect(notice).toBeHidden();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
 });

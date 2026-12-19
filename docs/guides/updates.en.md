@@ -1,6 +1,8 @@
 # Desktop updates
 
-Save and close your project. On the start screen, select the circular arrows to the right of **Open** to see **Updates**. This setting applies to the app on this device, not to an individual project.
+By default, **Notify only** shows a notification in the lower right when a new version is available. Open the release notes from the notification. Nothing downloads until you choose **Download**.
+
+To check again or change the mode on this device, choose **Check for Updates…** from the app menu on Mac or **Help** on Windows and Ubuntu.
 
 ## Choose when to update
 
@@ -12,7 +14,7 @@ Opening a project stops the countdown. Save and close the project before restart
 
 ## Upgrading from v0.1.0
 
-This version has no **Updates** button. Install the first upgrade manually.
+This version cannot check for updates. Install the first upgrade manually.
 
 1. Save your work, make a [project copy](projects.en.md) and quit the app.
 2. Open https://github.com/stt-development/something-to-tell/releases/latest in your browser.

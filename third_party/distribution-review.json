@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "distribution_approved": true,
   "preview_signing_approved": true,
   "platforms": {
     "linux": {
       "source_delivery_reviewed": true,
       "signing": {"mode":"gpg-checksums","gpg_fingerprint":"8AEB9E4C83ACF4A0D8278C634DBD49BBE1A28F10"},
-      "lock_sha256": {"uv.lock":"19d9b8aa8dc812e638781c1c1243340c25c7f4a69467d56f25773fac8b8dded3","pnpm-lock.yaml":"d0f4d5a1a9295536c8878bd0c982ddc35fbe34117dfabd1860996248777bcf36","apps/desktop/src-tauri/Cargo.lock":"5ebeb1d459e38bfc57a75eeb1823e6d2bc22b9297f40645be996cd604366dfbc"},
+      "lock_sha256": {"uv.lock":"dc5b960c60fd79301589e530a202553060f80324adf3b85b18ff478e39098bf2","pnpm-lock.yaml":"d0f4d5a1a9295536c8878bd0c982ddc35fbe34117dfabd1860996248777bcf36","apps/desktop/src-tauri/Cargo.lock":"4dca9aec81e7cd3515b24a48d5783d3f0047aae3c5105595df5d7c55f9626d5e"},
       "files": {"THIRD_PARTY_NOTICES.md":"37cd447382970484aa7be7c76c1b634894177de1a2ca4c761529db74796a31e8","DEPENDENCY_SOURCES.md":"36a7ae85b213a9e5c9622f03db3404465f321a1ec5a17dd0741a93961ed722f7"},
-      "build_identity_sha256": "6615caef452806eed0e02dc6f185f00aa51c2fb5cec194c33092d0d143402305",
+      "build_identity_sha256": "287787afb637ac57d6237ac6b4e5f235792e89d25268527b71eb7c5e1fcd075a",
       "required_sources": [
         {"name":"at-spi2-core_2.52.0.orig.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0.orig.tar.xz","sha256":"0ac3fc8320c8d01fa147c272ba7fa03806389c6b03d3c406d0823e30e35ff5ab","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},
         {"name":"at-spi2-core_2.52.0-1build1.debian.tar.xz","url":"https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-core_2.52.0-1build1.debian.tar.xz","sha256":"20bda0a6815fb1e7c6ca286a02b4b70aaa706f304664aad30bd88a4ee163b91c","component":"at-spi2-core 2.52.0-1build1","obligation":"Ubuntu library corresponding-source candidate"},
@@ -115,15 +115,15 @@
         "mode": "adhoc"
       },
       "lock_sha256": {
-        "uv.lock": "19d9b8aa8dc812e638781c1c1243340c25c7f4a69467d56f25773fac8b8dded3",
+        "uv.lock": "dc5b960c60fd79301589e530a202553060f80324adf3b85b18ff478e39098bf2",
         "pnpm-lock.yaml": "d0f4d5a1a9295536c8878bd0c982ddc35fbe34117dfabd1860996248777bcf36",
-        "apps/desktop/src-tauri/Cargo.lock": "5ebeb1d459e38bfc57a75eeb1823e6d2bc22b9297f40645be996cd604366dfbc"
+        "apps/desktop/src-tauri/Cargo.lock": "4dca9aec81e7cd3515b24a48d5783d3f0047aae3c5105595df5d7c55f9626d5e"
       },
       "files": {
         "THIRD_PARTY_NOTICES.md": "e5b90c6c0ff972854ae84db2c5d320a9b7c660a2e02692dae5835755592b1b2b",
         "DEPENDENCY_SOURCES.md": "965ebd99922004743bcda003969008094df31bd4860d8b2f9a2f16b593da0f77"
       },
-      "build_identity_sha256": "8177dc932b721d557d963d9b0394750cda8a3a8bc72fd3507ce1905f4cd41dec",
+      "build_identity_sha256": "2718dd20dbc56b6cb32db7ede608cecccf1dfff574fa72d58f2ccb90e425970a",
       "required_sources": [
         {
           "name": "psycopg-3.3.9-source.tar.gz",
@@ -142,16 +142,16 @@
         "certificate_sha256": "66e10e0f50a175380816601d0fe48e03d118271304f3255a914928f000ed89ea"
       },
       "lock_sha256": {
-        "uv.lock": "bd2d4d5df389a0733150a1ca3ecf019848645cead16f0176ed9a5c989dd7dd59",
+        "uv.lock": "e9f338b3ac507beeae7c4be7d535867570fd56292ed8ef2e8f4f8b612551d719",
         "pnpm-lock.yaml": "dd4a856fd899e665688df946c4f13b51815574168e8c1688754b653f9f8801d9",
-        "apps/desktop/src-tauri/Cargo.lock": "11884afaa4e8d5149bd1c88b044ea601a5c2fedbaa1394fb8325ff16659208c2"
+        "apps/desktop/src-tauri/Cargo.lock": "f4443b7193454feed6ce8b516178e9f0b3e53dda9065c277186aee417d9bbe1d"
       },
       "files": {
         "THIRD_PARTY_NOTICES.md": "db5d069810c178a20d3df5c0f8e0cf2a8c37e2a7a3fbabd1f84b6294c018b0af",
         "DEPENDENCY_SOURCES.md": "94aaacfe3ca12e2a38fa85f787badfdfa2bc74ad090d45f0495d551e424fe737",
         "licenses/WEBVIEW2_INSTALLATION_TERMS.txt": "9ed8a917a29bd6e27af894690447e062e917a181976ee4193703b4186d6c17a9"
       },
-      "build_identity_sha256": "802340179ceb865f54d19eaaa573c727ed4a006c513bed0b8d5d25ff13ed943e",
+      "build_identity_sha256": "3724fcd983906ed03c942761fada87ffa9613e9a6f13085d0164c51c1d8ae18e",
       "required_sources": [
         {
           "name": "psycopg-3.3.9-source.tar.gz",
