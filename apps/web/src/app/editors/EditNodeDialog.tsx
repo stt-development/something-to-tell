@@ -29,6 +29,8 @@ import { StyleRecommendationAction, StyleRecommendationRequest, type StyleRecomm
 
 export function EditNodeDialog({
   characters,
+  context,
+  back,
   effects,
   issues,
   members,
@@ -42,6 +44,8 @@ export function EditNodeDialog({
   engineTagContext
 }: {
   characters: Node<NarrativeNodeData>[];
+  context?: ReactNode;
+  back?: string;
   effects?: ReactNode;
   issues: NarrativeIssue[];
   members: Node<NarrativeNodeData>[];
@@ -73,6 +77,8 @@ export function EditNodeDialog({
   const [memberQuery, setMemberQuery] = useState("");
   const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [styleLaunch, setStyleLaunch] = useState<StyleRecommendationLaunch | null>(null);
+  const [original] = useState(draft);
+  const changed = JSON.stringify(original) !== JSON.stringify(draft);
   const memberIds = new Set(members.map((member) => member.data.canonicalNodeId ?? member.id));
   const availableCharacters = characters.filter((character) => {
     const id = character.data.canonicalNodeId ?? character.id;
@@ -110,6 +116,7 @@ export function EditNodeDialog({
           onSave(draft);
         }}
       >
+        {back && <button disabled={changed} type="button" className="text-sm font-semibold text-sky-700" onClick={onClose}>{tr("context.back", {name:back})}</button>}
         <LabeledInput label={tr("common.label")} onChange={(value) => setDraft((current) => ({ ...current, title: value }))} value={draft.title} />
         <label className="block text-sm font-semibold text-slate-700">
           {tr("common.type")}
@@ -249,6 +256,10 @@ export function EditNodeDialog({
             {membershipNotice ? <p aria-live="polite" className="mt-2 text-xs font-medium text-slate-600">{membershipNotice}</p> : null}
           </section>
         ) : null}
+        {context && <fieldset disabled={changed} className="min-w-0">
+          {changed && <p className="text-xs text-slate-600">{tr("context.saveFirst")}</p>}
+          {context}
+        </fieldset>}
         <IssueDetailsList issues={issues} />
         {effects}
         <button className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white" type="submit">

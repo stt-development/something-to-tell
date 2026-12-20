@@ -7,6 +7,7 @@ type ReviewTab = "before" | "after" | "changes";
 
 /** Presents provider prose and validated diff without interpreting or mutating it. */
 export function StyleRecommendationReview({
+  approveLabel,
   approving,
   onApprove,
   onReject,
@@ -16,6 +17,7 @@ export function StyleRecommendationReview({
   retryDisabled,
   versions
 }: {
+  approveLabel?: string;
   approving: boolean;
   onApprove: () => void;
   onReject: () => void;
@@ -90,7 +92,7 @@ export function StyleRecommendationReview({
           <RefreshCcw size={15} aria-hidden="true" />{tr("style.requestAgain")}
         </button>
         <button className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={approving || blocked} onClick={onApprove} type="button">
-          <Check size={15} aria-hidden="true" />{approving ? tr("style.approving") : tr("style.approve")}
+          <Check size={15} aria-hidden="true" />{approving ? tr("style.approving") : approveLabel ?? tr("style.approve")}
         </button>
       </div>
       {blocked ? <p className="mt-2 text-right text-xs font-medium text-red-700">{tr("style.approvalBlocked")}</p> : null}

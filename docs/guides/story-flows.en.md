@@ -36,3 +36,18 @@ Do not create a new flow for every scene. Split when a sequence has a distinct
 entry/result or is reused from multiple places. An ordinary relationship between
 nodes in different flows is not a call. Archive unused flows only after checking
 their callers. Test branches, calls and returns with Playback before exporting.
+
+## Revise dialogue and quests in Story
+
+1. Open **Story** and double-click a line, question or reply, or use the pencil.
+   For a spoken line you can also change the speaker.
+2. Select **Save text** to update the original dialogue wherever it appears.
+   Press Escape to discard the draft. Undo reverses a saved edit in one step.
+3. Edit a quest objective, stage title, description or branch label the same way.
+   Renaming a branch does not change where it leads.
+
+For a style suggestion, save your wording first. Review the suggestion, put it
+in the draft and save only if it reads well in context.
+
+To change a destination, condition or reward, hover over the row and choose
+**Open full editor**. **Back to workspace** returns to the passage you left.

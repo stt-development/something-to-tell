@@ -35,7 +35,32 @@ function transition(id: string, source: string, target: string, kind: "branch" |
   return { transition_version: 1 as const, id, project_id: "project", flow_id: "flow", source_node_id: source, target_node_id: target, kind, label: id, condition: kind === "branch" ? `${id}_condition` : "", priority, is_default: false, metadata: {}, created_at: now, updated_at: now };
 }
 
+import { readCopy, storyAddress } from "../app/story/storyCopy";
+
 describe("projectStoryDocument", () => {
+  it("addresses repeated text by canonical source, not a linked placement or rejoin", () => {
+    const dialogue: Node<NarrativeNodeData> = {
+      id: "ending", position: { x: 0, y: 0 },
+      data: { kind: "Dialogue", title: "Gate", label: "Gate", summary: "", tags: [],
+        dialogueDocument: { dialogue_version: 1, entry_element_id: "one", participants: ["a", "b"],
+          elements: [
+            { kind: "line", id: "one", speaker_node_id: "a", text: "Yes", next_element_id: "two" },
+            { kind: "line", id: "two", speaker_node_id: "b", text: "Yes", next_element_id: null }
+          ] } }
+    };
+    const linked = { ...dialogue, id: "placement", data: { ...dialogue.data, canonicalNodeId: "ending", isLinkedInstance: true } };
+    const graph = [...nodes.filter(node => node.id !== "ending"), dialogue, linked];
+    const rows = projectStoryDocument(graph, [], snapshot()).sections.filter(row => row.node.id === "ending");
+    const field = { kind: "line", elementId: "two" } as const;
+    const source = rows.find(row => !row.reference)!;
+    expect(storyAddress(rows.find(row => row.reference === "rejoin")!, field)).toBeNull();
+    const address = storyAddress(source, field)!;
+    expect(address.nodeId).toBe("ending");
+    expect(storyAddress({ ...source, callPath: ["other-call"] }, field)?.occurrence).not.toBe(address.occurrence);
+    expect(readCopy(source.node.data, address.field)).toEqual({ text: "Yes", speaker: "b" });
+    const doc = dialogue.data.dialogueDocument!;
+    expect(readCopy({ ...dialogue.data, dialogueDocument: { ...doc, elements: doc.elements.filter(line => line.id !== "two") } }, field)).toBeNull();
+  });
   it("renders ordered branches, rejoin and cycle references, and unreachable members", () => {
     const result = projectStoryDocument(nodes, [], snapshot());
 

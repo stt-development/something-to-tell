@@ -253,6 +253,22 @@ describe("StyleRecommendationRequest", () => {
     expect(await screen.findByText("The recommendation request was cancelled.")).toBeInTheDocument();
   });
 
+  it("stages a Story proposal without writing until explicit save", async () => {
+    const runtime = persistence();
+    runtime.startStyleRewrite = vi.fn().mockResolvedValue(completedRun());
+    runtime.approveStyleRewrite = vi.fn().mockResolvedValue({ result: { project: {}, history: {} } });
+    const onStage = vi.fn();
+    render(<StyleRecommendationRequest launch={launch} onStage={onStage} onApproved={vi.fn()} onClose={vi.fn()} persistence={runtime} providerConfigured sessionId="session-one" />);
+    await screen.findByText("Harbor noir");
+    fireEvent.click(screen.getByLabelText("I consent to sending this content for this request."));
+    fireEvent.click(screen.getByRole("button", { name: "Request recommendation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use in draft" }));
+    expect(onStage).toHaveBeenCalledWith("Rain sharpened every edge of the gate.", expect.any(Function));
+    expect(runtime.approveStyleRewrite).not.toHaveBeenCalled();
+    await onStage.mock.calls[0]![1]();
+    expect(runtime.approveStyleRewrite).toHaveBeenCalledTimes(1);
+  });
+
   it("reviews and approves the exact validated recommendation", async () => {
     const runtime = persistence();
     runtime.startStyleRewrite = vi.fn().mockResolvedValue(completedRun());

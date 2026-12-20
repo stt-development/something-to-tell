@@ -12,14 +12,14 @@ def test_health_endpoint_returns_runtime_status() -> None:
     assert response.json() == {
         "status": "ok",
         "service": "runtime",
-        "version": "0.2.2",
+        "version": "0.3.0",
     }
 
 
 def test_runtime_metadata_uses_engine_name_without_changing_service_identity() -> None:
     application = create_app()
     assert application.title == "Something To Tell Engine Runtime"
-    assert application.version == "0.2.2"
+    assert application.version == "0.3.0"
 
 
 def test_browser_dev_origin_can_preflight_runtime_commands() -> None:
