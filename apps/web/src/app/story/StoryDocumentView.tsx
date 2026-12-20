@@ -19,6 +19,7 @@ ScanSearch,
 Share2
 } from "lucide-react";
 import { useEffect,useState,type CSSProperties } from "react";
+import { CopyRow } from "./StoryCopyEditor";
 import { CanonDiagnosticMarker,canonFocusMatches,type CanonDiagnosticFocus } from "../../canon/CanonDiagnosticMarker";
 import { type ImpactHighlight } from "../../impact/navigation";
 import {
@@ -326,7 +327,7 @@ export function StoryDocumentBeat({
             <>
               <h3>{section.node.data.title}</h3>
               <p className="story-beat-summary">{section.node.data.summary || tr("authoring.noDescription")}</p>
-              <StoryTypeDetails canonicalNodes={canonicalNodes} effectProjection={effectProjection} node={section.node} onOpenEffectOwner={onOpenEffectOwner} />
+              <StoryTypeDetails section={section} canonicalNodes={canonicalNodes} effectProjection={effectProjection} node={section.node} onOpenEffectOwner={onOpenEffectOwner} />
             </>
           )}
           {section.semanticContext.length > 0 ? (
@@ -350,7 +351,7 @@ export function StoryDocumentBeat({
   );
 }
 
-export function StoryTypeDetails({ canonicalNodes, effectProjection, node, onOpenEffectOwner }: { canonicalNodes: Map<string, Node<NarrativeNodeData>>; effectProjection: TemporalStateProjection; node: Node<NarrativeNodeData>; onOpenEffectOwner: (owner: NarrativeEffectOwnerRef) => void }) {
+export function StoryTypeDetails({ section, canonicalNodes, effectProjection, node, onOpenEffectOwner }: { section: StoryDocumentSection; canonicalNodes: Map<string, Node<NarrativeNodeData>>; effectProjection: TemporalStateProjection; node: Node<NarrativeNodeData>; onOpenEffectOwner: (owner: NarrativeEffectOwnerRef) => void }) {
   const data = node.data;
   const contextNodeId = data.canonicalNodeId ?? node.id;
   if (data.kind === "Dialogue" && data.dialogueDocument) {
@@ -360,14 +361,22 @@ export function StoryTypeDetails({ canonicalNodes, effectProjection, node, onOpe
           const elementEffects = temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "dialogue_element", owner_id: element.id, context_node_id: contextNodeId });
           return element.kind === "line" ? (
             <div className="story-specialized-step" key={element.id}>
-              <p className="story-dialogue-line"><strong>{canonicalNodes.get(element.speaker_node_id)?.data.title ?? tr("story.unknownSpeaker")}</strong>{" "}<span>{element.text}</span></p>
+              <CopyRow section={section} field={{ kind: "line", elementId: element.id }}>
+                <p className="story-dialogue-line"><strong>{canonicalNodes.get(element.speaker_node_id)?.data.title ?? tr("story.unknownSpeaker")}</strong>{" "}<span>{element.text}</span></p>
+              </CopyRow>
               <StoryTemporalEffects effects={elementEffects} onOpenOwner={onOpenEffectOwner} />
             </div>
           ) : (
             <div className="story-dialogue-choice story-specialized-step" key={element.id}>
-              <strong>{element.prompt}</strong>
+              <CopyRow section={section} field={{ kind: "prompt", elementId: element.id }}>
+                <strong>{element.prompt}</strong>
+              </CopyRow>
               <StoryTemporalEffects effects={elementEffects} onOpenOwner={onOpenEffectOwner} />
-              <ul>{element.options.map((option) => <li key={option.id}><span>{option.text}{option.condition ? <code>{option.condition}</code> : null}</span><StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "dialogue_option", owner_id: option.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} /></li>)}</ul>
+              <ul>{element.options.map((option) => <li key={option.id}>
+                <CopyRow section={section} field={{ kind: "option", elementId: element.id, optionId: option.id }}>
+                  <span>{option.text}{option.condition ? <code>{option.condition}</code> : null}</span>
+                </CopyRow>
+                <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "dialogue_option", owner_id: option.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} /></li>)}</ul>
             </div>
           );
         })}
@@ -377,8 +386,26 @@ export function StoryTypeDetails({ canonicalNodes, effectProjection, node, onOpe
   if (data.kind === "Quest" && data.questDocument) {
     return (
       <div className="story-quest-outline">
-        <strong>{tr("story.objective")}: {data.questDocument.objective}</strong>
-        <ol>{data.questDocument.stages.map((stage) => <li key={stage.id}><strong>{stage.title}</strong>{stage.description ? <span>{stage.description}</span> : null}{stage.branches.map((branch) => <div className="story-quest-branch" key={branch.id}><span>{branch.label}</span><StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "quest_branch", owner_id: branch.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} />{branch.target_stage_id === null ? <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "quest_outcome", owner_id: branch.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} /> : null}</div>)}</li>)}</ol>
+        <CopyRow section={section} field={{ kind: "objective" }}>
+          <strong>{tr("story.objective")}: {data.questDocument.objective}</strong>
+        </CopyRow>
+        <ol>{data.questDocument.stages.map(stage => (
+          <li key={stage.id}>
+            <CopyRow section={section} field={{ kind: "stage", stageId: stage.id }}>
+              <strong>{stage.title}</strong>
+              {stage.description && <span>{stage.description}</span>}
+            </CopyRow>
+            {stage.branches.map(branch => (
+              <div className="story-quest-branch" key={branch.id}>
+                <CopyRow section={section} field={{ kind: "branch", stageId: stage.id, branchId: branch.id }}>
+                  <span>{branch.label}</span>
+                </CopyRow>
+                <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "quest_branch", owner_id: branch.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} />
+                {branch.target_stage_id === null && <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "quest_outcome", owner_id: branch.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} />}
+              </div>
+            ))}
+          </li>
+        ))}</ol>
       </div>
     );
   }

@@ -1,10 +1,11 @@
+import { copyOwner, type CopyField } from "../story/storyCopy";
 import { SelectionLayout } from "./SelectionDetails";
 import { ArrowLeft, ChevronRight, Redo2, Save, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tr } from "../../localization/i18n";
 import { RemoteRecoveryLauncher } from "../project/RemoteRecoveryContext";
 
-export type EditorOrigin = { parent?: string; project: string; mode: "relationships" | "story" | "flow" };
+export type EditorOrigin = { storyField?: CopyField; parent?: string; project: string; mode: "relationships" | "story" | "flow" };
 export type EditorWrite = void | Promise<boolean>;
 
 /** Summary and structured text have independent history owners. Never replay a
@@ -86,6 +87,7 @@ export function AuthoringWorkspace({ history, origin, title, saveLabel, state, i
   invalid: boolean; loading?: boolean; onClose: () => void; children: ReactNode;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [missingSource, setMissingSource] = useState(false);
   const launcher = useRef(document.activeElement);
   const back = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -93,12 +95,31 @@ export function AuthoringWorkspace({ history, origin, title, saveLabel, state, i
   const locked = Boolean(loading || state.saving);
   useEffect(() => {
     const target = launcher.current;
-    const frame = requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
+    const frame = requestAnimationFrame(() => {
+      if (!origin?.storyField) back.current?.focus({ preventScroll: true });
+    });
     return () => {
       cancelAnimationFrame(frame);
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     };
   }, []);
+  // Wait for the loaded aggregate, then focus within this workspace, not a parked editor.
+  useEffect(() => {
+    const field = origin?.storyField;
+    if (!field || loading) return;
+    const frame = requestAnimationFrame(() => {
+      const root = back.current?.closest("section");
+      const target = field.kind === "objective" ? root?.querySelector<HTMLElement>("textarea[id^=quest-objective-]")
+        : Array.from(root?.querySelectorAll<HTMLElement>("[data-canon-owner-id]") ?? [])
+          .find(item => item.dataset.canonOwnerId === copyOwner(field)
+            && (field.kind !== "stage" || item.tagName === "ARTICLE")
+            && (field.kind !== "branch" || item.tagName === "DIV"));
+      setMissingSource(!target);
+      (target ?? back.current)?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [origin?.storyField, loading]);
   useEffect(() => {
     if (confirm) cancel.current?.focus();
   }, [confirm]);
@@ -169,6 +190,7 @@ export function AuthoringWorkspace({ history, origin, title, saveLabel, state, i
       <button type="button" className="icon-button" aria-label={tr("common.closeDialog")}
         data-tooltip={tr("common.closeDialog")} disabled={state.saving} onClick={leave}><X size={18} /></button>
     </div>
+    {missingSource && <div role="status">{tr("story.copyRemoved")}</div>}
     {state.stale && <div role="alert" className="bg-amber-50 px-5 py-3 text-sm text-amber-900">{tr("editor.stale")}</div>}
     {state.failed && <div role="alert" className="bg-rose-50 px-5 py-3 text-sm text-rose-800">{tr("editor.saveFailed")}</div>}
     {confirm && <div role="alertdialog" aria-label={tr("projects.unsavedTitle")}

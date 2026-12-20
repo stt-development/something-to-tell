@@ -105,7 +105,7 @@ export function QuestEditorDialog({
   // A diagnostic deep link goes straight to its actionable control in List.
   const references = useRef<HTMLDivElement>(null);
   const stageList = useRef<HTMLDivElement>(null);
-  const [list, setList] = useState(Boolean(canonFocus));
+  const [list, setList] = useState(Boolean(canonFocus || origin?.storyField));
   const [selected, select] = useState<string | null>(canonFocus?.owner.owner_id ?? null);
   const [pendingDeletion, setPendingDeletion] = useState<{ branchId?: string; stageId: string } | null>(null);
   const [styleLaunch, setStyleLaunch] = useState<StyleRecommendationLaunch | null>(null);

@@ -67,6 +67,7 @@ export function StyleRecommendationAction({
 export function StyleRecommendationRequest({
   contentLocale = "en",
   launch,
+  onStage,
   onApproved,
   onClose,
   onCreateMemory,
@@ -77,6 +78,7 @@ export function StyleRecommendationRequest({
 }: {
   contentLocale?: "en" | "ru";
   launch: StyleRecommendationLaunch;
+  onStage?: (text: string, commit: () => Promise<void>) => void;
   onApproved: (response: RuntimeStyleRewriteApprovalResponse) => Promise<void> | void;
   onClose: () => void;
   onCreateMemory?: (seed: AgentMemoryDraftSeed) => void;
@@ -221,9 +223,8 @@ export function StyleRecommendationRequest({
   async function approveRecommendation() {
     const recommendation = selectedVersion?.recommendation;
     if (!selectedVersion || !recommendation || recommendation.validation_status !== "valid" || !recommendation.patch) return;
-    setApproving(true);
+    const commit = async () => {
     setError(null);
-    try {
       const history = await persistence.inspectProjectHistory(sessionId);
       const response = await persistence.approveStyleRewrite(sessionId, selectedVersion.id, {
         approval_version: 1,
@@ -232,6 +233,16 @@ export function StyleRecommendationRequest({
         expected_history_revision: history.history_revision
       });
       await onApproved(response);
+    };
+    // A Story draft may defer approval, but only the original signed-off target
+    // and runtime patch may be committed, never a generic document write.
+    if (onStage) {
+      if (recommendation.source_text !== launch.sourceText) return setError(tr("editor.stale"));
+      return onStage(recommendation.rewritten_text, commit);
+    }
+    setApproving(true);
+    try {
+      await commit();
     } catch (caught) {
       setError(localizeRuntimeError(caught));
     } finally {
@@ -313,6 +324,7 @@ export function StyleRecommendationRequest({
       {run && run.status !== "completed" ? <RunStatus run={run} /> : null}
       {selectedVersion ? (
         <StyleRecommendationReview
+          approveLabel={onStage ? tr("story.stageStyle") : undefined}
           approving={approving}
           onApprove={() => void approveRecommendation()}
           onReject={onClose}

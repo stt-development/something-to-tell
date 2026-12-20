@@ -98,3 +98,10 @@ function requestSession(sessionId: string): Promise<{ session: { save_status: st
 function sessionApi(sessionId: string): string {
   return `http://127.0.0.1:8719/api/project-sessions/${sessionId}`;
 }
+
+/** Reopen only the isolated project registered by this walkthrough. */
+export function singleFixtureDirectory(page: Page): string {
+  const directories = registeredProjectDirectories.get(page);
+  if (directories?.size !== 1) throw new Error("Expected one isolated fixture");
+  return [...directories][0];
+}

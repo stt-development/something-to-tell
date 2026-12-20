@@ -180,7 +180,9 @@ async function importAndOpenFixture(page: Page, fixture: string, preparedDirecto
     response.url().includes("/narrative-state/projects/")
     && Boolean(response.request().headers()["x-project-session-id"])
   );
-  await dialog.getByRole("button", { name: /Project Aurora/ }).click();
+  // The previous catalog can still contain both Aurora and Gate during refresh.
+  // Match the isolated path even when macOS resolves /tmp through /private.
+  await dialog.getByRole("button", { name: /Project Aurora/ }).filter({ hasText: destination }).click();
   const manifest = fixturePayload.manifest as FixtureRecord;
   await page.getByRole("heading", { name: String(manifest.name), exact: true }).waitFor();
   const loadedState = await stateResponse;

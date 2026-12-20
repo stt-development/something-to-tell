@@ -162,8 +162,8 @@
   width: 100%;
 }
 
-.story-dialogue-choice li > span,
-.story-quest-branch > span {
+.story-dialogue-choice li .story-copy-row > span,
+.story-quest-branch .story-copy-row > span {
   display: block;
 }
 
@@ -573,6 +573,86 @@
   padding-top: 12px;
 }
 
+.story-copy-row {
+  position: relative;
+  padding-right: 58px;
+  min-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.story-copy-pencil {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 6px;
+  color: #475569;
+  opacity: 0;
+}
+
+.story-copy-open { right: 28px; }
+
+.story-copy-row:hover .story-copy-pencil,
+.story-copy-row:focus-within .story-copy-pencil { opacity: 1; }
+
+@media (hover: none) {
+  .story-copy-pencil { opacity: 1; }
+}
+
+.story-copy-dialog {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  box-shadow: 0 8px 28px #0f172a24;
+}
+
+.story-copy-dialog::backdrop { background: #0f172a12; }
+.story-copy-dialog .story-node-inline { margin: 0; }
+
+/* Match the inline Save action without resizing compact bots in other editors. */
+.story-copy-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  border-radius: 5px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.story-copy-actions > button[type="button"] {
+  border: 1px solid #cbd5e1;
+  background: white;
+  color: #334155;
+}
+
+.story-copy-actions > button[type="button"]:enabled:hover {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+}
+
+.story-copy-actions > .style-recommendation-action {
+  width: 38px;
+  padding: 0;
+}
+
+.story-copy-dialog select {
+  display: block;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  padding: 6px;
+  margin-top: 4px;
+  max-width: 100%;
+}
+.story-copy-dialog [role="alert"] { color: #b91c1c; }
+.story-copy-dialog button:disabled { opacity: .5; }
+
 .story-dialogue-line {
   display: grid;
   gap: 4px;
@@ -580,8 +660,8 @@
 }
 
 .story-dialogue-line strong,
-.story-dialogue-choice > strong,
-.story-quest-outline > strong,
+.story-dialogue-choice .story-copy-row > strong,
+.story-quest-outline > .story-copy-row > strong,
 .story-type-note strong {
   color: #475569;
   font-size: 11px;
