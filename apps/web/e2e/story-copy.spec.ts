@@ -103,7 +103,8 @@ for (const ru of [false, true]) {
 
     await page.getByTitle(ru ? "Закрыть проект" : "Close project").click();
     await page.getByRole("button", { name: ru ? "Сохранить" : "Save", exact: true }).click();
-    await page.getByRole("button", { name: /^(Open|Открыть)$/ }).click();
+    // The outgoing project rail also offers Open until the runtime releases the session.
+    await page.getByTestId("empty-project-start").getByRole("button", { name: /^(Open|Открыть)$/ }).click();
     await page.getByLabel(/^(Projects directory|Папка проектов)$/).fill(directory);
     await page.getByRole("button", { name: /^(Refresh project list|Обновить список проектов)$/ }).click();
     await page.getByRole("button", { name: /Project Aurora/ }).filter({ hasText: directory }).click();
