@@ -13,6 +13,7 @@ def test_runtime_routers_are_separated_by_resource_tag() -> None:
         "dialogues",
         "dialogue-transitions",
         "health",
+        "images",
         "impact-analysis",
         "projects",
         "project-sessions",

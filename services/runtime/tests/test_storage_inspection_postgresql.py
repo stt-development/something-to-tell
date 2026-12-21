@@ -29,7 +29,7 @@ def test_endpoint_returns_all_schema_states_without_repair(workspace, audit_data
                 connection.execute(text("DROP TABLE legacy_engine_tags"))
             if state == "future":
                 connection.execute(text("CREATE TABLE alembic_version(version_num text)"))
-                connection.execute(text("INSERT INTO alembic_version VALUES ('20261023_0013')"))
+                connection.execute(text("INSERT INTO alembic_version VALUES ('20991231_9999')"))
             if state == "unknown":
                 connection.execute(text("CREATE TABLE author_data(id integer)"))
         app.state.storage_profiles = StorageProfileRegistry([_profile(audit_database)])
