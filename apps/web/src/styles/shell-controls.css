@@ -38,6 +38,24 @@
   cursor: not-allowed;
 }
 
+/* Reserve space for the project name and prevent history from covering Flow tools. */
+@media (max-width: 1150px) {
+  .workspace-header .workspace-mode-control button span,
+  .workspace-header .analysis-split-primary > span {
+    display: none;
+  }
+}
+
+@media (max-width: 950px) {
+  .workspace-header .icon-button {
+    max-width: 30px;
+  }
+
+  .workspace-header .workspace-mode-control button {
+    padding-inline: 6px;
+  }
+}
+
 @media (max-height: 800px) {
   /* Keep every authoring tool clear of React Flow controls on the minimum desktop height. */
   .tool-rail {

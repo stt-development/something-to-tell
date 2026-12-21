@@ -12,7 +12,7 @@ function uniqueProjectName(prefix: string): string {
 test("starts with an Event from the keyboard without creating a Scene", async ({ page, projectDirectory }) => {
   const projectName = uniqueProjectName("Event First Browser");
   await page.setViewportSize({ width: 1024, height: 720 });
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const projectDialog = page.getByRole("heading", { name: "Create project" }).locator("..").locator("..");
   await projectDialog.getByLabel("Parent directory").fill(projectDirectory);
@@ -43,7 +43,7 @@ test("starts with an Event from the keyboard without creating a Scene", async ({
 test("builds world content before explicitly creating a Story Flow", async ({ page, projectDirectory }) => {
   const projectName = uniqueProjectName("World First Browser");
   await page.setViewportSize({ width: 1024, height: 720 });
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const projectDialog = page.getByRole("heading", { name: "Create project" }).locator("..").locator("..");
   await projectDialog.getByLabel("Parent directory").fill(projectDirectory);
@@ -82,7 +82,7 @@ test("builds world content before explicitly creating a Story Flow", async ({ pa
 });
 
 test("creates the default Lore node without entering an optional name", async ({ page, projectDirectory }) => {
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const projectDialog = page.getByRole("heading", { name: "Create project" }).locator("../..");
   await projectDialog.getByLabel("Parent directory").fill(projectDirectory);
@@ -98,7 +98,7 @@ test("creates the default Lore node without entering an optional name", async ({
 
 test("creates a Scene-first project without overlapping desktop controls", async ({ page, projectDirectory }) => {
   const projectName = uniqueProjectName("Browser Aurora");
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const projectDialog = page.getByRole("heading", { name: "Create project" }).locator("..").locator("..");
   await projectDialog.getByLabel("Parent directory").fill(projectDirectory);
@@ -311,7 +311,7 @@ test("authors a Project Aurora continuation from the Flow workspace", async ({ p
   const dialog = page.getByRole("heading", { name: "Continue from Opening Dock" }).locator("..").locator("..");
   await expect(dialog.getByLabel("Target node")).toBeVisible();
   await dialog.getByLabel("Transition").selectOption("branch");
-  await dialog.getByLabel("Condition").fill("customs_cleared");
+  await dialog.getByLabel("Condition", { exact: true }).fill("customs_cleared");
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);

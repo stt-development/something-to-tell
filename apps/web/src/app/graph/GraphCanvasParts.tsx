@@ -232,6 +232,7 @@ export function WorkspaceModeControl({ mode, onChange }: { mode: WorkspaceMode; 
     <div aria-label={tr("workspace.view")} className="workspace-mode-control" role="group">
       {modes.map(({ Icon, label, mode: value }) => (
         <button
+          aria-label={label}
           aria-pressed={mode === value}
           className={mode === value ? "workspace-mode-active" : ""}
           key={value}

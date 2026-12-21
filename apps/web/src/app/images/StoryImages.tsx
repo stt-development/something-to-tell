@@ -17,7 +17,7 @@ export function StoryImages({children}:{children:ReactNode}){
   },[shown]);
   const Icon=shown?Image:ImageOff;
   return <Visible.Provider value={shown}>
-    <div className="sticky top-2 z-10 ml-auto h-0 w-8">
+    <div className="sticky top-2 z-10 ml-auto mr-2 h-0 w-fit">
       <button type="button" className="icon-button bg-white" aria-pressed={shown} title={tr("images.illustrations")}
         onMouseDown={e=>e.preventDefault()} onClick={e=>{
           const root=e.currentTarget.closest<HTMLElement>(".story-document-workspace");

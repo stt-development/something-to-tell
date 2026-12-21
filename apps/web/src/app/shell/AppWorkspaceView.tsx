@@ -639,8 +639,8 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
     <WorkspaceImages api={runtimePersistence} session={activeSessionId} revision={projectHistory?.history_revision}>
     <ImageSource.Provider value={activeSessionId ? runtimePersistence : null}>
     <main className="h-screen overflow-hidden bg-slate-50 text-slate-900">
-      <header className="flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      <header className="workspace-header flex h-14 items-center justify-between gap-2 max-[950px]:gap-1 border-b border-slate-200 bg-white px-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-[950px]:gap-1">
           <button className="icon-button" onClick={() => setProjectRailOpen((value) => !value)} type="button" title={tr("workspace.projects")}>
             <Menu size={18} aria-hidden="true" />
           </button>
@@ -718,7 +718,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
             </>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-[950px]:gap-1">
           <div className="history-controls" aria-label={tr("history.controls")}>
             <span className="tooltip-wrapper" data-tooltip={projectHistoryTooltip("undo", projectHistory?.next_undo ?? null)}>
               <button
