@@ -83,7 +83,7 @@ def test_version_anomalies_are_reported_without_repair(storage):
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE alembic_version(version_num text)"))
     assert inspect_schema(engine, scripts) == SchemaInspection("partial", None)
-    for stamp, status in [("20261023_0013", "future"), ("foreign-branch", "unknown"), ("bad\nstamp", "unknown")]:
+    for stamp, status in [("20991231_9999", "future"), ("foreign-branch", "unknown"), ("bad\nstamp", "unknown")]:
         with engine.begin() as connection:
             connection.execute(text("DELETE FROM alembic_version"))
             connection.execute(text("INSERT INTO alembic_version VALUES (:stamp)"), {"stamp": stamp})

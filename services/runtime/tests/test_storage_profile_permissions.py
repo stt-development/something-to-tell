@@ -56,12 +56,13 @@ def grant_runtime(admin, role):
     with admin.begin() as connection:
         connection.exec_driver_sql(f'GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO "{role}"')
         for table in ("remote_storage_control", "project_storage_heads", "remote_command_receipts",
-                      "remote_saved_checkpoints", "alembic_version"):
+                      "project_image_originals", "remote_saved_checkpoints", "alembic_version"):
             connection.exec_driver_sql(f'REVOKE ALL ON "{table}" FROM "{role}"')
         for table, grants in {
             "remote_storage_control": "SELECT,UPDATE(id)",
             "project_storage_heads": "SELECT,INSERT,UPDATE",
             "remote_command_receipts": "SELECT,INSERT",
+            "project_image_originals": "SELECT,INSERT,DELETE",
             "remote_saved_checkpoints": "SELECT,INSERT,DELETE",
             "alembic_version": "SELECT",
         }.items():
@@ -94,7 +95,7 @@ def test_current_schema_accepts_runtime_without_create_and_never_touches_probe(r
 
 @pytest.mark.parametrize("revocation", [
     "DELETE ON nodes", "UPDATE ON project_storage_heads", "INSERT ON remote_command_receipts",
-    "DELETE ON remote_saved_checkpoints", "UPDATE(id) ON remote_storage_control",
+    "DELETE ON project_image_originals", "DELETE ON remote_saved_checkpoints", "UPDATE(id) ON remote_storage_control",
 ])
 def test_missing_runtime_grant_is_not_hidden_by_other_grants(restricted_profile, revocation):
     registry, admin, _, role, statements = restricted_profile

@@ -170,7 +170,7 @@ async function importAndOpenFixture(page: Page, fixture: string, preparedDirecto
     { cwd: REPOSITORY_ROOT, stdio: "inherit" }
   );
 
-  await page.goto("http://127.0.0.1:1420");
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
   await page.getByRole("button", { name: "Open", exact: true }).click();
   const dialog = page.getByRole("heading", { name: "Open project" }).locator("..").locator("..");
   await dialog.getByLabel("Projects directory").fill(directory);

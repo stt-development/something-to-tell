@@ -165,7 +165,7 @@ class ExportProjectionService:
                 {"limit": EXPORT_MAX_RECORDS},
             )
         project_extensions = self._extensions(
-            document.project_metadata, diagnostics, "project", document.manifest.project_id
+            document.narrative_metadata, diagnostics, "project", document.manifest.project_id
         )
 
         self._bound_diagnostics(diagnostics)

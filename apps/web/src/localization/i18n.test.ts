@@ -18,6 +18,13 @@ describe("localization adapter", () => {
     await applyProjectLocale("en");
   });
 
+  it("explains image transfer failures in both languages", async () => {
+    const failure = { code: "project_image_transfer_failed" };
+    expect(localizeRuntimeError(failure)).toContain("originals");
+    await applyProjectLocale("ru");
+    expect(localizeRuntimeError(failure)).toContain("оригиналы");
+  });
+
   it("keeps complete English and Russian catalogs in key parity", () => {
     expect(Object.keys(ruCatalog).sort()).toEqual(Object.keys(enCatalog).sort());
     expect(Object.values(enCatalog).every(Boolean)).toBe(true);

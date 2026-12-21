@@ -604,7 +604,7 @@ class _DocumentUnitOfWork:
                 name=document.manifest.name,
                 path="",
                 format_version=document.manifest.format_version,
-                metadata=document.project_metadata,
+                metadata=document.narrative_metadata,
                 created_at=document.manifest.created_at,
                 updated_at=document.manifest.updated_at,
             )

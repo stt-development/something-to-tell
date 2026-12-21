@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationInfo, 
 
 from ..project_format.manifest import ProjectManifestV2
 from .agent_memory import AgentMemoryCatalogV1, AgentMemoryEntryV1
+from .image_library import LIBRARY_KEY, ImageLibrary
 from .engine_tags import EngineTagBindingV1, EngineTagDefinitionV1, LegacyEngineTagRecordV1
 from .composable_story_flow import (
     ComposableFlowGraph,
@@ -296,6 +297,18 @@ class ProjectDocument(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    @property
+    def image_library(self) -> ImageLibrary:
+        # Legacy documents expose an empty library without altering saved checksums.
+        if LIBRARY_KEY not in self.project_metadata:
+            return ImageLibrary(project_id=self.manifest.project_id)
+        return ImageLibrary.model_validate(self.project_metadata[LIBRARY_KEY])
+
+    @property
+    def narrative_metadata(self) -> dict[str, Any]:
+        """Keep image credits and presentation state out of text projections."""
+        return {key: value for key, value in self.project_metadata.items() if key != LIBRARY_KEY}
+
     document_version: Literal[5] = PROJECT_DOCUMENT_VERSION
     checksum: str = Field(pattern=r"^[0-9a-f]{64}$")
     manifest: ProjectManifestV2
@@ -379,6 +392,11 @@ class ProjectDocument(BaseModel):
         flow_ids = {flow.id for flow in self.story_flows}
         self._validate_graph_references(node_by_id, edge_ids)
         self._validate_specialized_documents(node_by_id)
+        if LIBRARY_KEY in self.project_metadata:
+            self.image_library.check_owners(
+                project_id, {key: node.type for key, node in node_by_id.items()},
+                {(q.node_id, stage.id) for q in self.quests for stage in q.document.stages},
+            )
         self._validate_flow_references(node_by_id, flow_ids)
         self._validate_narrative_state(node_by_id)
         self._validate_styles(node_by_id)

@@ -1,3 +1,4 @@
+import { projectFlags } from "../../narrative-state/projectFlags";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ConditionBuilder, ConditionSource } from "./ConditionField";
@@ -37,5 +38,37 @@ it("does not apply an unavailable preview or rewrite the raw condition", async (
   expect(await screen.findByText(/Preview unavailable/)).toBeVisible();
   expect(preview.mock.calls[0]?.[0].condition.expression).toBe("  ledger_verified ");
   fireEvent.click(screen.getByRole("button", { name: "Apply condition" }));
+  expect(change).not.toHaveBeenCalled();
+});
+
+it("includes disabled initial flags and clear-only effects, deduplicated and sorted", () => {
+  const effect = { effect_version: 1, project_id: "p", repeat_policy: "once", explanation: "test" } as const;
+  expect(projectFlags(null)).toEqual([]);
+  expect(projectFlags({
+    project_id: "p", bindings: [], integrity: { project_id: "p", facts: [] },
+    initial_states: [{ id: "s", project_id: "p", state_version: 1, flow_id: "f", flags: { permit: false, pass: true },
+      item_custody: [], quest_statuses: {}, created_at: "", updated_at: "" }],
+    effects: [
+      { ...effect, id: "1", operation: "clear_flag", payload: { flag: "alert" } },
+      { ...effect, id: "2", operation: "set_flag", payload: { flag: "pass" } }
+    ]
+  })).toEqual(["alert", "pass", "permit"]);
+});
+
+it("changes only the selected grouped operand and keeps authoring separate from flag tests", () => {
+  const change = vi.fn();
+  render(<ConditionSource.Provider value={{ preview: undefined, nodes: [], flags: ["permit","alert"] }}>
+    <ConditionBuilder value="" onChange={change}/>
+  </ConditionSource.Provider>);
+  fireEvent.change(screen.getByLabelText("Choose a project flag"), { target: { value: "permit" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
+  fireEvent.change(screen.getAllByLabelText("Choose a project flag")[1]!, { target: { value: "alert" } });
+  fireEvent.change(screen.getAllByLabelText("Check")[1]!, { target: { value: "off" } });
+  expect(screen.getByRole("checkbox", { name: "permit" })).not.toBeChecked();
+  expect(screen.queryByText(/flags\.permit/)).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Expression"}));
+  expect(screen.getByRole("textbox",{name:"Expression"})).toHaveValue("(flags.permit and flags.alert == false)");
+  fireEvent.click(screen.getByRole("button",{name:"Visual"}));
+  expect(screen.getAllByLabelText("Check")[1]).toHaveValue("off");
   expect(change).not.toHaveBeenCalled();
 });

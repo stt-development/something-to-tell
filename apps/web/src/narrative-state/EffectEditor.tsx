@@ -1,3 +1,4 @@
+import { projectFlags } from "./projectFlags";
 import type { NarrativeEffectDefinition, NarrativeEffectOwnerRef, StateHolderRef } from "@something-to-tell/contracts/narrative-state";
 import type { Node } from "@xyflow/react";
 import { ArrowDown, ArrowUp, ChevronDown, GitCompareArrows, Pencil, Plus, Save, Trash2, X } from "lucide-react";
@@ -249,7 +250,7 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
           })}
           {!snapshot && !error ? <p className="text-xs text-slate-500" role="status">{tr("narrativeState.loading")}</p> : null}
           {snapshot && !rows.length ? <p className="text-xs text-slate-500">{tr("narrativeState.noEffects")}</p> : null}
-          <EffectDraftFields draft={draft} nodes={canonicalNodes} onChange={setDraft} snapshot={snapshot} />
+          <EffectDraftFields key={editingEffectId ?? "new"} draft={draft} nodes={canonicalNodes} onChange={setDraft} snapshot={snapshot} />
           {error ? <p className="text-sm font-semibold text-rose-700" role="alert">{error}</p> : null}
           <div className="flex justify-end gap-2">
             {editingEffectId ? <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" onClick={() => { setEditingEffectId(null); setDraft(emptyDraft(canonicalNodes, owner)); }} type="button">{tr("common.cancel")}</button> : null}
@@ -261,6 +262,38 @@ export function NarrativeEffectEditor({ canonFocus, nodes, onSnapshot, owner, pe
   );
 }
 
+// New names stay local until the effect is saved. The sentinel cannot collide with an authored name.
+function EffectFlagSelect({ flags, value, change }: { flags: string[]; value: string; change: (name:string)=>void }) {
+  const [name, setName] = useState<string | null>(() => value && !flags.includes(value) ? value : null);
+  const control = "mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal";
+  const creating = name !== null && (!value || !flags.includes(value));
+  const duplicate = name && flags.includes(name);
+  return <div className="min-w-0 space-y-2 text-xs font-semibold text-slate-600 sm:col-span-2">
+    <label className="block">{tr("narrativeState.flag")}
+      <select className={control} value={creating ? "new" : value ? "flag:"+value : ""}
+        onChange={event => {
+          const key = event.target.value;
+          setName(key === "new" ? "" : null);
+          change(key === "new" ? "" : key.slice(5));
+        }}>
+        <option disabled value="">{tr("rules.projectFlag")}</option>
+        {flags.map(flag => <option key={flag} value={"flag:"+flag}>{flag}</option>)}
+        <option value="new">{tr("rules.createFlag")}</option>
+      </select>
+    </label>
+    {creating && <label className="block">{tr("rules.newFlag")}
+      <input autoFocus className={control} maxLength={128} value={name} onChange={event => {
+        const next = event.target.value;
+        setName(next);
+        change(/^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/.test(next) && !flags.includes(next) ? next : "");
+      }}/>
+    </label>}
+    {creating && name && !value && <p role="alert" className="text-red-700">
+      {tr(duplicate ? "rules.existingFlag" : "rules.invalidFlag")}
+    </p>}
+  </div>;
+}
+
 function EffectDraftFields({ draft, nodes, onChange, snapshot }: { draft: DomainEffectDraft; nodes: Node<NarrativeNodeData>[]; onChange: (draft: DomainEffectDraft) => void; snapshot: NarrativeStateSnapshot | null }) {
   const options = (kind: NarrativeNodeData["kind"]): SelectOption[] => nodes.filter((node) => node.data.kind === kind).map((node) => ({ id: canonicalId(node), label: node.data.title, detail: node.data.summary }));
   const holderOptions: SelectOption[] = [
@@ -269,17 +302,15 @@ function EffectDraftFields({ draft, nodes, onChange, snapshot }: { draft: Domain
     { id: "unowned", label: tr("narrativeState.unowned") },
     ...nodes.filter((node) => ["Character", "Location", "Faction"].includes(node.data.kind)).map((node) => ({ id: `${node.data.kind.toLocaleLowerCase()}:${canonicalId(node)}`, label: node.data.title, detail: node.data.kind }))
   ];
-  const flags = Array.from(new Set([
-    ...(snapshot?.initial_states.flatMap((state) => Object.keys(state.flags)) ?? []),
-    ...(snapshot?.effects.flatMap((effect) => effect.operation === "set_flag" || effect.operation === "clear_flag" ? [effect.payload.flag] : []) ?? [])
-  ])).sort();
+  const flags = projectFlags(snapshot);
   const itemAction = ["give_item", "take_item", "move_item"].includes(draft.action);
 
   return (
     <div className="grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2">
       <label className="block text-xs font-semibold text-slate-600 sm:col-span-2">{tr("narrativeState.action")}<select className="mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" onChange={(event) => onChange(actionDraft(draft, event.target.value as DomainEffectAction, nodes))} value={draft.action}><option value="give_item">{tr("narrativeState.giveItem")}</option><option value="take_item">{tr("narrativeState.takeItem")}</option><option value="move_item">{tr("narrativeState.moveItem")}</option><option value="set_flag">{tr("narrativeState.setFlag")}</option><option value="clear_flag">{tr("narrativeState.clearFlag")}</option><option value="update_quest">{tr("narrativeState.updateQuest")}</option><option value="record_choice">{tr("narrativeState.recordChoice")}</option></select></label>
       {itemAction ? <><SearchableEntitySelect label={tr("narrativeState.item")} onChange={(itemNodeId) => onChange({ ...draft, itemNodeId })} options={options("Item")} value={draft.itemNodeId} /><SearchableEntitySelect label={tr("narrativeState.fromHolder")} onChange={(value) => onChange({ ...draft, fromHolder: decodeHolder(value) })} options={holderOptions} value={encodeHolder(draft.fromHolder)} /><SearchableEntitySelect label={tr("narrativeState.toHolder")} onChange={(value) => onChange({ ...draft, toHolder: decodeHolder(value) })} options={holderOptions} value={encodeHolder(draft.toHolder)} /></> : null}
-      {draft.action === "set_flag" || draft.action === "clear_flag" ? <label className="block text-xs font-semibold text-slate-600 sm:col-span-2">{tr("narrativeState.flag")}<input className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-sm" list="narrative-state-flags" onChange={(event) => onChange({ ...draft, flag: event.target.value })} value={draft.flag} /><datalist id="narrative-state-flags">{flags.map((flag) => <option key={flag} value={flag} />)}</datalist></label> : null}
+      {(draft.action === "set_flag" || draft.action === "clear_flag") &&
+        <EffectFlagSelect flags={flags} value={draft.flag} change={flag => onChange({ ...draft, flag })}/>}
       {draft.action === "update_quest" ? <><SearchableEntitySelect label={tr("narrativeState.quest")} onChange={(questNodeId) => onChange({ ...draft, questNodeId })} options={options("Quest")} value={draft.questNodeId} /><label className="block text-xs font-semibold text-slate-600">{tr("narrativeState.questStatus")}<select className="mt-1 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm" onChange={(event) => onChange({ ...draft, questStatus: event.target.value as DomainEffectDraft["questStatus"] })} value={draft.questStatus}>{(["inactive", "active", "completed", "failed"] as const).map((status) => <option key={status} value={status}>{questStatusLabel(status)}</option>)}</select></label></> : null}
       {draft.action === "record_choice" ? <><SearchableEntitySelect label={tr("narrativeState.dialogue")} onChange={(dialogueNodeId) => onChange({ ...draft, dialogueNodeId })} options={options("Dialogue")} value={draft.dialogueNodeId} /><label className="block text-xs font-semibold text-slate-600">{tr("narrativeState.choiceId")}<input className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-sm" onChange={(event) => onChange({ ...draft, choiceId: event.target.value })} value={draft.choiceId} /></label></> : null}
       <label className="block text-xs font-semibold text-slate-600 sm:col-span-2">{tr("narrativeState.explanation")}<textarea className="mt-1 min-h-16 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onChange={(event) => onChange({ ...draft, explanation: event.target.value })} value={draft.explanation} /></label>

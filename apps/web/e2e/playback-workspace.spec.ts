@@ -165,6 +165,14 @@ test("keeps the Flow canvas full-size beneath its floating summary panel", async
   await page.setViewportSize({ width: 800, height: 700 });
   await page.getByRole("button", { name: "Flow", exact: true }).click();
 
+  // The left toolbar must leave the entire history group clear, even at minimum width.
+  const toolbarGap = await page.locator(".workspace-header").evaluate(header => {
+    const history = header.querySelector(".history-controls")!.getBoundingClientRect();
+    const tools = header.firstElementChild!.querySelectorAll("button");
+    return history.left - Math.max(...Array.from(tools, tool => tool.getBoundingClientRect().right));
+  });
+  expect(toolbarGap).toBeGreaterThan(0);
+
   const canvasBox = await page.locator(".flow-canvas").boundingBox();
   const summary = page.getByRole("region", { name: "Flow summary", exact: true });
   const summaryBox = await summary.boundingBox();

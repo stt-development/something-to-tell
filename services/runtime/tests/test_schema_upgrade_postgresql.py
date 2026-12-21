@@ -41,7 +41,7 @@ def prepare(source, revision="20261022_0011", *, backup=True):
             connection.execute(text("""INSERT INTO edges(id,project_id,source_node_id,target_node_id,type,label,condition,metadata,created_at,updated_at)
                 VALUES (:id,:project,:source,:target,'related','Authored label','','{}',now(),now())"""),
                 {"id": f"{project}-edge", "project": project, "source": f"{project}-node-1", "target": f"{project}-node-2"})
-            if revision == "20261022_0011":
+            if revision in ("20261022_0011", "20261022_0012"):
                 connection.execute(text("INSERT INTO project_storage_heads(project_id,storage_generation) VALUES (:id,:generation)"),
                                    {"id": project, "generation": str(uuid4())})
     # An operator must actually close other DB clients, not just claim to do so.
@@ -73,7 +73,7 @@ def files(folder):
     return {p: p.read_bytes() for p in folder.path.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("revision", ["20260919_0009", "20261022_0011"])
+@pytest.mark.parametrize("revision", ["20260919_0009", "20261022_0011", "20261022_0012"])
 def test_complete_seeded_multi_project_data_exact_target_and_single_use(source, revision):
     engine, _, folder, profiles = source
     plans, request, context = prepare(source, revision)
@@ -131,7 +131,8 @@ def test_postcondition_failure_leaves_maintenance_and_requires_explicit_recovery
     real_upgrade = command.upgrade
     def incomplete(config, target):
         real_upgrade(config, target)
-        config.attributes["connection"].execute(text("ALTER TABLE nodes DROP COLUMN title"))
+        if target == context.target_schema_revision:
+            config.attributes["connection"].execute(text("ALTER TABLE nodes DROP COLUMN title"))
     monkeypatch.setattr(command, "upgrade", incomplete)
     with pytest.raises(ProjectSessionError, match="remote_schema_partial"):
         upgrade.execute_upgrade(profiles, folder, request, plans)
@@ -253,7 +254,7 @@ def test_parallel_upgrade_attempts_do_not_bypass_busy_and_only_one_plan_executes
         assert upgrade.execute_upgrade(profiles, folder, request_a, first).inspection.schema_status == "current"
         with pytest.raises(ProjectSessionError, match="remote_schema_plan_stale"):
             upgrade.execute_upgrade(profiles, folder, request_b, second)
-        assert calls == ["20261022_0012"]
+        assert calls == ["20261022_0012", "20261220_0013"]
     finally:
         blocker.dispose()
 

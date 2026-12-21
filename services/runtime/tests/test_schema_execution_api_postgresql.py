@@ -52,7 +52,7 @@ def test_project_scoped_encrypted_profile_executes_once_without_local_mutation(s
         completed = client.post(EXECUTE, headers=HEADERS, json=request)
         assert completed.status_code == 200, completed.text
         assert completed.json() == dict(protocol_version=1, plan_id=request["plan_id"], action="provision",
-            schema_revision="20261022_0012", status="completed")
+            schema_revision="20261220_0013", status="completed")
         repeated = client.post(EXECUTE, headers=HEADERS, json=request)
         assert repeated.status_code == 409 and repeated.json()["detail"]["code"] == "remote_schema_plan_stale"
         assert inspect_schema(client, request)["schema_status"] == "current"
@@ -80,17 +80,17 @@ def test_reviewed_upgrade_requires_backup_and_executes_exactly_once(source, tmp_
         if backup:
             assert response.status_code == 200, response.text
             assert response.json() == dict(protocol_version=1, plan_id=request["plan_id"], action="upgrade",
-                schema_revision="20261022_0012", status="completed")
+                schema_revision="20261220_0013", status="completed")
             assert request["plan_id"] not in app.state.schema_plans._plans
             assert client.post(EXECUTE, headers=HEADERS, json=request).status_code == 409
         else:
             assert response.status_code == 409 and response.json()["detail"]["code"] == "remote_schema_backup_required"
             assert request["plan_id"] in app.state.schema_plans._plans
-        assert inspect_schema(client, request)["schema_revision"] == ("20261022_0012" if backup else "20261022_0011")
+        assert inspect_schema(client, request)["schema_revision"] == ("20261220_0013" if backup else "20261022_0011")
         assert not app.state.project_sessions._sessions
     assert {p: p.read_bytes() for p in folder.path.rglob("*") if p.is_file()} == before
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == ("20261022_0012" if backup else "20261022_0011")
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == ("20261220_0013" if backup else "20261022_0011")
 
 
 def test_lost_commit_acknowledgement_requires_inspection_not_replay(source, tmp_path, monkeypatch):
@@ -151,7 +151,7 @@ def test_upgrade_http_failure_never_reports_completed_and_retains_true_sql_outco
         assert "private detail" not in response.text and request["plan_id"] not in app.state.schema_plans._plans
         assert client.post(EXECUTE, headers=HEADERS, json=request).status_code == 409
         observed = inspect_schema(client, request)
-        assert observed["schema_revision"] == ("20261022_0011" if failure == "ddl" else "20261022_0012")
+        assert observed["schema_revision"] == ("20261022_0011" if failure == "ddl" else "20261220_0013")
         assert not app.state.project_sessions._sessions
     assert {p: p.read_bytes() for p in folder.path.rglob("*") if p.is_file()} == before
     with engine.connect() as connection:

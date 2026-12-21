@@ -1,6 +1,6 @@
 from pathlib import Path
 import shutil
-from typing import Iterable
+from typing import Callable, Iterable
 from uuid import uuid4
 
 from ..project_document.service import ProjectDocumentService
@@ -66,6 +66,7 @@ def install_save_as_copy(
     document: ProjectDocument,
     *,
     replace_existing: bool,
+    copy_images: Callable[[Path], None],
 ) -> ProjectSessionSaveAsResponse:
     """Build beside the destination, then replace it with rollback ownership."""
 
@@ -75,6 +76,7 @@ def install_save_as_copy(
     backup: Path | None = None
     try:
         build_portable_copy(source_path, staging, destination, manifest, document)
+        copy_images(staging)
         if destination.exists():
             if not replace_existing:
                 raise ProjectSessionError(

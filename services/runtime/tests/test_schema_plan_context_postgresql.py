@@ -80,10 +80,10 @@ def test_exact_upgrade_steps_and_current_reinspection_invalidate_old_plan(source
     engine, config, folder, profiles = source
     command.upgrade(config, "20261021_0010")
     old = capture_schema_plan_context(profiles, folder, "audit")
-    assert old.migration_revisions == ("20261022_0011", "20261022_0012")
+    assert old.migration_revisions == ("20261022_0011", "20261022_0012", "20261220_0013")
     command.upgrade(config, "20261022_0011")
     context = capture_schema_plan_context(profiles, folder, "audit")
-    assert context.migration_revisions == ("20261022_0012",)
+    assert context.migration_revisions == ("20261022_0012", "20261220_0013")
     owner = SchemaPlanRegistry()
     plan = owner.create(plan_request(folder, context), context)
     command.upgrade(config, "head")  # Only the isolated fixture performs DDL.

@@ -3,6 +3,8 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from ..images.commands import unlink_removed_owners
+from ..schemas.image_library import LIBRARY_KEY
 from ..domain.entities import EdgeEntity, EngineTagEntity, IssueEntity, NodeEntity, ProjectEntity, SuggestionEntity
 from ..engine_tags.automatic import add_node_with_automatic_tag, add_relationship_with_automatic_tag
 from ..engine_tags.ownership import owner_removed_with_node, owner_removed_with_relationships
@@ -53,6 +55,8 @@ def require_project(uow: UnitOfWork, project_id: str) -> ProjectEntity:
 
 
 def create_project(uow: UnitOfWork, payload: ProjectCreate) -> ProjectResponse:
+    if LIBRARY_KEY in payload.metadata:
+        raise api_error(409, "image_library_reserved", "Use project image commands.")
     project = uow.projects.add(ProjectEntity(**payload.model_dump()))
     uow.commit()
     return project_response(project)
@@ -68,6 +72,15 @@ def get_project(uow: UnitOfWork, project_id: str) -> ProjectResponse:
 
 def update_project(uow: UnitOfWork, project_id: str, payload: ProjectUpdate) -> ProjectResponse:
     existing = require_project(uow, project_id)
+    # Older metadata clients omit the extension; they cannot delete or forge it.
+    if LIBRARY_KEY in payload.metadata and (
+        LIBRARY_KEY not in existing.metadata or payload.metadata[LIBRARY_KEY] != existing.metadata[LIBRARY_KEY]
+    ):
+        raise api_error(409, "image_library_reserved", "Use project image commands.")
+    if LIBRARY_KEY in existing.metadata:
+        payload = payload.model_copy(update={"metadata": {
+            **payload.metadata, LIBRARY_KEY: existing.metadata[LIBRARY_KEY],
+        }})
     try:
         project = uow.projects.update(ProjectEntity(id=project_id, created_at=existing.created_at, updated_at=existing.updated_at, **payload.model_dump()))
     except EntityNotFoundError as error:
@@ -157,6 +170,7 @@ def delete_node(uow: UnitOfWork, node_id: str) -> None:
     for binding in uow.engine_tag_bindings.list(project_id=node.project_id):
         if owner_removed_with_node(binding.owner, node_id):
             uow.engine_tag_bindings.delete(binding.id)
+    unlink_removed_owners(uow, node)
     uow.nodes.delete(node_id)
     uow.commit()
 

@@ -113,7 +113,7 @@ export const ISSUE_COLORS: Record<NarrativeIssue["severity"], string> = {
   info: "#0284c7"
 };
 
-export type Dialog = "open-project" | "create-project" | "save-as" | "export" | "project-settings" | "engine-tags" | "storage-migration" | "close-project" | "create-flow" | "rename-flow" | "delete-flow" | "build-world" | "choose-connection" | "continue-flow" | "call-flow" | "flow-exit" | "flow-call-bindings" | "set-flow-entry" | "scene-boundary" | "integrate-outcome" | "progression-migration" | "edit-node" | "edit-dialogue" | "edit-quest" | "edit-edge" | "edit-flow-transition" | "delete-entity" | "delete-selection" | null;
+export type Dialog = "open-project" | "create-project" | "save-as" | "export" | "project-settings" | "images" | "engine-tags" | "storage-migration" | "close-project" | "create-flow" | "rename-flow" | "delete-flow" | "build-world" | "choose-connection" | "continue-flow" | "call-flow" | "flow-exit" | "flow-call-bindings" | "set-flow-entry" | "scene-boundary" | "integrate-outcome" | "progression-migration" | "edit-node" | "edit-dialogue" | "edit-quest" | "edit-edge" | "edit-flow-transition" | "delete-entity" | "delete-selection" | null;
 
 export type ImpactCaller = {
   key: string;

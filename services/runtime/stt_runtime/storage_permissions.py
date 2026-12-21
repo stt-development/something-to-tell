@@ -6,6 +6,7 @@ from .db.base import Base, import_model_metadata
 
 
 _OPERATIONAL_GRANTS = {
+    "project_image_originals": ("SELECT", "INSERT", "DELETE"),
     "remote_storage_control": ("SELECT",),
     "project_storage_heads": ("SELECT", "INSERT", "UPDATE"),
     "remote_command_receipts": ("SELECT", "INSERT"),

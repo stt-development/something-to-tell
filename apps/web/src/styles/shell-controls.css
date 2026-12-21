@@ -20,12 +20,40 @@
   color: #0f172a;
 }
 
+/* Keep the playback action distinct from editing tools in all workspace modes. */
+.playback-start:enabled {
+  border-color: #059669;
+}
+
+.playback-start:enabled:hover {
+  background: #ecfdf5;
+  border-color: #047857;
+}
+
 .icon-button:disabled,
 .tool-button:disabled {
   background: #f8fafc;
   border-color: #e2e8f0;
   color: #94a3b8;
   cursor: not-allowed;
+}
+
+/* Reserve space for the project name and prevent history from covering Flow tools. */
+@media (max-width: 1150px) {
+  .workspace-header .workspace-mode-control button span,
+  .workspace-header .analysis-split-primary > span {
+    display: none;
+  }
+}
+
+@media (max-width: 950px) {
+  .workspace-header .icon-button {
+    max-width: 30px;
+  }
+
+  .workspace-header .workspace-mode-control button {
+    padding-inline: 6px;
+  }
 }
 
 @media (max-height: 800px) {

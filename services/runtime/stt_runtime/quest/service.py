@@ -2,6 +2,7 @@ from dataclasses import replace
 
 from pydantic import ValidationError
 
+from ..images.commands import unlink_removed_owners
 from ..domain.entities import NodeEntity
 from ..engine_tags.automatic import ensure_quest_engine_tags
 from ..repositories.interfaces import UnitOfWork
@@ -75,6 +76,7 @@ class QuestService:
         try:
             # Replace only the aggregate key so visual placement and generic metadata survive.
             uow.nodes.update(replace(node, metadata={**node.metadata, QUEST_METADATA_KEY: document.model_dump(mode="json")}))
+            unlink_removed_owners(uow, node, remaining_stages={stage.id for stage in document.stages})
             ensure_quest_engine_tags(uow, node, document)
             uow.commit()
         except Exception:

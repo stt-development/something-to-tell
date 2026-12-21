@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from .analysis import router as analysis_router
+from .images import router as image_router
 from .agent_memory import engine_tag_router, router as agent_memory_router
 from .canon_checks import router as canon_checks_router
 from .canon_providers import router as canon_providers_router
@@ -34,6 +35,7 @@ runtime_routers: tuple[APIRouter, ...] = (
     health_router,
     agent_memory_router,
     engine_tag_router,
+    image_router,
     playback_router,
     canon_checks_router,
     impact_analysis_router,

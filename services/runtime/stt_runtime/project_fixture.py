@@ -64,7 +64,7 @@ def write_project_fixture(path: Path, fixture: ProjectFixtureEnvelope) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def import_project_fixture(fixture_path: Path, destination: Path) -> ImportedProjectFixture:
+def import_project_fixture(fixture_path: Path, destination: Path, *, gate_art: bool = False) -> ImportedProjectFixture:
     """Create a disposable .narrative project and transactionally import a fixture."""
 
     fixture = load_project_fixture(fixture_path)
@@ -83,6 +83,14 @@ def import_project_fixture(fixture_path: Path, destination: Path) -> ImportedPro
         description=fixture.manifest.description,
         settings=bootstrap_settings,
     )
+    if gate_art:
+        from .images.gate_art import install_art
+        from .schemas.image_library import LIBRARY_KEY
+
+        library = install_art(destination, fixture.manifest.project_id)
+        fixture = fixture.model_copy(update={"project_metadata": {
+            **fixture.project_metadata, LIBRARY_KEY: library.model_dump(mode="json"),
+        }})
     bootstrap_manifest = fixture.manifest.model_copy(
         update={"settings": bootstrap_settings}
     )

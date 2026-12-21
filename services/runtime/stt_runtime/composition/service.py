@@ -2,6 +2,7 @@ from dataclasses import replace
 from math import isfinite
 from typing import cast
 
+from ..images.commands import unlink_removed_owners
 from ..domain.entities import EdgeEntity, NodeEntity, VisualPlacementEntity, new_entity_id
 from ..engine_tags.automatic import add_node_with_automatic_tag
 from ..engine_tags.ownership import owner_removed_with_node, owner_removed_with_relationships
@@ -186,6 +187,7 @@ class CompositionService:
             # Definitions remain stable; only bindings owned by deleted records leave the registry.
             for binding_id in impact.engine_tag_binding_ids:
                 uow.engine_tag_bindings.delete(binding_id)
+            unlink_removed_owners(uow, node)
             uow.nodes.delete(node_id)
             uow.commit()
         except Exception:

@@ -954,6 +954,12 @@ it("reconciles a completed stale save and then closes the project", async () => 
 it("renders the light canvas, project rail, and toolbar", () => {
     render(<App />);
 
+    // Project actions share the same visual and keyboard order.
+    const actions = within(screen.getByRole("banner")).getAllByRole("button");
+    expect(actions[0]).toHaveAccessibleName("Projects");
+    expect(actions[1]).toHaveAccessibleName("Project settings");
+    expect(actions[2]).toHaveAccessibleName("Close project");
+
     expect(screen.getAllByText("Project Aurora")).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Show graph filters" })).toBeInTheDocument();
@@ -1276,6 +1282,11 @@ it("switches between immutable Graph, Story, and Flow projections", async () => 
     summaryRender.mockRestore();
 
     fireEvent.click(storyButton);
+    // Story has no filter controls, but both playback dividers must remain.
+    const play = screen.getByRole("button", { name: "Play Main Story" });
+    expect(play).toHaveClass("playback-start");
+    expect(play.parentElement?.previousElementSibling).toHaveClass("w-px");
+    expect(play.parentElement?.nextElementSibling).toHaveClass("w-px");
     expect(storyButton).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Story document")).toHaveTextContent("Opening Dock");
     expect(screen.getAllByLabelText("Branch depth 1").length).toBeGreaterThan(0);

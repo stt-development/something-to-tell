@@ -1,3 +1,4 @@
+import { TransitionCondition } from "../shared/ConditionField";
 import {
 BaseEdge,
 EdgeLabelRenderer,
@@ -231,6 +232,7 @@ export function WorkspaceModeControl({ mode, onChange }: { mode: WorkspaceMode; 
     <div aria-label={tr("workspace.view")} className="workspace-mode-control" role="group">
       {modes.map(({ Icon, label, mode: value }) => (
         <button
+          aria-label={label}
           aria-pressed={mode === value}
           className={mode === value ? "workspace-mode-active" : ""}
           key={value}
@@ -591,7 +593,7 @@ export function EditFlowTransitionDialog({
           </select>
         </label>
         <LabeledInput label={tr("common.label")} onChange={setLabel} value={label} />
-        <LabeledInput label={tr("common.condition")} onChange={setCondition} value={condition} />
+        <TransitionCondition name={label || titleFor(targetNodeId)} onChange={setCondition} value={condition} />
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
           <input checked={isDefault} onChange={(event) => setIsDefault(event.target.checked)} type="checkbox" />
           {tr("common.default")}

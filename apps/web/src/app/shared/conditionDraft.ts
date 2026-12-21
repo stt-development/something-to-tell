@@ -18,8 +18,10 @@ export function pathsFor(rule: EditableCondition): string[] {
 
 export function suggestOperands(nodes: Node<NarrativeNodeData>[]) {
   const values = new Map<string, string>();
-  for (const { id, data } of nodes) {
+  for (const node of nodes) {
+    const { data } = node;
     if (data.isLinkedInstance) continue;
+    const id = data.canonicalNodeId ?? node.id;
     values.set("visited." + id, data.title);
     if (data.kind === "Item") {
       values.set("inventory." + id, data.title);

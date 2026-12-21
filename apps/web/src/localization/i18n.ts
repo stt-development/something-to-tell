@@ -93,6 +93,7 @@ export function localizeRuntimeError(
     project_locked: "errors.projectLocked",
     project_open_failed: "errors.projectOpenFailed",
     project_recovery_required: "errors.projectRecoveryRequired",
+    project_image_transfer_failed: "errors.imageTransferFailed",
     project_save_failed: "errors.projectSaveFailed",
     project_settings_save_failed: "errors.projectSettingsFailed",
     storage_migration_failed: "errors.storageMigrationFailed",

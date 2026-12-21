@@ -88,7 +88,13 @@ With the main flow selected, open **Dockmaster Warning**. Choose **Playtest** an
 2. Close Playtest and start again without the flag. The permit is unavailable. Choose **Persuade Ilya** for the same result.
 3. Choose **Restart**, start the playtest again and choose **Walk away**. The conversation ends without transferring the ledger.
 
-Play the main flow from Graph to check what happens after the dialogue. Temporary flags do not carry over.
+Temporary Playtest flags do not carry over to full Playback. In a new Gate example,
+play **Main Story** from Graph and choose **Collect a permit before inspection**,
+then **Show the permit**, **Present the ledger** and **Embargo disproved**.
+Restart and choose **Begin inspection** to try the conversation without a permit.
+
+In an older copy without the permit route, add a **Set flag** state effect
+with the name `permit` to the **Begin inspection** transition and restart Playback.
 
 ## Right-click menu
 

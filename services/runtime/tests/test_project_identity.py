@@ -35,7 +35,7 @@ from services.runtime.stt_runtime.schemas.export import ExportOptionsV1
 
 MODES = ["sqlite"] + (["postgresql"] if os.getenv("STT_TEST_POSTGRES_URL") else [])
 OLD = "20260919_0009"
-HEAD = "20261022_0012"
+HEAD = "20261220_0013"
 
 
 @pytest.fixture(params=MODES)
@@ -68,7 +68,7 @@ def snapshot(engine):
 
 
 # Operational leases are not canonical authoring records and may appear on upgrade.
-OPERATIONAL_TABLES = {"remote_storage_control", "project_storage_heads",
+OPERATIONAL_TABLES = {"project_image_originals", "remote_storage_control", "project_storage_heads",
                       "remote_command_receipts", "remote_saved_checkpoints"}
 
 
@@ -99,6 +99,7 @@ def test_identical_canonical_ids_and_all_references_coexist(authority):
         if isinstance(records, list):
             assert [getattr(item, "id", getattr(item, "node_id", None)) for item in records] == [
                 getattr(item, "id", getattr(item, "node_id", None)) for item in copies]
+    assert inspect(engine).get_pk_constraint("project_image_originals")["constrained_columns"] == ["project_id", "digest"]
     for table in inspect(engine).get_table_names():
         if table not in OPERATIONAL_TABLES | {"projects", "alembic_version"}:
             assert inspect(engine).get_pk_constraint(table)["constrained_columns"] == ["project_id", "id"]
