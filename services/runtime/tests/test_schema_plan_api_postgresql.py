@@ -66,7 +66,7 @@ def test_legacy_confirmation_rechecks_control_and_completed_upgrade(source, tmp_
         response = client.post(PLAN, headers=HEADERS, json=request)
         assert response.status_code == 200, response.text
         plan = response.json()
-        assert plan["migration_revisions"] == ["20261022_0012"] and plan["backup_required"]
+        assert plan["migration_revisions"] == ["20261022_0012", "20261220_0013"] and plan["backup_required"]
         data = confirmation(folder.path, plan, profile_id="audit")
         first = client.post(ACK, headers=HEADERS, json=data)
         assert first.status_code == 200, first.text

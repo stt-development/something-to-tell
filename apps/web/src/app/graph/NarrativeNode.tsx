@@ -1,3 +1,4 @@
+import { OwnerImage } from "../images/WorkspaceImages";
 import { Handle, NodeResizer, Position, type Node, type NodeProps } from "@xyflow/react";
 import { ArrowRight, ChevronDown, ChevronUp, CircleHelp, CircleStop, Flag, GitBranch, Layers, Link2, Maximize2, Minimize2, Plus, Share2, ShieldCheck } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -185,6 +186,9 @@ export function NarrativeNode({ data, selected, id, dragging, parentId }: Narrat
       ) : null}
       <div className="narrative-node-title" title={`${renderedKind}: ${data.title}`}>
         <NodeIcon className="narrative-node-title-icon" size={15} aria-hidden="true" />
+        {/* Stay inside FRAME_HEADER_HEIGHT: never displace nested world coordinates. */}
+        {data.isFrame ? <OwnerImage node={data.canonicalNodeId ?? id} className="frame-cover"/> : <OwnerImage node={data.canonicalNodeId ?? id} alternates={data.dialogueDocument?.participants}
+          className={data.kind==="Quest"?"h-7 w-12 shrink-0":"size-7 shrink-0"}/>}
         <span className="narrative-node-title-text">{renderedKind}: {data.title}</span>
         <div className="narrative-node-title-meta">
           {data.isFrame && ((data.frameContentCounts?.total ?? 0) > 0 || presentation.foldedDescendants > 0) ? (

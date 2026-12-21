@@ -1,3 +1,4 @@
+import { projectFlags } from "../../narrative-state/projectFlags";
 import { DraftSource } from "../shared/DraftPlaytest";
 import { ConditionSource } from "../shared/ConditionField";
 import type {
@@ -59,6 +60,7 @@ Play,
 Redo2,
 ScanSearch,
   Settings,
+  Images,
   Tags,
 Undo2,
 X
@@ -124,6 +126,9 @@ type SceneAnalysisResponse
 import { AnalysisOperationDialog,SceneAnalysisPanel,buildGraphAnalysisText,sceneImpactCallerKey,scenePatchImpactResources } from "../../app/analysis/sceneAnalysis";
 import { DialogueEditorDialog } from "../../app/dialogue/DialogueEditorDialog";
 import { EngineTagPicker } from "../../app/engineTags/EngineTagPicker";
+import { WorkspaceImages } from "../images/WorkspaceImages";
+import { ImageSource } from "../images/Gallery";
+import { ImageLibrary } from "../images/ImageLibrary";
 import { EngineTagsWorkspace } from "../../app/engineTags/EngineTagsWorkspace";
 import { ExportWorkspace } from "../../export/ExportWorkspace";
 import { EditEdgeDialog,EditNodeDialog } from "../../app/editors/EditNodeDialog";
@@ -564,6 +569,10 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
   const canonBusy = canonOperation === "reviewing";
   const canonActionIssues = canonIssues?.issues;
   // Rail/modal state must not broadcast unchanged Canon inputs to every consumer.
+  const conditionSource = useMemo(() => ({
+    nodes, preview: runtimePersistence.previewCondition,
+    flags: projectFlags(narrativeStateSnapshot?.project_id === activeProjectId ? narrativeStateSnapshot : null)
+  }), [nodes, runtimePersistence.previewCondition, narrativeStateSnapshot, activeProjectId]);
   const canonActions = useMemo<CanonIssueActionController>(() => ({
     busy: canonBusy,
     error: canonError,
@@ -626,12 +635,26 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
   }
   return (
     <CanonIssueActionProvider value={canonActions}>
+    <ConditionSource.Provider value={conditionSource}>
+    <WorkspaceImages api={runtimePersistence} session={activeSessionId} revision={projectHistory?.history_revision}>
+    <ImageSource.Provider value={activeSessionId ? runtimePersistence : null}>
     <main className="h-screen overflow-hidden bg-slate-50 text-slate-900">
-      <header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-3">
+      <header className="flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <button className="icon-button" onClick={() => setProjectRailOpen((value) => !value)} type="button" title={tr("workspace.projects")}>
             <Menu size={18} aria-hidden="true" />
           </button>
+          <span className="tooltip-wrapper" data-tooltip={tr("projects.settings")}>
+            <button
+              aria-label={tr("projects.settings")}
+              className="icon-button"
+              disabled={!activeProjectManifest}
+              onClick={() => openAgentMemorySettings()}
+              type="button"
+            >
+              <Settings size={18} aria-hidden="true" />
+            </button>
+          </span>
           <button className="icon-button" onClick={() => requestProjectAction({ kind: "close" })} type="button" title={tr("projects.close")}>
             <LogOut size={18} aria-hidden="true" />
           </button>
@@ -674,7 +697,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
             <span className="tooltip-wrapper" data-tooltip={tr("workspace.play", { flow: activeStoryFlow?.flow.name ?? tr("workspace.selectedFlow") })}>
               <button
                 aria-label={tr("workspace.play", { flow: activeStoryFlow?.flow.name ?? tr("workspace.selectedFlow") })}
-                className="icon-button"
+                className="icon-button playback-start"
                 disabled={!activeStoryFlow}
                 onClick={() => void startPlayback()}
                 ref={playbackPlayButtonRef}
@@ -684,14 +707,10 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
               </button>
             </span>
           )}
+          <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
           {workspaceMode !== "story" ? (
             <>
-              <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
               <GraphFilterToggle />
-            </>
-          ) : null}
-          {workspaceMode !== "story" ? (
-            <>
               <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
               <button className="icon-button" disabled={selection?.type !== "node"} onClick={focusSelectedNeighborhood} type="button" title={tr("workspace.focusNeighborhood")}>
                 <LocateFixed size={16} aria-hidden="true" />
@@ -738,6 +757,12 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
             sceneTextImportEnabled={sceneTextImportEnabled}
             sceneStatus={sceneAnalysisLoading ? "running" : sceneAnalysisError ? "failed" : sceneAnalysisResult ? "completed" : "idle"}
           />
+          <span className="tooltip-wrapper" data-tooltip={tr("images.library")}>
+            <button type="button" className="icon-button" disabled={!activeSessionId}
+              aria-label={tr("images.library")} onClick={() => setDialog("images")}>
+              <Images size={18} aria-hidden="true"/>
+            </button>
+          </span>
           <span className="tooltip-wrapper" data-tooltip={tr("engineTags.workspace")}>
             <button
               aria-label={tr("engineTags.workspace")}
@@ -747,17 +772,6 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
               type="button"
             >
               <Tags size={18} aria-hidden="true" />
-            </button>
-          </span>
-          <span className="tooltip-wrapper" data-tooltip={tr("projects.settings")}>
-            <button
-              aria-label={tr("projects.settings")}
-              className="icon-button"
-              disabled={!activeProjectManifest}
-              onClick={() => openAgentMemorySettings()}
-              type="button"
-            >
-              <Settings size={18} aria-hidden="true" />
             </button>
           </span>
           <SessionSaveControl
@@ -1177,6 +1191,22 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
           persistence={runtimePersistence}
         />
       ) : null}
+      {dialog === "images" && activeSessionId && <ImageLibrary key={activeSessionId}
+        api={runtimePersistence} onClose={() => setDialog(null)}
+        ownerName={binding => {
+          const owner = nodes.find(n => (n.data.canonicalNodeId ?? n.id) === binding.node_id);
+          const stage = owner?.data.questDocument?.stages.find(s => s.id === binding.stage_id);
+          return [owner?.data.title ?? binding.node_id, stage?.title].filter(Boolean).join(" / ");
+        }}
+        locate={binding => {
+          const owner = nodes.find(n => (n.data.canonicalNodeId ?? n.id) === binding.node_id && !n.data.isLinkedInstance);
+          if (!owner) return;
+          setDialog(null);
+          chooseWorkspaceMode("relationships");
+          selectItem({ type: "node", id: owner.id });
+          focusNode(owner);
+        }}
+      />}
       {dialog === "engine-tags" && activeSessionId ? (
         <EngineTagsWorkspace
           onClose={() => setDialog(null)}
@@ -1355,7 +1385,6 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
       ) : null}
       {/* Keep editor drafts mounted while Canon hands review to another workspace. */}
       <DraftSource.Provider value={{ nodes, project: activeProjectId, flow: activeStoryFlow?.flow.id, state: narrativeStateSnapshot, api: runtimePersistence }}>
-      <ConditionSource.Provider value={{ nodes, preview: runtimePersistence.previewCondition }}>
       <div
         className="editor-dialog-host"
         hidden={
@@ -1524,7 +1553,6 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
         />
       ) : null}
       </div>
-      </ConditionSource.Provider>
       </DraftSource.Provider>
       {selectedAnalysisOperation !== null && sceneAnalysisResult?.patch.operations[selectedAnalysisOperation] ? (
         <AnalysisOperationDialog
@@ -1584,6 +1612,9 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
         />
       ) : null}
     </main>
+    </ImageSource.Provider>
+    </WorkspaceImages>
+    </ConditionSource.Provider>
     </CanonIssueActionProvider>
   );
 }

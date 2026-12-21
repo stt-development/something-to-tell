@@ -49,6 +49,11 @@ async def remote_request_middleware(request: Request, call_next):
             break
     if route is None:
         return await call_next(request)
+    # Reject oversized uploads before JSON and base64 create additional buffers.
+    if route.name == "change_project_images":
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal() or len(length) > 8 or int(length) > 29_000_000:
+            return JSONResponse(status_code=413, content={"detail": {"code": "image_length"}})
     payload = None
     body_errors = []
     if getattr(route, "body_field", None) is not None:
@@ -60,6 +65,10 @@ async def remote_request_middleware(request: Request, call_next):
                 body_errors = errors
             from pydantic_core import to_jsonable_python
             payload = to_jsonable_python(payload, inf_nan_mode="constants")
+            if route.name == "change_project_images" and not errors and payload.get("data") is not None:
+                # Bind remote receipts to the upload without copying it into command history.
+                from hashlib import sha256
+                payload["data"] = sha256(payload["data"].encode()).hexdigest()
         except (ValueError, TypeError):
             body_errors = [{"loc": ("body",), "msg": "Invalid JSON request body", "type": "json_invalid"}]
     intent = RemoteIntent(request.headers.get("x-remote-storage-version"), dict(request.headers), route.name, payload,

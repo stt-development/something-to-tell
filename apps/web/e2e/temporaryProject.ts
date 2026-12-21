@@ -96,7 +96,8 @@ function requestSession(sessionId: string): Promise<{ session: { save_status: st
 }
 
 function sessionApi(sessionId: string): string {
-  return `http://127.0.0.1:8719/api/project-sessions/${sessionId}`;
+  const port = Number(process.env.STT_E2E_RUNTIME_PORT ?? 8719);
+  return `http://127.0.0.1:${port}/api/project-sessions/${sessionId}`;
 }
 
 /** Reopen only the isolated project registered by this walkthrough. */

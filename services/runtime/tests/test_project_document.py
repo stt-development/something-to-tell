@@ -756,3 +756,55 @@ def replace_record(record: ProjectNodeRecord, **changes: object) -> ProjectNodeR
     """Return a validated immutable-style record update for document tests."""
 
     return ProjectNodeRecord.model_validate({**record.model_dump(mode="python"), **changes})
+
+
+def test_image_library_is_optional_scoped_and_survives_restart(tmp_path: Path) -> None:
+    """One original can illustrate two distinct owners without sharing their crops."""
+    from services.runtime.stt_runtime.schemas.image_library import LIBRARY_KEY
+
+    path = tmp_path / "images.sqlite"
+    factory, engine = _session_factory(path)
+    _seed_complete_project(factory, path="/source/Project.narrative")
+    with SqlAlchemyUnitOfWork(factory) as uow:
+        legacy = ProjectDocumentService().load(uow, _manifest())
+    assert legacy.image_library.assets == []
+    assert LIBRARY_KEY not in legacy.project_metadata
+    assert project_document_checksum(legacy) == legacy.checksum
+    metadata = {
+        "project_id": PROJECT_ID, "version": 1,
+        "assets": [{"id": "art", "name": "Gate", "content": {
+            "sha256": "a" * 64, "byte_length": 100, "mime": "image/png",
+            "width": 80, "height": 100,
+        }}],
+        "bindings": [
+            {"asset_id": "art", "node_id": "character", "role": "portrait",
+             "primary": True, "order": 0, "crop": {"bottom": 0.6}},
+            {"asset_id": "art", "node_id": "quest", "stage_id": "stage-1",
+             "role": "stage", "primary": True, "order": 0},
+        ],
+    }
+    raw = legacy.model_dump(mode="json")
+    raw["project_metadata"][LIBRARY_KEY] = metadata
+    document = create_project_document(**raw)
+    assert document.narrative_metadata == legacy.project_metadata
+    with SqlAlchemyUnitOfWork(factory) as uow:
+        ProjectDocumentService().reconcile(uow, document)
+    engine.dispose()
+    factory, engine = _session_factory(path)
+    with SqlAlchemyUnitOfWork(factory) as uow:
+        result = ProjectDocumentService().load(uow, _manifest())
+    engine.dispose()
+    assert result == document
+    assert [b.crop.bottom for b in result.image_library.bindings] == [0.6, 1]
+
+    # Validate through the same aggregate boundary used for imports and restores.
+    for changes in ({"asset_id": "gone"}, {"node_id": "gone"}, {"stage_id": "other"},
+                    {"role": "icon"}, {"primary": False}, {"order": 1},
+                    {"crop": {"left": 0.9, "right": 0.2}}):
+        broken = deepcopy(raw)
+        broken["project_metadata"][LIBRARY_KEY]["bindings"][1].update(changes)
+        with pytest.raises(ValueError):
+            create_project_document(**broken)
+    metadata["project_id"] = "foreign"
+    with pytest.raises(ValueError, match="another project"):
+        create_project_document(**raw)

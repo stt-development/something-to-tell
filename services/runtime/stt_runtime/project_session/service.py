@@ -106,6 +106,10 @@ from .history_integration import (
     reconcile_history_document,
     restore_history_persistence,
 )
+from ..images.storage import LocalOriginals
+from ..images.remote import RemoteOriginals
+from .image_transfer import transfer_images
+from .image_commands import collect_after_save
 from .save_as import (
     install_save_as_copy,
     validate_portable_assets,
@@ -1191,6 +1195,7 @@ class ProjectSessionRegistry:
             # Saving rebases the document checksum and history baseline, so
             # every snapshot-bound process result must be reviewed afresh.
             self._notify_authoring_committed(active)
+            collect_after_save(active, saved_document)
             return ProjectSessionResponse(session=active.state, document=saved_document)
         except Exception as error:
             if staged_checkpoint is not None:
@@ -1290,6 +1295,9 @@ class ProjectSessionRegistry:
                 portable_manifest,
                 portable_document,
                 replace_existing=replace_existing,
+                copy_images=lambda staging: transfer_images(
+                    active, source_document, LocalOriginals(staging, destination_project_id)
+                ),
             )
             active.history.clear()
             # A clean Save As still clears history and crosses a project-copy
@@ -1441,6 +1449,12 @@ class ProjectSessionRegistry:
                     admit_migration_target(uow, target_document, active.path,
                         shared=target_mode == "postgresql", decisions=source_decisions,
                         newly_provisioned=target_lease is not None and target_lease.provisioned_project)
+                    destination_images = (
+                        RemoteOriginals(uow._require_session(), target_manifest.project_id)
+                        if target_mode == "postgresql"
+                        else LocalOriginals(active.path, target_manifest.project_id)
+                    )
+                    transfer_images(active, source_document, destination_images)
                     copied = ProjectDocumentService().reconcile(
                         uow, target_document, commit=False
                     )

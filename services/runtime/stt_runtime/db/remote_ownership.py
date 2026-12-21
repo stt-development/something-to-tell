@@ -70,3 +70,13 @@ def owner_predicate(lease):
     """SQL identity shared by ownership and publication adapters, not domain data."""
     return (head.c.project_id == lease.project_id) & (head.c.storage_generation == lease.generation) & (
         head.c.writer_epoch == lease.epoch) & (head.c.owner_token == lease.token)
+
+
+# Immutable blobs are not ProjectDocument or receipt fields.
+image_originals = sa.Table(
+    "project_image_originals", Base.metadata,
+    sa.Column("project_id", sa.String(255), sa.ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("digest", sa.String(64), primary_key=True),
+    sa.Column("original", sa.LargeBinary, nullable=False),
+    sa.CheckConstraint("length(original) BETWEEN 1 AND 20971520", name="ck_original_size"),
+)

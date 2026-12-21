@@ -1,19 +1,45 @@
-import { ListPlus, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, ListFilter, ListPlus, Plus, Trash2 } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import type { Node } from "@xyflow/react";
 import type { NarrativeNodeData } from "../../types";
 import type { RuntimePlaybackPersistence } from "../../runtime/apiTypes";
 import type { ConditionPreview, EditableCondition, PlaybackConditionResult } from "../../playback/contracts";
 import { tr } from "../../localization/i18n";
+import { VisualOperand, type Choices } from "./VisualOperand";
+import { canRepresent, checks, complete, statuses, types, visualObjects } from "./visualCondition";
 import { SelectionDetails } from "./SelectionDetails";
 import { blankOperand, expressionFor, pathsFor, suggestOperands, temporaryState } from "./conditionDraft";
 
 export const ConditionSource = createContext<{
+  flags?: string[];
   nodes: Node<NarrativeNodeData>[]; preview: RuntimePlaybackPersistence["previewCondition"];
 }>({ nodes: [], preview: undefined });
 
 type Field = { value: string; onChange: (expression: string) => void };
 const control = "min-w-0 w-full rounded border bg-white px-2 py-1.5 text-sm font-normal";
+
+/** Compact fields show a readable summary until the user explicitly focuses the expression. */
+function ConditionInput({id,value,onChange,disabled,className}:Field & {id:string;disabled?:boolean;className:string}){
+  const {nodes}=useContext(ConditionSource);
+  const summary=useMemo(()=>{
+    if(!value.trim()) return "";
+    const match=/^\(?\s*(flags|inventory|visited|quests)\.([\w-]+)(?:\.status)?\s*(?:==\s*(true|false|"\w+"))?\s*\)?$/.exec(value.trim());
+    if(!match)return tr("rules.expression");
+    const [,kind,id,literal]=match;
+    const name=kind==="flags"?id:nodes.find(n=>(n.data.canonicalNodeId??n.id)===id)?.data.title??id;
+    const option=kind==="quests"?statuses.find(s=>JSON.stringify(s)===literal):literal==="false"?"off":"on";
+    const check=checks(kind as typeof types[number]).find(([k])=>k===option);
+    return check ? name+": "+check[1] : tr("rules.expression");
+  },[value,nodes]);
+  // Keep the controlled value stable through focus, paste and keyboard navigation.
+  return <span className="relative block min-w-0 flex-1">
+    <input id={id} disabled={disabled} className={className+" peer "+(summary?"text-transparent focus:text-slate-900":"")}
+      placeholder={tr("common.optional")} value={value} onChange={event=>onChange(event.target.value)}/>
+    {summary && <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 flex h-full items-center text-sm font-normal text-slate-800 peer-focus:hidden">
+      <span className="truncate">{summary}</span>
+    </span>}
+  </span>;
+}
 
 export function ConditionField({ name, value, onChange }: Field & { name: string }) {
   const id = useId();
@@ -24,44 +50,45 @@ export function ConditionField({ name, value, onChange }: Field & { name: string
         <ConditionBuilder key={value} value={value} onChange={onChange} />
       </SelectionDetails>
     </div>
-    <input id={id} className={control + " mt-1"} placeholder={tr("common.optional")} value={value}
-      onChange={(e) => onChange(e.target.value)} />
+    <ConditionInput id={id} className={control+" mt-1"} value={value} onChange={onChange}/>
   </div>;
 }
 
-function RuleEditor({ rule, change, list, depth = 0 }: {
-  rule: EditableCondition; change: (next: EditableCondition) => void; list: string; depth?: number;
+/** Transition forms have no authoring side panel; expand the same builder in place. */
+export function TransitionCondition({ name, value, onChange, disabled, className }: Field & {
+  name: string; disabled?: boolean; className?: string;
 }) {
-  if (rule.kind === "operand") {
-    const membership = rule.operator.endsWith("in");
-    return <div className="min-w-0 flex-1 space-y-1">
-      <input className={control} list={list} aria-label={tr("rules.path")} placeholder="flags.permit"
-        value={rule.path} onChange={(event) => change({ ...rule, path: event.target.value })} />
-      <div className="flex gap-1">
-        <select className={control + " max-w-32"} aria-label={tr("rules.operator")} value={rule.operator}
-          onChange={(event) => {
-            const operator = event.target.value;
-            change({ ...rule, operator, literal: !operator ? "" : operator.endsWith("in") ? '""' : rule.literal || "true" });
-          }}>
-          {["", "==", "!=", "<", "<=", ">", ">=", "in", "not in"].map((op) =>
-            <option key={op} value={op}>{!op ? tr("rules.enabled") : op === "in" ? tr("rules.includes") :
-              op === "not in" ? tr("rules.excludes") : op}</option>)}
-        </select>
-        {rule.operator && <input aria-label={tr("rules.value")} className={control}
-          placeholder={membership ? '"answer-1"' : 'true'} value={rule.literal}
-          onChange={(e) => change({ ...rule, literal: e.target.value })} />}
-      </div>
-    </div>;
-  }
+  const [open, setOpen] = useState(false);
+  const label = tr("rules.edit", { name: name || tr("common.condition") });
+  const id = useId();
+  return <div className={"min-w-0 " + (className ?? "")}>
+    <label htmlFor={id} className="block text-sm font-semibold text-slate-700">{tr("common.condition")}</label>
+    <div className="mt-1 flex items-center gap-1">
+      <ConditionInput id={id} disabled={disabled} className={control+" h-10"} value={value} onChange={onChange}/>
+      <button type="button" className="icon-button shrink-0" aria-expanded={open && !disabled}
+        disabled={disabled} aria-label={label} data-tooltip={label} onClick={() => setOpen(!open)}>
+        <ListFilter size={16}/>
+      </button>
+    </div>
+    {open && !disabled && <div className="mt-2 rounded-md border bg-white p-2 text-sm">
+      <ConditionBuilder key={value} value={value} onChange={next => { onChange(next); setOpen(false); }} />
+    </div>}
+  </div>;
+}
+
+function RuleEditor({ rule, change, choices, depth = 0 }: {
+  rule: EditableCondition; change: (next: EditableCondition) => void; choices: Choices; depth?: number;
+}) {
+  if (rule.kind === "operand") return <VisualOperand rule={rule} change={change} choices={choices}/>;
   return <div className={`min-w-0 flex-1 space-y-2 ${depth ? "border-l-2 border-teal-200 pl-2" : ""}`}>
     <select aria-label={tr("rules.group")} className={control} value={rule.kind}
       onChange={(e) => change({ ...rule, kind: e.target.value === "and" ? "and" : "or" })}>
       <option value="and">{tr("rules.all")}</option><option value="or">{tr("rules.any")}</option>
     </select>
     {rule.children.map((child, index) => <div key={index} className="flex items-start gap-1">
-      <RuleEditor rule={child} list={list} depth={depth + 1}
+      <RuleEditor rule={child} choices={choices} depth={depth + 1}
         change={(next) => change({ ...rule, children: rule.children.map((item, i) => i === index ? next : item) })} />
-      {rule.children.length > 1 && <button className="icon-button" type="button" aria-label={tr("common.delete")}
+      {rule.children.length > 1 && <button className="icon-button mt-5 shrink-0" type="button" aria-label={tr("common.delete")}
         data-tooltip={tr("common.delete")} onClick={() => change({ ...rule, children: rule.children.filter((_, i) => i !== index) })}>
         <Trash2 size={14} /></button>}
     </div>)}
@@ -72,36 +99,46 @@ function RuleEditor({ rule, change, list, depth = 0 }: {
       </button>
       {depth < 3 && <button type="button" className="flex items-center gap-1"
         onClick={() => change({ ...rule, children: [...rule.children, { kind: "or", children: [blankOperand()] }] })}>
-        <ListPlus size={14}/>{tr("rules.group")}
+        <ListPlus size={14}/>{tr("rules.groupAdd")}
       </button>}
     </div>
   </div>;
 }
 
 // Display the evaluator's failing leaves, not a second browser evaluation.
-function Explanation({ result, nested }: { result: PlaybackConditionResult; nested?: boolean }) {
+function Explanation({ result, raw, nested }: { result: PlaybackConditionResult; raw:boolean; nested?: boolean }) {
   const children = result.children.filter((child) => child.status !== "true");
   return <div className="break-words text-sm">
     {!nested && <strong>{tr(result.status === "true" ? "rules.passes" : result.status === "false" ? "rules.locked" : "rules.invalid")}</strong>}
     {result.status !== "true" && (children.length
-      ? children.map((child, i) => <Explanation nested key={i} result={child} />)
-      : <p>{result.expression} : {result.diagnostic_code === "unknown_condition_path" ? tr("rules.missing") :
+      ? children.map((child, i) => <Explanation raw={raw} nested key={i} result={child} />)
+      : <p>{raw && result.expression + " : "}{result.diagnostic_code === "unknown_condition_path" ? tr("rules.missing") :
           result.status === "invalid" ? tr("rules.unsupported") : tr("rules.false")}</p>)}
   </div>;
 }
 
 export function ConditionBuilder({ value, onChange }: Field) {
-  const { nodes, preview } = useContext(ConditionSource);
+  const { nodes, preview, flags = [] } = useContext(ConditionSource);
+  const [raw, setRaw] = useState(false);
+  const [source, setSource] = useState(value);
   const list = useId();
   const suggestions = useMemo(() => suggestOperands(nodes), [nodes]);
+  const choices = useMemo(() => ({
+    flags:visualObjects("flags",suggestions,flags), inventory:visualObjects("inventory",suggestions,flags),
+    visited:visualObjects("visited",suggestions,flags), quests:visualObjects("quests",suggestions,flags)
+  }),[suggestions,flags]);
   const [values, setValues] = useState(new Map<string, string>());
   const [edited, edit] = useState<EditableCondition | null>(null);
-  const [initial, setInitial] = useState<EditableCondition | null>(null);
   const [response, setResponse] = useState<ConditionPreview | null>(null);
   const [failed, setFailed] = useState(false);
-  const rule = edited ?? initial ?? (!value.trim() ? { kind: "and" as const, children: [blankOperand()] } : null);
-  const expression = edited ? expressionFor(edited) : value;
-  const paths = new Set(rule ? pathsFor(rule).filter(Boolean) : []);
+  const incomplete = edited && !complete(edited);
+  const expression = edited ? incomplete ? "" : expressionFor(edited) : source;
+  const [projection, project] = useState<{expression:string;rule:EditableCondition|null}>();
+  const projected = projection?.expression===expression ? projection.rule : null;
+  const initial: EditableCondition | null = !source.trim() ? { kind:"and", children:[blankOperand()] }
+    : projected && canRepresent(projected) ? projected.kind==="operand" ? {kind:"and",children:[projected]} : projected : null;
+  const rule = edited ?? initial;
+  const paths = new Set((edited || projected) && !incomplete ? pathsFor((edited ?? projected)!).filter(Boolean) : []);
   for (const path of [...paths]) if (path.startsWith("items.")) {
     const prefix = path.split(".").slice(0, 2).join(".");
     paths.add(prefix + ".holder.kind");
@@ -120,34 +157,60 @@ export function ConditionBuilder({ value, onChange }: Field) {
         .then((reply) => {
           if (!active) return;
           setResponse(reply);
-          if (!edited && reply.editable) setInitial(reply.editable.kind === "operand"
-            ? { kind: "and", children: [reply.editable] } : reply.editable);
+          project({expression,rule:reply.editable});
         }).catch(() => { if (active) setFailed(true); });
     }, 250);
     return () => { active = false; clearTimeout(timer); };
   }, [expression, preview, values, edited]);
 
-  return <div className="space-y-4">
-    <datalist id={list}>{[...suggestions].map(([path, label]) => <option key={path} value={path}>{label}</option>)}</datalist>
-    {rule && <RuleEditor rule={rule} change={edit} list={list} />}
-    {expression && <code className="block break-all bg-slate-50 p-2 text-xs">{expression}</code>}
-    {paths.size > 0 && <fieldset className="space-y-2 border-t pt-2">
+  const valid = response && (response.editable || response.result.status !== "invalid");
+  const canApply = !incomplete && expression !== value && (!expression.trim() || valid);
+  return <div className="min-w-0 space-y-4 text-slate-800">
+    <div className="flex rounded-md border bg-slate-50 p-1">
+      {[false,true].map(mode=><button type="button" key={String(mode)} aria-pressed={raw===mode}
+        onClick={()=>setRaw(mode)} disabled={Boolean(mode && incomplete)}
+        className="flex-1 rounded px-2 py-1.5 text-sm font-semibold disabled:opacity-50 aria-pressed:bg-teal-700 aria-pressed:text-white">
+        {tr(mode?"rules.expression":"rules.visual")}
+      </button>)}
+    </div>
+    {raw ? <>
+      <textarea className={control+" min-h-24 font-mono"} aria-label={tr("rules.expression")}
+        value={expression} onChange={event=>{setResponse(null);setSource(event.target.value);edit(null);}}/>
+      <select aria-label={tr("rules.path")} value="" className={control} id={list}
+        onChange={event=>{setResponse(null);setSource(expression+event.target.value);edit(null);}}>
+        <option value="" disabled>{tr("rules.path")}</option>
+        {flags.map(flag=><option key={flag} value={"flags."+flag}>flags.{flag}</option>)}
+        {[...suggestions].map(([path,label])=><option key={path} value={path}>{label}: {path}</option>)}
+      </select>
+    </> : rule ? <RuleEditor rule={rule} change={next=>{setResponse(null);edit(next);}} choices={choices}/>
+      : response && <p className="text-sm">{tr("rules.raw")}</p>}
+    {incomplete && <p className="text-sm text-slate-600">{tr("rules.emptyGroup")}</p>}
+    {(raw || rule) && paths.size > 0 && <fieldset className="min-w-0 space-y-2 border-t pt-2">
       <legend className="text-sm font-semibold">{tr("rules.test")}</legend>
-      {[...paths].map((path) => {
+      {[...paths].map(path=>{
         const toggle = /^(flags|visited|inventory)\./.test(path);
-        const update = (v: string) => setValues(new Map(values).set(path, v));
-        return <label key={path} className="flex items-center justify-between gap-2 break-all text-xs">
-          {path}
-          {toggle ? <input type="checkbox" checked={values.get(path) === "true"} onChange={(e) => update(String(e.target.checked))} />
-            : <input className={control + " max-w-32"} value={values.get(path) ?? ""} onChange={(e) => update(e.target.value)} />}
+        const update = (v:string)=>setValues(new Map(values).set(path,v));
+        const label=raw?path:suggestions.get(path)??path.slice(path.indexOf(".")+1);
+        return <label key={path} className="flex items-center justify-between gap-2 break-all rounded border px-2 py-2 text-sm">
+          {label}
+          {toggle ? <input type="checkbox" className="accent-teal-700" checked={values.get(path)==="true"} onChange={e=>update(String(e.target.checked))}/>
+            : path.startsWith("quests.") ? <select className={control+" max-w-36"} value={values.get(path)??""} onChange={e=>update(e.target.value)}>
+              <option value="">{tr("rules.unset")}</option>
+              {statuses.map(status=><option key={status} value={status}>{tr(`narrativeState.quest.${status}`)}</option>)}
+            </select> : <input className={control+" max-w-32"} value={values.get(path)??""} onChange={e=>update(e.target.value)}/>}
         </label>;
       })}
     </fieldset>}
-    <div role="status">{failed ? tr("rules.unavailable") : response ? <Explanation result={response.result} /> :
-      expression.trim() ? tr("rules.checking") : null}</div>
-    {response && !rule && <p className="text-sm">{tr("rules.raw")}</p>}
-    <button className="rounded bg-teal-700 px-3 py-2 text-sm text-white disabled:opacity-40" type="button"
-      disabled={!edited || !response?.editable || expression === value}
-      onClick={() => onChange(expression)}>{tr("rules.apply")}</button>
+    <div role="status" className={response?.result.status==="true"?"flex items-center gap-2 text-teal-700":"text-sm"}>
+      {response?.result.status==="true" && <CheckCircle2 size={16}/>}
+      {failed ? tr("rules.unavailable") : response ? <Explanation raw={raw} result={response.result}/> :
+        expression.trim() ? tr("rules.checking") : null}
+    </div>
+    <div className="flex flex-wrap justify-end gap-2">
+      {(value || edited || source) && <button type="button" className="rounded border px-2 py-2 text-sm"
+        onClick={()=>{setResponse(null);edit(null);setSource("");setValues(new Map());}}>{tr("rules.clear")}</button>}
+      <button className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
+        type="button" disabled={!canApply} onClick={()=>onChange(expression.trim()?expression:"")}>{tr("rules.apply")}</button>
+    </div>
   </div>;
 }

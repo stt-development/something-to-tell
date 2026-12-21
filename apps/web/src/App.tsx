@@ -1,3 +1,5 @@
+import { OwnerImage, WorkspaceImages } from "./app/images/WorkspaceImages";
+import { PlaybackImages, transferredItem } from "./app/images/PlaybackImages";
 import type {
 CanonIssueProjection,
 CanonOwnerRef
@@ -1625,7 +1627,11 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
         onReview: (issueId, status) => void reviewCanonIssue(issueId, status)
       }}>
       <main className="h-screen overflow-hidden bg-slate-50 text-slate-900">
+        <WorkspaceImages api={runtimePersistence} session={activeSessionId}>
         <PlaybackWorkspace
+          portrait={id=><OwnerImage node={id} className="float-left mr-2 size-10"/>}
+          itemIcon={path=>{const id=transferredItem(path);return id && <OwnerImage node={id}/>;}}
+          artwork={playbackSession && <PlaybackImages nodes={nodes} session={playbackSession}/>}
           headerActions={<RemoteRecoveryLauncher />}
           announcement={playbackAnnouncement}
           busy={playbackBusy}
@@ -1647,6 +1653,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
           session={playbackSession}
           transitionLabels={playbackTransitionLabels}
         />
+        </WorkspaceImages>
       </main>
       </CanonIssueActionProvider>
       </>

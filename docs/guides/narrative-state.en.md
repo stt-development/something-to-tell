@@ -28,6 +28,28 @@ Give the later route a condition that checks the state you need. A condition
 controls availability; it does not perform the action. An Item listed as a
 reward or connected by an ownership edge is not automatically transferred.
 
+## Choose a flag without typing a formula
+
+1. On the transition where the player gets a permit, open **State effects**.
+   Choose **Set flag**, then **Create new flag**. Enter `permit` and add the effect.
+2. On a later dialogue reply, quest branch or transition, click the filter
+   icon next to **Condition**.
+3. Under **Choose a project flag**, select `permit` and **Is set**.
+   For a route without a permit, choose **Is not set**.
+4. Try both values with the temporary checkbox. It does not change the story.
+   Choose **Apply condition**, then save the reply, branch or transition.
+
+The list includes flags from initial states and project effects.
+If it is empty, add an effect or type a condition manually.
+
+In **Visual**, choose a type, an object and a check. For example, combine
+the `permit` flag with the Sealed Ledger in inventory using **All conditions (AND)**.
+Use **Any condition (OR)** if either one is enough. You can also check whether
+a node was visited or a quest reached a particular status.
+
+Use **Expression** for rules that cannot be shown as dropdowns. Switching
+modes alone does not rewrite a rule. Preview values are never saved.
+
 ## Test a blocked action
 
 Open Playback **Diagnostics**, then **State** or **Facts**. Compare expected and

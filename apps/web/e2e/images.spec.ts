@@ -1,0 +1,134 @@
+import type { Locator } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "./temporaryProject";
+
+// The replaced element itself must fit; overflow:hidden can mask an oversized image.
+async function expectContained(preview: Locator) {
+  await expect(preview.locator("img")).toBeVisible();
+  expect(await preview.evaluate(button=>{
+    const image=button.querySelector("img")!;
+    const outer=button.getBoundingClientRect(), inner=image.getBoundingClientRect();
+    return getComputedStyle(image).objectFit==="contain" &&
+      inner.left>=outer.left-1 && inner.top>=outer.top-1 &&
+      inner.right<=outer.right+1 && inner.bottom<=outer.bottom+1;
+  })).toBe(true);
+}
+
+test("imports a project image, changes credits and confirms removal", async ({page, projectDirectory}) => {
+  await page.setViewportSize({width:1024, height:720});
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
+  await page.getByRole("button", {name:"Create", exact:true}).click();
+  const dialog = page.getByRole("heading", {name:"Create project"}).locator("../..");
+  await dialog.getByLabel("Parent directory").fill(projectDirectory);
+  await dialog.getByLabel("Name").fill("Illustrated");
+  await dialog.getByRole("button", {name:"Create", exact:true}).click();
+  await page.getByRole("button",{name:"Create story event"}).click();
+  const header = page.locator("main > header");
+  await expect(header.evaluate(el => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+  await header.getByRole("button", {name:"Image library"}).click();
+  const library = page.getByRole("heading", {name:"Image library"}).locator("../..");
+  await expect(library.getByText("No images yet")).toBeVisible();
+  // Repository-owned icon, no external artwork or network.
+  await library.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../public/app-icon.png", import.meta.url)));
+  await expect(library.getByRole("img").first()).toBeVisible();
+  await expect.poll(() => library.locator("img").first().evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  await page.setViewportSize({width:720,height:640});
+  await expect.poll(()=>library.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  const thumb=library.getByTitle("View image: app-icon.png");
+  await expectContained(thumb);
+  await thumb.focus();
+  await thumb.press("Enter");
+  const viewer=page.getByRole("dialog",{name:"View image"});
+  await expect(viewer.locator("img")).toBeVisible();
+  await viewer.getByTitle("Zoom in").click();
+  await viewer.getByTitle("Actual size").click();
+  await expect(viewer.getByTitle("Actual size")).toHaveText("100%");
+  await viewer.getByTitle("Fullscreen").click();
+  await page.keyboard.press("Escape");
+  await expect(viewer.getByTitle("Fullscreen")).toHaveAttribute("aria-pressed","false");
+  await page.keyboard.press("Escape");
+  await expect(thumb).toBeFocused();
+  await library.getByLabel("Name", {exact:true}).fill("Night sky");
+  await library.getByRole("button", {name:"Save", exact:true}).click();
+  await expect(library.getByText("Night sky")).toBeVisible();
+  await library.getByLabel("Unused only").check();
+  await library.getByRole("button",{name:"Delete"}).click();
+  await library.getByRole("alert").getByRole("button",{name:"Delete"}).click();
+  await expect(library.getByText("No images yet")).toBeVisible();
+});
+
+for (const [action,title] of [["Create story event","Opening Event"],["Create first scene","Opening Scene"]] as const)
+test("cancels, attaches, crops and inspects an image: "+title, async ({page, projectDirectory}) => {
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
+  await page.getByRole("button", {name:"Create", exact:true}).click();
+  const dialog = page.getByRole("heading", {name:"Create project"}).locator("../..");
+  await dialog.getByLabel("Parent directory").fill(projectDirectory);
+  await dialog.getByLabel("Name").fill("Gallery");
+  await dialog.getByRole("button", {name:"Create", exact:true}).click();
+  await page.getByRole("button",{name:action}).click();
+  await page.getByRole("button",{name:"Graph",exact:true}).click();
+  await page.getByTestId(/rf__node-/).filter({hasText:title}).first().dblclick();
+  const launch = page.getByRole("button",{name:"Images: "+title});
+  const panel = page.getByRole("dialog",{name:"Edit images"});
+  const upload = () => panel.locator("input[type=file]").setInputFiles(fileURLToPath(new URL("../public/app-icon.png",import.meta.url)));
+  await expect(launch.locator("svg.lucide-image-off")).toBeVisible();
+  await launch.click();
+  await upload();
+  await expect(panel.getByText("app-icon.png")).toBeVisible();
+  await panel.getByRole("button",{name:"Cancel"}).click();
+  await launch.click();
+  await expect(panel.getByText("Assigned images (0)")).toBeVisible();
+  await expect(panel.locator("input[type=file]")).toBeEnabled();
+  for (const type of ["paste","drop"]) {
+    const consumed = await panel.evaluate((element,{type,data})=>{
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(data), c=>c.charCodeAt(0))],"icon.png",{type:"image/png"}));
+      return !element.dispatchEvent(type==="paste"
+        ? new ClipboardEvent(type,{clipboardData:transfer,bubbles:true,cancelable:true})
+        : new DragEvent(type,{dataTransfer:transfer,bubbles:true,cancelable:true}));
+    },{type,data:readFileSync(new URL("../public/app-icon.png",import.meta.url)).toString("base64")});
+    expect(consumed).toBe(true);
+    await expect(panel.getByText("Assigned images (1)")).toBeVisible();
+    if(type==="paste") await panel.getByTitle("Unlink").click();
+  }
+  await panel.getByTitle("Thumbnail crop").click();
+  await panel.getByRole("slider",{name:"Left"}).press("ArrowRight");
+  await panel.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(panel).toBeHidden();
+  await expectContained(launch);
+  await launch.click();
+  const viewer=page.getByRole("dialog",{name:"View image"});
+  await expect(viewer.locator("img")).toBeVisible();
+  await viewer.getByRole("button",{name:"Images",exact:true}).click();
+  await expect(viewer).toBeHidden();
+  await expect(panel.getByText("Assigned images (1)")).toBeVisible();
+  await panel.getByTitle("Thumbnail crop").click();
+  await expect(panel.getByRole("slider",{name:"Left"})).toHaveValue("0.01");
+  await panel.getByRole("button",{name:"Cancel"}).click();
+  await page.getByRole("button",{name:"Close dialog"}).first().click();
+  const card=page.getByTestId(/rf__node-/).filter({hasText:title}).first();
+  const thumb=card.getByTitle("View image: icon.png");
+  await expect(thumb.locator("img")).toBeVisible();
+  if(title==="Opening Scene"){
+    const header=await card.locator(".narrative-node-title").boundingBox();
+    const cover=await thumb.boundingBox();
+    expect(cover!.width).toBeGreaterThan(cover!.height);
+    expect(cover!.y+cover!.height).toBeLessThanOrEqual(header!.y+header!.height);
+  }
+  const before=await card.boundingBox();
+  await thumb.click();
+  await expect(page.getByRole("dialog",{name:"View image"}).locator("img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(thumb).toBeFocused();
+  expect(await card.boundingBox()).toEqual(before);
+  await expect(launch).toBeHidden();
+  await page.getByRole("button",{name:"Story",exact:true}).click();
+  const story=page.locator(".story-document-workspace");
+  const art=story.getByTitle("View image: icon.png");
+  await expectContained(art);
+  await story.getByTitle("Show illustrations").click();
+  await expect(art).toHaveCount(0);
+  await story.getByTitle("Show illustrations").click();
+  await expect(art).toBeVisible();
+});

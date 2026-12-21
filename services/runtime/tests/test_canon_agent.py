@@ -530,3 +530,34 @@ def test_configured_run_enriches_issues_after_explicit_consent(tmp_path: Path) -
     finally:
         registry.discard(opened.session.session_id)
         registry.close(opened.session.session_id)
+
+
+def test_private_image_never_reaches_provider_body(tmp_path: Path) -> None:
+    """Capture the outgoing JSON after importing actual media into the session."""
+    from base64 import b64encode
+    from services.runtime.stt_runtime.images.commands import Credits, ImportImage
+    from services.runtime.stt_runtime.project_session.image_commands import edit_images
+    from services.runtime.tests.test_project_images import picture
+
+    path = tmp_path / "Illustrated.narrative"
+    import_project_fixture(FIXTURE, path)
+    registry = ProjectSessionRegistry()
+    sid = registry.open(path).session.session_id
+    try:
+        private = "private-portrait-never-send"
+        data = picture()
+        library = edit_images(registry, sid, ImportImage(
+            action="import", revision=0, credits=Credits(name=private),
+        ), data)
+        source = registry.capture_canon_input(sid)
+        evidence = build_evidence_only_payload(
+            source, CanonRuleEngine().evaluate(source), resolve_canon_memory(source, history_revision=1),
+        )
+        transport = _FakeTransport([{"output_text": CanonAgentResponse().model_dump_json()}])
+        profile = CanonProviderProfile(profile_id="local", label="test", provider="openai", api_key="local-only")
+        CanonAgentService(transport).run(profile, "writer-model", evidence, "en")
+        body = json.dumps(transport.requests[0]["body"])
+        for value in (private, library.assets[0].content.sha256, b64encode(data).decode(), "stt.image_library"):
+            assert value not in body
+    finally:
+        registry.close_all()

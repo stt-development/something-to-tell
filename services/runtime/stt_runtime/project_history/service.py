@@ -46,6 +46,14 @@ class ProjectHistoryCoordinator:
         self._undo: list[_HistoryEntry] = []
         self._redo: list[_HistoryEntry] = []
 
+    def retained_metadata(self):
+        """Both sides of a metadata edit can become live again after undo or redo."""
+        for entry in (*self._undo, *self._redo):
+            for patch in (entry.forward_patch, entry.inverse_patch):
+                for operation in patch.operations:
+                    if operation.op == "replace_project_metadata":
+                        yield deepcopy(operation.value)
+
     def summary(self) -> ProjectHistorySummary:
         return ProjectHistorySummary(
             history_revision=self._history_revision,

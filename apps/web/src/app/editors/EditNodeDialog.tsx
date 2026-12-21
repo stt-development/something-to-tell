@@ -1,3 +1,4 @@
+import { EditorThumbnail } from "../images/Gallery";
 import {
 type Node
 } from "@xyflow/react";
@@ -117,7 +118,12 @@ export function EditNodeDialog({
         }}
       >
         {back && <button disabled={changed} type="button" className="text-sm font-semibold text-sky-700" onClick={onClose}>{tr("context.back", {name:back})}</button>}
-        <LabeledInput label={tr("common.label")} onChange={(value) => setDraft((current) => ({ ...current, title: value }))} value={draft.title} />
+        <div className="flex items-start gap-3">
+          <EditorThumbnail kind={node.data.kind} node={node.data.canonicalNodeId ?? node.id} title={node.data.title}/>
+          <div className="min-w-0 flex-1">
+            <LabeledInput label={tr("common.label")} onChange={(value) => setDraft((current) => ({ ...current, title: value }))} value={draft.title} />
+          </div>
+        </div>
         <label className="block text-sm font-semibold text-slate-700">
           {tr("common.type")}
           {node.data.isFrame ? (

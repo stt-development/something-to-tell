@@ -149,6 +149,7 @@ export function createRuntimeTransport(options: RuntimeTransportOptions = {}): R
           "remote_storage.error.remote_commit_unknown", { command_id: channel.pendingCommandId,
             storage_generation: channel.head.storage_generation });
       }
+      if (init?.signal?.aborted) throw error;
       if (observed) {
         observed.noteFailure("remote_storage_unavailable"); publishRemote(observed, sessionId);
         throw new RuntimeApiError("remote_storage_unavailable", "remote_storage_unavailable", 503);
@@ -178,7 +179,9 @@ export function createRuntimeTransport(options: RuntimeTransportOptions = {}): R
     }
     let payload: T;
     try {
-      payload = await decodeJson<T>(response);
+      // Only image reads return bytes. Keep session authorization and remote observation.
+      payload = path.startsWith("/images/") && !init?.method && response.headers.get("content-type")?.startsWith("image/")
+        ? await response.blob() as T : await decodeJson<T>(response);
     } catch (error) {
       if (!channel) {
         if (observed) {

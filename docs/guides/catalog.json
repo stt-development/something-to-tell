@@ -82,6 +82,18 @@
       }
     },
     {
+      "id": "images",
+      "category": "graph",
+      "title": {
+        "en": "Images and portraits",
+        "ru": "Изображения и портреты"
+      },
+      "summary": {
+        "en": "Attach, view, replace and recover artwork.",
+        "ru": "Добавление, просмотр, замена и восстановление иллюстраций."
+      }
+    },
+    {
       "id": "canvas",
       "category": "graph",
       "title": {

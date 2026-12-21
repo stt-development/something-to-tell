@@ -20,6 +20,15 @@ def test_desktop_example_opens_and_stays_deleted(tmp_path, monkeypatch):
     registry = ProjectSessionRegistry()
     opened = registry.open(path)
     try:
+        from services.runtime.stt_runtime.images.storage import LocalOriginals
+
+        library = opened.document.image_library
+        assert {b.role for b in library.bindings} == {"portrait", "icon", "cover"}
+        store = LocalOriginals(path, opened.session.project_id)
+        assert len(library.assets) == 3
+        for asset in library.assets:
+            assert asset.license == "GPL-3.0-or-later"
+            assert store.get(asset.content).startswith(b"\x89PNG")
         assert opened.document.dialogues and opened.document.quests
         assert any(effect.id == "effect-tunnel-ledger" for effect in opened.document.narrative_effects)
     finally:

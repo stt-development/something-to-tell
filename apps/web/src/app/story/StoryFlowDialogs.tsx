@@ -1,3 +1,4 @@
+import { TransitionCondition } from "../shared/ConditionField";
 import type { FlowExit,FlowExitBinding,FlowInvocation } from "@something-to-tell/contracts/composable-story-flow";
 import {
 type Edge,
@@ -229,7 +230,7 @@ export function ContinueFlowDialog({
             <input className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-sm" min={0} onChange={(event) => setTransitionPriority(Number(event.target.value))} type="number" value={transitionPriority} />
           </label>
           <LabeledInput label={tr("common.label")} onChange={setLabel} value={label} />
-          <LabeledInput label={tr("common.condition")} onChange={setCondition} value={condition} />
+          <TransitionCondition name={label || sourceTitle} onChange={setCondition} value={condition} />
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">
             <input checked={isDefault} disabled={transitionKind !== "branch"} onChange={(event) => setIsDefault(event.target.checked)} type="checkbox" />
             {tr("authoring.defaultBranch")}
@@ -296,7 +297,7 @@ export function CallFlowDialog({
         <div className="grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2">
           <LabeledInput label={tr("common.label")} onChange={setLabel} value={label} />
           <label className="block text-sm font-semibold text-slate-700">{tr("common.priority")}<input className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-sm" min={0} onChange={(event) => setRoutePriority(Number(event.target.value))} type="number" value={routePriority} /></label>
-          <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">{tr("common.condition")}<input className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-sm" disabled={isDefault} onChange={(event) => setCondition(event.target.value)} value={condition} /></label>
+          <TransitionCondition name={label} className="sm:col-span-2" disabled={isDefault} onChange={setCondition} value={condition} />
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 sm:col-span-2"><input checked={isDefault} onChange={(event) => { setIsDefault(event.target.checked); if (event.target.checked) setCondition(""); }} type="checkbox" />{tr("common.default")}</label>
         </div>
         {!priorityValid ? <p className="text-xs font-semibold text-amber-700">{tr("flow.priorityInvalid")}</p> : null}
@@ -578,7 +579,7 @@ export function OutcomeFlowDialog({
         {mode === "direct" ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-semibold text-slate-700">{tr("flow.transitionType")}<select className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" onChange={(event) => setKind(event.target.value as FlowTransitionDraft["kind"])} value={kind}><option value="next">{tr("flow.next")}</option><option value="branch">{tr("flow.branch")}</option><option value="optional">{tr("flow.optional")}</option><option value="return">{tr("flow.return")}</option></select></label>
-            <label className="block text-sm font-semibold text-slate-700">{tr("common.condition")}<input className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onChange={(event) => setCondition(event.target.value)} placeholder={tr("common.optional")} value={condition} /></label>
+            <TransitionCondition name={label} onChange={setCondition} value={condition} />
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -589,7 +590,7 @@ export function OutcomeFlowDialog({
             )}
             <label className="block text-sm font-semibold text-slate-700">{tr("common.label")}<input className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onChange={(event) => setLabel(event.target.value)} value={label} /></label>
             <label className="block text-sm font-semibold text-slate-700">{tr("common.priority")}<input className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" min={0} onChange={(event) => setPriority(Number(event.target.value))} type="number" value={priority} /></label>
-            <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">{tr("common.condition")}<input className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" disabled={isDefault} onChange={(event) => setCondition(event.target.value)} placeholder={tr("common.optional")} value={condition} /></label>
+            <TransitionCondition name={label} className="sm:col-span-2" disabled={isDefault} onChange={setCondition} value={condition} />
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 sm:col-span-2"><input checked={isDefault} onChange={(event) => { setIsDefault(event.target.checked); if (event.target.checked) setCondition(""); }} type="checkbox" />{tr("common.default")}</label>
             {existingInvocation && mode === "existing" && targetFlowId === existingInvocation.target_flow_id ? <p className="text-xs text-teal-700 sm:col-span-2">{tr("flow.reuseOutcomeCall")}</p> : null}
             {duplicateName ? <p className="text-xs font-semibold text-amber-700 sm:col-span-2">{tr("flow.duplicateFlowName")}</p> : null}

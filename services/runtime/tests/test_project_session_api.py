@@ -873,7 +873,7 @@ def test_discard_upgrades_a_checkpoint_from_an_older_database_revision(
         ]
         with sqlite3.connect(project_path / "project.sqlite") as connection:
             assert connection.execute("select version_num from alembic_version").fetchone() == (
-                "20261022_0012",
+                "20261220_0013",
             )
             tables = {
                 row[0]

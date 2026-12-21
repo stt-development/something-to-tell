@@ -1,3 +1,4 @@
+import { EditorThumbnail } from "../images/Gallery";
 import { DraftPlaytest } from "../shared/DraftPlaytest";
 import { ConditionField } from "../shared/ConditionField";
 import { QuestMap } from "./QuestMap";
@@ -239,6 +240,7 @@ export function QuestEditorDialog({
         </div>
         <div className={list ? "authoring-columns" : "grid gap-4 md:grid-cols-[300px_minmax(0,1fr)]"}>
         <div className={list ? "authoring-rail space-y-3" : "space-y-3 md:max-h-[calc(100dvh-11rem)] md:overflow-y-auto md:pr-3"}>
+        <EditorThumbnail kind="Quest" node={node.data.canonicalNodeId ?? node.id} title={node.data.title}/>
         {list && draft.stages.length > 0 && <nav aria-label={tr("quest.stages")} className="border-b pb-3">
           <h3 className="mb-2 text-sm font-semibold">{tr("quest.stages")}</h3>
           <div className="max-h-48 overflow-auto">
@@ -350,6 +352,8 @@ export function QuestEditorDialog({
                 <article className={`rounded-md border border-slate-200 bg-slate-50/60 p-4 aria-[current=true]:ring-2 aria-[current=true]:ring-teal-500 ${canonFocusMatches(canonFocus ?? null, stage.id) ? "canon-specialized-owner-target" : ""}`} data-canon-issue-target={canonFocusMatches(canonFocus ?? null, stage.id) || undefined} aria-current={selected === stage.id || undefined} data-canon-owner-id={stage.id} key={stage.id} tabIndex={-1}>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
+                      {persistedStages.has(stage.id) && <EditorThumbnail kind="Quest" node={node.data.canonicalNodeId ?? node.id}
+                        stage={stage.id} title={stage.title}/>}
                       <span className="text-xs font-bold uppercase text-slate-500">{tr("quest.stageNumber", { count: stageIndex + 1 })}</span>
                       {canonFocusMatches(canonFocus ?? null, stage.id) ? <CanonDiagnosticMarker focus={canonFocus!} /> : null}
                       <label className="inline-flex items-center gap-1 text-xs text-slate-600">

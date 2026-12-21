@@ -17,6 +17,20 @@ export function gateFixture() {
     { ...permit, id: "answer-persuade", text: "Persuade Ilya", condition: "" },
     { id: "answer-leave", text: "Walk away", condition: "", next_element_id: null });
   turns.find(t => t.id === "line-ilya-concedes").text = "Go ahead. Take the ledger with you.";
+  // Full Playback starts from authored state, not the editor's temporary flags.
+  const inspection = data.flow_transitions.find(t => t.id === "flow-transition-opening-dialogue");
+  const collect = { ...inspection, id: "flow-transition-collect-permit", priority: 1,
+    kind: "optional", label: "Collect a permit before inspection", is_default: false };
+  data.flow_transitions.push(collect);
+  data.flow_transitions.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const grant = { ...data.narrative_effects[0], id: "effect-collect-permit", operation: "set_flag",
+    payload: { flag: "permit" }, explanation: "Mara collects a harbor permit before meeting Ilya." };
+  data.narrative_effects.push(grant);
+  data.narrative_effect_bindings.push({ ...data.narrative_effect_bindings[0],
+    id: "binding-collect-permit", effect_id: grant.id, owner_kind: "flow_transition",
+    owner_id: collect.id, context_node_id: null, application_order: 0 });
+  data.expected_validation.narrative_effect_count++;
+  data.expected_validation.narrative_effect_binding_count++;
   const quest = data.quests.find(q => q.node_id === "node-smuggler-route").document;
   const entrance = quest.stages.find(s => s.id === quest.entry_stage_id);
   entrance.branches.push({ id: "branch-tunnel", label: "Take the tunnel", condition: "flags.map", target_stage_id: null });

@@ -127,6 +127,7 @@ AUTHORING_HISTORY_COMMANDS = {**CORE_HISTORY_COMMANDS, **NARRATIVE_HISTORY_COMMA
 # These routes use the project-session service because they coordinate changes
 # that span a patch, audit record, or portable manifest checkpoint.
 DIRECT_HISTORY_COMMANDS: dict[str, tuple[str, str]] = {
+    "change_project_images": ("image_command", "history.command.image"),
     "apply_engine_tag_registry_command": (
         "engine_tag_command",
         "history.command.engineTag",

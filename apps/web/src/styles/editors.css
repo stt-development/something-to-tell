@@ -424,3 +424,16 @@
   .authoring-body .grid > * { grid-column: auto; }
   .authoring-body .flex { flex-wrap: wrap; }
 }
+
+/* The same row lives in narrow inspectors and full-width transition forms. */
+.visual-operand {
+  container-type: inline-size;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.15fr);
+}
+
+.visual-operand > label { min-width: 0; }
+@container (max-width: 304px) {
+  .visual-operand > label { grid-column: 1 / -1; }
+}

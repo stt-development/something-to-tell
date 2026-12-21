@@ -1,3 +1,5 @@
+import { TransitionCondition } from "../shared/ConditionField";
+import { StoryImage, StoryImages } from "../images/StoryImages";
 import type { NarrativeEffectOwnerRef } from "@something-to-tell/contracts/narrative-state";
 import {
 type Node
@@ -73,6 +75,7 @@ export function StoryDocumentView({
   });
   return (
     <section aria-label={tr("story.document")} className="story-document-workspace" data-temporal-effect-count={effectProjection.effects.length} style={{ left: leftOffset }}>
+      <StoryImages>
       <div className="story-document">
         <header className="story-document-header">
           <span>{tr("story.flowKind", { kind: flow ? tr(`flow.${flow.flow.kind}` as keyof typeof import("../../localization/catalogs").enCatalog) : tr("workspace.story") })}</span>
@@ -138,6 +141,7 @@ export function StoryDocumentView({
           </aside>
         ) : null}
       </div>
+      </StoryImages>
     </section>
   );
 }
@@ -292,7 +296,7 @@ export function StoryDocumentBeat({
           setEditingTransition(false);
         }}>
           <LabeledInput label={tr("flow.transitionLabel")} onChange={setTransitionLabel} value={transitionLabel} />
-          <LabeledInput label={tr("common.condition")} onChange={setCondition} value={condition} />
+          <TransitionCondition name={transitionLabel || section.node.data.title} onChange={setCondition} value={condition} />
           <button className="story-inline-save" type="submit">{tr("authoring.saveTransition")}</button>
         </form>
       ) : null}
@@ -326,6 +330,7 @@ export function StoryDocumentBeat({
           ) : (
             <>
               <h3>{section.node.data.title}</h3>
+              <StoryImage node={canonicalNodeId}/>
               <p className="story-beat-summary">{section.node.data.summary || tr("authoring.noDescription")}</p>
               <StoryTypeDetails section={section} canonicalNodes={canonicalNodes} effectProjection={effectProjection} node={section.node} onOpenEffectOwner={onOpenEffectOwner} />
             </>
@@ -357,10 +362,13 @@ export function StoryTypeDetails({ section, canonicalNodes, effectProjection, no
   if (data.kind === "Dialogue" && data.dialogueDocument) {
     return (
       <div className="story-dialogue-lines">
-        {data.dialogueDocument.elements.map((element) => {
+        {data.dialogueDocument.elements.map((element,index,rows) => {
+          const previous=rows[index-1];
           const elementEffects = temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "dialogue_element", owner_id: element.id, context_node_id: contextNodeId });
           return element.kind === "line" ? (
             <div className="story-specialized-step" key={element.id}>
+              {(previous?.kind!=="line" || previous.speaker_node_id!==element.speaker_node_id) &&
+                <StoryImage node={element.speaker_node_id} portrait/>}
               <CopyRow section={section} field={{ kind: "line", elementId: element.id }}>
                 <p className="story-dialogue-line"><strong>{canonicalNodes.get(element.speaker_node_id)?.data.title ?? tr("story.unknownSpeaker")}</strong>{" "}<span>{element.text}</span></p>
               </CopyRow>
@@ -391,6 +399,7 @@ export function StoryTypeDetails({ section, canonicalNodes, effectProjection, no
         </CopyRow>
         <ol>{data.questDocument.stages.map(stage => (
           <li key={stage.id}>
+            <StoryImage node={contextNodeId} stage={stage.id}/>
             <CopyRow section={section} field={{ kind: "stage", stageId: stage.id }}>
               <strong>{stage.title}</strong>
               {stage.description && <span>{stage.description}</span>}

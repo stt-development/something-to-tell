@@ -124,3 +124,31 @@ describe("Narrative effect editor", () => {
     ]));
   });
 });
+
+it("selects existing flags and validates a new name before attaching it", async () => {
+  const client = persistence();
+  const state = await client.getNarrativeStateSnapshot("project-1");
+  state.effects.push({ effect_version:1, id:"flag", project_id:"project-1", operation:"set_flag",
+    payload:{flag:"permit"}, repeat_policy:"once", explanation:"Permit" });
+  render(<NarrativeEffectEditor nodes={nodes} owner={{owner_version:1,owner_kind:"node_entry",owner_id:"character-mara"}}
+    persistence={client} projectId="project-1"/>);
+  fireEvent.click(screen.getByRole("button",{name:"State effects"}));
+  await screen.findByText("No state changes at this step.");
+  const choose=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  choose("Action","set_flag");
+  choose("Readable explanation","Pass");
+  choose("Flag","flag:permit");
+  const save=screen.getByRole("button",{name:"Add effect"});
+  expect(save).toBeEnabled();
+  expect(screen.queryByLabelText("New flag name")).toBeNull();
+  choose("Flag","new");
+  for (const invalid of ["permit","flags.pass","invalid name"]) {
+    choose("New flag name",invalid);
+    expect(save).toBeDisabled();
+  }
+  choose("New flag name","gate_pass");
+  expect(client.createNarrativeEffect).not.toHaveBeenCalled();
+  fireEvent.click(save);
+  await waitFor(()=>expect(client.createNarrativeEffect).toHaveBeenCalledWith("project-1",
+    expect.objectContaining({operation:"set_flag",payload:{flag:"gate_pass"}})));
+});

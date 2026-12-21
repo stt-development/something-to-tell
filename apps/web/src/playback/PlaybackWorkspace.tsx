@@ -58,6 +58,9 @@ export type PlaybackSelection =
   | { id: string; kind: "dialogue" };
 
 interface PlaybackWorkspaceProps {
+  artwork?: ReactNode;
+  portrait?: (id:string)=>ReactNode;
+  itemIcon?: (path:string)=>ReactNode;
   headerActions?: ReactNode;
   announcement: string;
   busy: boolean;
@@ -96,6 +99,7 @@ const SLIDE_META: Record<string, { color: string; Icon: LucideIcon }> = {
 
 /** Renders one transient, runtime-driven author playtest above canvas modes. */
 export function PlaybackWorkspace({
+  artwork, portrait, itemIcon,
   headerActions,
   announcement,
   busy,
@@ -231,6 +235,7 @@ export function PlaybackWorkspace({
             className="playback-slide"
             style={{ "--playback-kind-color": slideMeta(currentStep.node_kind).color } as CSSProperties}
           >
+            {artwork}
             <SlideHeading
               node={node}
               onOpenSource={onOpenSource}
@@ -239,12 +244,13 @@ export function PlaybackWorkspace({
               stepTitle={currentStep.title}
             />
             <PlaybackSlideContent
+              portrait={portrait}
               dialogue={currentStep.dialogue}
               node={node}
               nodeLabels={nodeLabels}
               stepKind={currentStep.node_kind}
             />
-            {latestChanges.length ? <StateChangeSummary changes={latestChanges} /> : null}
+            {latestChanges.length ? <StateChangeSummary itemIcon={itemIcon} changes={latestChanges} /> : null}
             {session.status === "ended" ? (
               <div className="playback-ending" role="status">
                 <CheckCircle2 size={19} aria-hidden="true" />
@@ -402,11 +408,13 @@ function PlaybackSourceActions({
 
 /** Projects canonical type-specific fields without copying them into the session. */
 export function PlaybackSlideContent({
+  portrait,
   dialogue,
   node,
   nodeLabels = {},
   stepKind
 }: {
+  portrait?: (id:string)=>ReactNode;
   dialogue?: PlaybackDialogueStep | null;
   node: Node<NarrativeNodeData> | null;
   nodeLabels?: Record<string, string>;
@@ -422,6 +430,7 @@ export function PlaybackSlideContent({
         <strong>{dialogue?.complete ? tr("playback.dialogueOutcome") : dialogue?.prompt || tr("node.dialogue")}</strong>
         {dialogue?.turns.map((turn) => "line_version" in turn ? (
           <p key={turn.element_id}>
+            {portrait?.(turn.speaker_node_id)}
             <span>{nodeLabels[turn.speaker_node_id] ?? turn.speaker_node_id}</span>
             {turn.text}
           </p>
@@ -824,13 +833,14 @@ function PlaybackFactList({
   );
 }
 
-function StateChangeSummary({ changes }: { changes: PlaybackStateChange[] }) {
+function StateChangeSummary({ changes, itemIcon }: { itemIcon?:(path:string)=>ReactNode; changes: PlaybackStateChange[] }) {
   return (
     <section aria-label={tr("playback.latestChanges")} aria-live="polite" className="playback-state-changes">
       <span>{tr("playback.stateChanged")}</span>
       {changes.map((change) => (
         <div key={change.effect_id}>
           <strong>{change.explanation}</strong>
+          {itemIcon?.(change.path)}
           <small>{change.path}: {formatStateValue(change.before)} → {formatStateValue(change.after)}</small>
         </div>
       ))}

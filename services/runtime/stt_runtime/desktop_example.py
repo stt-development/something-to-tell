@@ -20,7 +20,7 @@ def install_example(directory: Path) -> None:
             # Only expose a complete, closed SQLite project to catalog readers.
             with TemporaryDirectory(dir=directory, prefix=".gate-") as staging:
                 project = Path(staging) / target.name
-                import_project_fixture(EXAMPLE, project)
+                import_project_fixture(EXAMPLE, project, gate_art=True)
                 project.rename(target)
         marker.touch(exist_ok=False)
     except Exception as error:
