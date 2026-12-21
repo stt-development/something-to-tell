@@ -4,7 +4,10 @@ import { parseGuide } from "./guideMarkdown";
 
 describe("packaged user guide catalog", () => {
   it("loads every allowed topic in EN/RU with unique ids, complete metadata and valid internal links", async () => {
-    expect(new Set(guideArticles.map(article => article.id)).size).toBe(19);
+    // New topics must ship in both languages without invalidating the uniqueness check.
+    const ids = guideArticles.map(article => article.id);
+    expect(ids).toContain("images");
+    expect(new Set(ids).size).toBe(ids.length);
     for (const article of guideArticles) {
       expect(guideCategories.some(category => category.id === article.category)).toBe(true);
       for (const locale of ["en", "ru"] as const) {
@@ -29,7 +32,9 @@ describe("packaged user guide catalog", () => {
 
   it("searches localized body text and metadata without a project", async () => {
     expect(guideLocale("ru-RU")).toBe("ru"); expect(guideLocale("en-US")).toBe("en");
-    expect(await searchGuides("", "en")).toHaveLength(19);
+    for (const locale of ["en", "ru"] as const) {
+      expect(await searchGuides("", locale)).toEqual(guideArticles);
+    }
     expect((await searchGuides("guard agrees", "en")).map(article => article.id)).toContain("narrative-state");
     expect((await searchGuides("переподключения", "ru")).map(article => article.id)).toContain("storage-recovery");
     expect(await searchGuides("zzzz-no-such-text", "ru")).toEqual([]);
