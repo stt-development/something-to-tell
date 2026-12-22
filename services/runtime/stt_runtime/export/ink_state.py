@@ -32,7 +32,8 @@ def condition(node) -> str:
     if isinstance(node, ExecutableConditionStateV1):
         return variable(node.path)
     if isinstance(node, ExecutableConditionUnaryV1):
-        return f"not ({condition(node.operand)})"
+        # Ink parses a parenthesized bare variable as a list literal.
+        return f"(not {condition(node.operand)})"
     operators = {
         "and": "and", "or": "or", "eq": "==", "ne": "!=", "lt": "<",
         "lte": "<=", "gt": ">", "gte": ">=",

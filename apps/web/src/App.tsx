@@ -1,3 +1,5 @@
+import { ruleAuthoring } from "./app/shared/ruleAuthoring";
+import { RuleAtStep, RuleAuthoringSource } from "./app/shared/RuleAtStep";
 import { OwnerImage, WorkspaceImages } from "./app/images/WorkspaceImages";
 import { PlaybackImages, transferredItem } from "./app/images/PlaybackImages";
 import type {
@@ -267,6 +269,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     : null;
   /** Keeps every domain editor on the same runtime-owned temporal state boundary. */
   const renderNarrativeEffects = (owner: NarrativeEffectOwnerRef) => (
+    <>
     <NarrativeEffectEditor
       canonFocus={focusedTemporalOwner && narrativeOwnerKey(focusedTemporalOwner) === narrativeOwnerKey(owner) ? canonDiagnosticFocus : null}
       nodes={nodes}
@@ -275,6 +278,8 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
       persistence={runtimePersistence}
       projectId={activeProjectId}
     />
+    {activeStoryFlow && <RuleAtStep flowId={activeStoryFlow.flow.id} owner={owner}/>}
+    </>
   );
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? projects[0];
   const activeProjectName = activeProject?.name ?? "";
@@ -288,6 +293,25 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     ?? visibleStoryFlows[0]
     ?? null;
   const workspaceMode = storedWorkspacePreference.mode;
+  const rules = useMemo(() => {
+    const edit = runtimePersistence.editRuleBinding;
+    if (!activeSessionId || !projectHistory || !edit || narrativeStateSnapshot?.project_id !== activeProjectId) return null;
+    return ruleAuthoring({ project: activeProjectId, revision: projectHistory.history_revision, nodes,
+      bindings: narrativeStateSnapshot.rule_bindings ?? [], flows: projectStoryFlows, edit,
+      publish(bindings, shared) {
+        if (useGraphStore.getState().activeSessionId !== activeSessionId) return;
+        setNarrativeStateSnapshot(current => current && { ...current, rule_bindings: bindings });
+        if (shared) useGraphStore.setState(state => {
+          const graph = state.graphs[activeProjectId];
+          if (!graph) return state;
+          // Mirror only the accepted field; reloading the project would discard the caller's draft.
+          const nodes = graph.nodes.map(node => (node.data.canonicalNodeId ?? node.id) === shared.id
+            ? { ...node, data: { ...node.data, narrativeRule: shared.rule } } : node);
+          return { graphs: { ...state.graphs, [activeProjectId]: { ...graph, nodes } } };
+        });
+      }
+    });
+  }, [activeProjectId,activeSessionId,narrativeStateSnapshot,nodes,projectHistory,projectStoryFlows,runtimePersistence,setNarrativeStateSnapshot]);
   const fitViewCanvas = useCanvasFitView(NODE_DOM_VIRTUALIZATION_ENABLED && workspaceMode === "relationships");
   useEffect(() => setSelectedTemporalOwner(null), [activeProjectId, workspaceMode]);
   useEffect(() => {
@@ -1660,7 +1684,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     );
   }
 
-  return <>{sessionLifecycle}<AppWorkspaceView {...{
+  return <RuleAuthoringSource.Provider value={rules}>{sessionLifecycle}<AppWorkspaceView {...{
     acceptProgressionMigration, activeProject, activeProjectId, activeProjectManifest, activeProjectSession, activeSessionId,
     activeStoryFlow, addFactionMember, addFrameAt, addLinkedInstance, addNodeAt, alternatePanGestureRef, applyStyleRewriteApproval,
     analysisHeaderButtonRef, analyzeScene, archiveStoryFlow, beginFlowConnection, boundarySceneId, cancelCanonCheck,
@@ -1706,5 +1730,5 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     totalNodeCount, undoButtonRef, updateDialogueDocument, updateEdge, updateNode, updateQuestDocument,
     updateStoryTransition, updateWorkspacePreference, verifyApprovedImpactResolution, verifyApprovedImpactResolutionCanon, visibleNodes, visibleStoryFlows,
     workspaceMode, sceneTextImportEnabled
-  }} /></>;
+  }} /></RuleAuthoringSource.Provider>;
 }

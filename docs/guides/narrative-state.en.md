@@ -47,8 +47,75 @@ the `permit` flag with the Sealed Ledger in inventory using **All conditions (AN
 Use **Any condition (OR)** if either one is enough. You can also check whether
 a node was visited or a quest reached a particular status.
 
+For a locked gate, select **All conditions (AND)**. Choose the key and Mara
+as its holder, then add the Find Key quest with status Completed. In the
+preview, try another holder to see which check fails. For a route that
+depends on a previous answer, choose the dialogue and the specific reply.
+
 Use **Expression** for rules that cannot be shown as dropdowns. Switching
 modes alone does not rewrite a rule. Preview values are never saved.
+
+## Save a reusable condition
+
+Open a Requirement node and choose **Configure condition**. Build the check,
+choose **Apply condition**, then **Save** the node. **Cancel** inside the
+builder discards only the pending check. The description stays separate.
+Saving a condition does not automatically block a route.
+
+## Preview ordered consequences
+
+Open an Outcome node and choose **Add step** under **Ordered consequences**.
+For example, transfer the key from Mara to the guard, set the gate flag, then
+mark the quest completed. Give each step a short explanation. Use the up and
+down arrows to change the order.
+
+Choose the flow whose starting state you want to test, then **Preview**.
+If a transfer fails, check the expected holder on the highlighted step.
+No partial changes are applied. **Save** stores the list on this node;
+it does not change item ownership or automatically run the steps in Playback.
+
+## Use one rule at several steps
+
+1. Save a Requirement or Outcome as described above. Select the intended
+   flow and open a saved step. On a transition, choose **Edit Story Flow transition**.
+2. Under **Condition for this step** or **Consequences for this step**,
+   select a rule, choose **Link rule** and confirm. Repeat on another step.
+   Linking is a separate change with its own Undo. A default route cannot
+   have a condition. For a quest, use a branch with an outgoing flow transition.
+3. Choose **Edit shared rule** to review every affected step. Apply the
+   condition or save the actions to update all uses. Cancel to leave them alone.
+4. To change one use only, choose **Make rule independent**, confirm, then
+   **Edit local rule**. **Unlink rule** removes that use, not the original
+   node or the step's inline actions. Unlink or detach before clearing a rule.
+
+In Project Aurora · Gate, open **Harbor Inspection**, expand **Outgoing
+transitions** and select **Embargo disproved**. Edit the transition.
+**Ledger Acquired** is also required by **Present the ledger**. In Playback
+try **Begin inspection**, **Persuade Ilya**, then **Present the ledger** and
+**Embargo disproved**. Check **State** for `route_open`. If a step is blocked,
+check both the inline condition and the linked rule. If the editor shows no
+available step, save it and check which flow is selected.
+
+In Playtest, starting at a later line or stage skips the node's entry checks
+and actions, not the selected branch's own rules. Start at the beginning to
+verify the complete sequence.
+
+## Inspect an event
+
+Open the event and save any text edits before following a link. Participants
+and locations describe the scene; a relationship alone never changes state.
+Open **Incoming routes and their conditions** to inspect one approach in Flow.
+For example, require a permit on the dock route but leave the tunnel open.
+Use the entry effects for changes on every arrival, and **Outgoing transitions**
+to select an existing continuation rather than drawing a second route.
+
+## Read a rule without leaving the story
+
+In Story, select the check beside a reply, branch or transition to read its
+requirement. This describes what the story allows, not a result from a run.
+For example, in Aurora choose **Begin inspection** without collecting the permit
+in Playback. Open the check under **Show the permit** to see why it failed.
+Close it or press Escape to return to the same reply without advancing the story.
 
 ## Test a blocked action
 
@@ -57,3 +124,13 @@ actual values. A transfer expecting the wrong previous holder is blocked; fix
 the earlier transfer, its order or the expected holder in the authoring editor.
 Use **Open source** where offered. After editing, restart Playback to retest.
 Back restores the earlier test state; Restart returns to the initial situation.
+
+## Exporting the gate
+
+Select the flow containing the gate. JSON and YAML include the bound rule and
+the nodes it reads, even when they are not flow members. A detached rule travels
+inside its binding. For Ink and Yarn, try a route with `not flags.alarm` and a
+shared guard `flags.permit`: both must pass. A per-visit flag action follows
+inline actions. Entry checks, atomic quest choices, one-time actions and
+item transfers cannot be lowered safely as reusable rules. Choose JSON or YAML
+instead. If a dialogue is shared across flows, export one flow at a time.

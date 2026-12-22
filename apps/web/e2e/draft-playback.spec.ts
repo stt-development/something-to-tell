@@ -16,6 +16,18 @@ for (const quest of [false, true]) {
     });
     await editor.getByRole("button", { name: "Playtest" }).click();
     const panel = page.getByRole("dialog", { name: "Playtest" });
+    const from = panel.getByLabel("Start from");
+    const initial = await from.inputValue();
+    const notice = panel.getByText(/skips node entry checks and effects/);
+    await expect(notice).toHaveCount(0);
+    await from.selectOption({index:1});
+    await expect(notice).toBeVisible();
+    await panel.getByRole("button", { name: "Start playtest" }).click();
+    await expect(panel.getByRole("button", { name: "Restart" })).toBeVisible();
+    await expect(notice).toBeVisible();
+    await panel.getByRole("button", { name: "Restart" }).click();
+    await from.selectOption(initial);
+    await expect(notice).toHaveCount(0);
     const prepared = page.waitForResponse(r => r.url().endsWith("/playback/prepare") && r.request().method() === "POST");
     await panel.getByRole("button", { name: "Start playtest" }).click();
     const result = await (await prepared).json();

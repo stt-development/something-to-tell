@@ -1,5 +1,6 @@
 /** Versioned wire and pipeline contracts for deterministic Phase 8 exports. */
 
+import type { NarrativeEffectOwnerRef } from "./narrativeState";
 import type {
   EngineTagOwnerV1,
   EngineTagProjectionDiagnosticV1,
@@ -131,7 +132,16 @@ export interface ExportProjectV1 {
   extensions: ExportPortableExtensionsV1;
 }
 
+/** Portable authored steps may omit defaults supplied at execution. */
+type RuleStep<T> = T extends ExportNarrativeEffectV1
+  ? Omit<T, "effect_version" | "repeat_policy"> & Partial<Pick<T, "effect_version" | "repeat_policy">>
+  : never;
+export type ExportRuleV1 =
+  | { version: 1; kind: "Condition"; expression: string; clause_ids: string[] }
+  | { version: 1; kind: "Consequence"; steps: RuleStep<ExportNarrativeEffectV1>[] };
+
 export interface ExportNodeV1 {
+  rule?: ExportRuleV1;
   node_version: typeof EXPORT_CONTRACT_VERSION;
   id: string;
   type: string;
@@ -336,6 +346,14 @@ export interface ExportNarrativeEffectBindingV1 {
 }
 
 export interface ExportNarrativeStateV1 {
+  rule_bindings?: Array<{
+    id: string;
+    kind: ExportRuleV1["kind"];
+    flow_id: string;
+    owner: Omit<NarrativeEffectOwnerRef, "context_node_id"> & { context_node_id: string | null };
+    definition_id: string | null;
+    local_rule: ExportRuleV1 | null;
+  }>;
   narrative_state_version: typeof EXPORT_CONTRACT_VERSION;
   initial_states: ExportFlowInitialStateV1[];
   effects: ExportNarrativeEffectV1[];

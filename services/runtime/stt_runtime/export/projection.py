@@ -44,6 +44,9 @@ from ..schemas.export import (
     ExportStoryFlowsV1,
 )
 from ..schemas.project_document import ProjectDocument
+from ..schemas.narrative_rules import RULE_KEY
+from ..schemas.rule_bindings import RuleBindings
+from ..schemas.rule_usage import parent_ids, usages
 
 _SUPPORTED_NODE_TYPES = {
     "Character", "Quest", "Scene", "Lore", "Location", "Dialogue",
@@ -66,6 +69,7 @@ class _Scope:
     exit_ids: set[str] = field(default_factory=set)
     exit_binding_ids: set[str] = field(default_factory=set)
     initial_state_ids: set[str] = field(default_factory=set)
+    rule_ids: set[str] = field(default_factory=set)
     effect_ids: set[str] = field(default_factory=set)
     effect_binding_ids: set[str] = field(default_factory=set)
 
@@ -87,6 +91,9 @@ class ExportProjectionService:
         scope = self._whole_scope(document) if options.scope == "whole_project" else (
             self._selected_scope(document, options.story_flow_ids, diagnostics)
         )
+        self._include_rules(document, scope, diagnostics)
+        if options.scope != "whole_project":
+            self._include_relationships(document, scope, diagnostics)
         self._bound_scope(scope, diagnostics, document.manifest.project_id)
         placement_containers = self._placement_containers(document)
 
@@ -279,8 +286,44 @@ class ExportProjectionService:
         self._expand_node_closure(document, scope, diagnostics)
         self._include_effects(document, scope, diagnostics)
         self._expand_node_closure(document, scope, diagnostics)
-        self._include_relationships(document, scope, diagnostics)
         return scope
+
+    def _include_rules(self, document, scope, diagnostics):
+        """Collect shared definitions by selected flow, then close over typed inputs."""
+        sources = list(usages(document))
+        if not sources:
+            return
+        types = {node.id: node.type for node in document.nodes}
+        parents = parent_ids(document)
+        pending = {}
+        for source in sources:
+            selected = [use for use in source.consumers if use.flow_id in scope.flow_ids]
+            scope.rule_ids.update(use.id for use in selected)
+            if source.definition:
+                pending[source.definition] = source
+                if selected:
+                    scope.node_ids.add(source.definition)
+            elif selected:
+                pending[None, selected[0].id] = source
+
+        while pending:
+            before = len(scope.node_ids)
+            for key, source in list(pending.items()):
+                if source.definition and source.definition not in scope.node_ids:
+                    continue
+                del pending[key]
+                for ref in source.references:
+                    if (ref.node not in types or (ref.kinds and types[ref.node] not in ref.kinds)
+                            or (ref.option is not None and (ref.node, "dialogue_option", ref.option) not in parents)):
+                        self._diagnose(diagnostics, "export.rule.invalid-reference", "error",
+                                       "export.diagnostic.missing-reference", "node",
+                                       source.definition or source.consumers[0].owner.context_node_id or ref.node,
+                                       {"reference_type": "rule", "part": ref.part})
+                    else:
+                        scope.node_ids.add(ref.node)
+            if before == len(scope.node_ids):
+                break
+            self._expand_node_closure(document, scope, diagnostics)
 
     def _include_flow_records(
         self,
@@ -490,6 +533,7 @@ class ExportProjectionService:
             id=node.id,
             type=node.type,
             title=node.title,
+            rule=metadata.get(RULE_KEY),
             summary=node.summary,
             body=node.body,
             status=node.status,
@@ -608,6 +652,8 @@ class ExportProjectionService:
     @staticmethod
     def _project_narrative_state(document: ProjectDocument, scope: _Scope) -> ExportNarrativeStateV1:
         return ExportNarrativeStateV1(
+            rule_bindings=ExportProjectionService._selected(
+                RuleBindings.read(document.project_metadata).bindings, scope.rule_ids),
             initial_states=[
                 ExportFlowInitialStateV1.model_validate(
                     item.model_dump(exclude={"project_id", "created_at", "updated_at"})
@@ -774,7 +820,7 @@ class ExportProjectionService:
             "flow_exit_binding_count": len(flows.exit_bindings),
             "initial_state_count": len(state.initial_states),
             "narrative_effect_count": len(state.effects),
-            "narrative_effect_binding_count": len(state.bindings),
+            "narrative_effect_binding_count": len(state.bindings) + len(state.rule_bindings),
             "engine_tag_count": len(projection.engine_tags.entries),
         }
         return ExportInventoryV1(
@@ -798,7 +844,7 @@ class ExportProjectionService:
             len(flows.definitions), len(flows.memberships), len(flows.transitions),
             len(flows.scene_boundaries), len(flows.invocations), len(flows.exits),
             len(flows.exit_bindings), len(state.initial_states), len(state.effects),
-            len(state.bindings),
+            len(state.bindings), len(state.rule_bindings),
         ))
 
     def _bound_scope(
@@ -814,7 +860,7 @@ class ExportProjectionService:
         for field_name in (
             "node_ids", "relationship_ids", "flow_ids", "membership_ids",
             "transition_ids", "boundary_ids", "invocation_ids", "exit_ids",
-            "exit_binding_ids", "initial_state_ids", "effect_ids", "effect_binding_ids",
+            "exit_binding_ids", "initial_state_ids", "effect_ids", "effect_binding_ids", "rule_ids",
         ):
             values = sorted(getattr(scope, field_name))
             retained = values[:remaining]

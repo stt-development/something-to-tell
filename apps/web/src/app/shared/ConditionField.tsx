@@ -5,10 +5,12 @@ import type { NarrativeNodeData } from "../../types";
 import type { RuntimePlaybackPersistence } from "../../runtime/apiTypes";
 import type { ConditionPreview, EditableCondition, PlaybackConditionResult } from "../../playback/contracts";
 import { tr } from "../../localization/i18n";
-import { VisualOperand, type Choices } from "./VisualOperand";
-import { canRepresent, checks, complete, statuses, types, visualObjects } from "./visualCondition";
+import { ruleChoices, testHolder, withTestHolder, type Choices } from "./ruleChoices";
+import { UnmetChecks } from "./UnmetChecks";
+import { VisualOperand } from "./VisualOperand";
+import { canRepresent, checks, complete, statuses, types } from "./visualCondition";
 import { SelectionDetails } from "./SelectionDetails";
-import { blankOperand, expressionFor, pathsFor, suggestOperands, temporaryState } from "./conditionDraft";
+import { blankOperand, expressionFor, pathsFor, replyIds, suggestOperands, temporaryState } from "./conditionDraft";
 
 export const ConditionSource = createContext<{
   flags?: string[];
@@ -117,16 +119,17 @@ function Explanation({ result, raw, nested }: { result: PlaybackConditionResult;
   </div>;
 }
 
-export function ConditionBuilder({ value, onChange }: Field) {
+type Definition = NonNullable<ConditionPreview["rule"]>;
+type Builder = { requireValue?: boolean } & ((Field & { previous?: never; applyRule?: never })
+  | { value: string; onChange?: never; previous: Definition | null; applyRule: (rule: Definition | null) => void });
+
+export function ConditionBuilder({ value, onChange, previous, applyRule, requireValue }: Builder) {
   const { nodes, preview, flags = [] } = useContext(ConditionSource);
   const [raw, setRaw] = useState(false);
   const [source, setSource] = useState(value);
   const list = useId();
   const suggestions = useMemo(() => suggestOperands(nodes), [nodes]);
-  const choices = useMemo(() => ({
-    flags:visualObjects("flags",suggestions,flags), inventory:visualObjects("inventory",suggestions,flags),
-    visited:visualObjects("visited",suggestions,flags), quests:visualObjects("quests",suggestions,flags)
-  }),[suggestions,flags]);
+  const choices = useMemo(() => ruleChoices(nodes,suggestions,flags),[nodes,suggestions,flags]);
   const [values, setValues] = useState(new Map<string, string>());
   const [edited, edit] = useState<EditableCondition | null>(null);
   const [response, setResponse] = useState<ConditionPreview | null>(null);
@@ -153,7 +156,7 @@ export function ConditionBuilder({ value, onChange }: Field) {
     if (!expression.trim()) return;
     if (!preview) { setFailed(true); return; }
     const timer = setTimeout(() => {
-      void preview({ condition: { condition_version: 2, expression }, state: temporaryState(values) })
+      void preview({ ...(applyRule ? {previous_rule: previous ?? null} : {}), condition: { condition_version: 2, expression }, state: temporaryState(values) })
         .then((reply) => {
           if (!active) return;
           setResponse(reply);
@@ -161,10 +164,10 @@ export function ConditionBuilder({ value, onChange }: Field) {
         }).catch(() => { if (active) setFailed(true); });
     }, 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [expression, preview, values, edited]);
+  }, [expression, preview, values, edited, previous, Boolean(applyRule)]);
 
   const valid = response && (response.editable || response.result.status !== "invalid");
-  const canApply = !incomplete && expression !== value && (!expression.trim() || valid);
+  const canApply = (!requireValue || !!expression.trim()) && !incomplete && expression !== value && (!expression.trim() || (applyRule ? !!response?.rule : valid));
   return <div className="min-w-0 space-y-4 text-slate-800">
     <div className="flex rounded-md border bg-slate-50 p-1">
       {[false,true].map(mode=><button type="button" key={String(mode)} aria-pressed={raw===mode}
@@ -188,6 +191,32 @@ export function ConditionBuilder({ value, onChange }: Field) {
     {(raw || rule) && paths.size > 0 && <fieldset className="min-w-0 space-y-2 border-t pt-2">
       <legend className="text-sm font-semibold">{tr("rules.test")}</legend>
       {[...paths].map(path=>{
+        const [scope,id=""]=path.split(".");
+        if(!raw && scope==="items"){
+          if(path.endsWith(".node_id"))return null;
+          return <label key={path} className="block text-sm">{choices.items.get(id)??id}
+            <select className={control} value={testHolder(values,id)}
+              onChange={event=>setValues(withTestHolder(values,choices,id,event.target.value))}>
+              <option value="">{tr("rules.unset")}</option>
+              {[...choices.holders].map(([key,title])=><option key={key} value={key}>{title}</option>)}
+            </select>
+          </label>;
+        }
+        if(!raw && scope==="dialogue"){
+          const selected=replyIds(values.get(path));
+          return <fieldset key={path} className="min-w-0 text-sm">
+            <legend>{choices.dialogue.get(id)??id}</legend>
+            {[...(choices.replies.get(id)??[])].map(([key,text])=>{
+              const reply=key.slice(6);
+              return <label key={key} className="flex items-center gap-2 break-words py-1">
+                <input type="checkbox" className="accent-teal-700" checked={selected.includes(reply)}
+                  onChange={event=>setValues(new Map(values).set(path,JSON.stringify(event.target.checked
+                    ? [...selected,reply] : selected.filter(item=>item!==reply))))}/>
+                {text}
+              </label>;
+            })}
+          </fieldset>;
+        }
         const toggle = /^(flags|visited|inventory)\./.test(path);
         const update = (v:string)=>setValues(new Map(values).set(path,v));
         const label=raw?path:suggestions.get(path)??path.slice(path.indexOf(".")+1);
@@ -203,14 +232,16 @@ export function ConditionBuilder({ value, onChange }: Field) {
     </fieldset>}
     <div role="status" className={response?.result.status==="true"?"flex items-center gap-2 text-teal-700":"text-sm"}>
       {response?.result.status==="true" && <CheckCircle2 size={16}/>}
-      {failed ? tr("rules.unavailable") : response ? <Explanation raw={raw} result={response.result}/> :
+      {failed ? tr("rules.unavailable") : response && !raw && rule && response.editable && response.result.status!=="true"
+        ? <UnmetChecks response={response} values={values} choices={choices}/>
+        : response ? <Explanation raw={raw} result={response.result}/> :
         expression.trim() ? tr("rules.checking") : null}
     </div>
     <div className="flex flex-wrap justify-end gap-2">
       {(value || edited || source) && <button type="button" className="rounded border px-2 py-2 text-sm"
         onClick={()=>{setResponse(null);edit(null);setSource("");setValues(new Map());}}>{tr("rules.clear")}</button>}
       <button className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
-        type="button" disabled={!canApply} onClick={()=>onChange(expression.trim()?expression:"")}>{tr("rules.apply")}</button>
+        type="button" disabled={!canApply} onClick={()=>applyRule ? applyRule(expression.trim() ? response!.rule! : null) : onChange(expression.trim()?expression:"")}>{tr("rules.apply")}</button>
     </div>
   </div>;
 }

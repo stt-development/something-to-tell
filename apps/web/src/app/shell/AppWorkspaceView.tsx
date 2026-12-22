@@ -1384,7 +1384,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
         />
       ) : null}
       {/* Keep editor drafts mounted while Canon hands review to another workspace. */}
-      <DraftSource.Provider value={{ nodes, project: activeProjectId, flow: activeStoryFlow?.flow.id, state: narrativeStateSnapshot, api: runtimePersistence }}>
+      <DraftSource.Provider value={{ flows: projectStoryFlows, nodes, project: activeProjectId, flow: activeStoryFlow?.flow.id, state: narrativeStateSnapshot, api: runtimePersistence }}>
       <div
         className="editor-dialog-host"
         hidden={
@@ -1396,7 +1396,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
         <EditNodeDialog
           key={selectedNode.id}
           back={previous?.data.title}
-          context={["Character","Item","Scene","Location","Faction","Lore"].includes(selectedNode.data.kind) && <NodeContext node={selectedNode} nodes={nodes} edges={edges}
+          context={["Character","Item","Scene","Location","Faction","Lore","Event"].includes(selectedNode.data.kind) && <NodeContext node={selectedNode} nodes={nodes} edges={edges}
             flows={projectStoryFlows} focus={target => { setDialog(null); focusNode(target); }}
             item={{ snapshot:narrativeStateSnapshot, flowId:activeStoryFlow?.flow.id, flowName:activeStoryFlow?.flow.name,
               story:storyDocument, projection:temporalStateProjection,

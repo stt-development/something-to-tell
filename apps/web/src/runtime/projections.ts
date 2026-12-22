@@ -163,6 +163,9 @@ export function runtimeNodeToFlowNode(node: RuntimeNode): Node<NarrativeNodeData
       title: node.title,
       ...(dialogueDocument ? { dialogueDocument } : {}),
       ...(questDocument ? { questDocument } : {}),
+      // Only runtime-validated v1 definitions may enter the node editor.
+      ...(node.metadata.narrative_rule && (kind === "Consequence" || kind === "Condition")
+        ? { narrativeRule: node.metadata.narrative_rule as NarrativeNodeData["narrativeRule"] } : {}),
       ...(requirement ? { requirement } : {}),
       ...(outcome ? { outcome } : {}),
       ...(kind === "Character" ? { characterRole: stringMetadata(node.metadata.character_role, "") } : {}),
@@ -310,6 +313,7 @@ export function flowNodeToRuntimePayload(projectId: string, node: Node<Narrative
       width: node.width ?? DEFAULT_NODE_SIZE.width,
       ...(node.data.kind === "Dialogue" && node.data.dialogueDocument ? { dialogue_document: node.data.dialogueDocument } : {}),
       ...(node.data.kind === "Quest" && node.data.questDocument ? { quest_document: node.data.questDocument } : {}),
+      ...(node.data.narrativeRule !== undefined ? { narrative_rule: node.data.narrativeRule } : {}),
       ...(node.data.kind === "Condition" && node.data.requirement ? { requirement: node.data.requirement } : {}),
       ...(node.data.kind === "Consequence" && node.data.outcome ? { outcome: node.data.outcome } : {}),
       ...(node.data.kind === "Character" ? { character_role: node.data.characterRole ?? "" } : {}),

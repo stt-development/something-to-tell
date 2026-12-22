@@ -5,6 +5,9 @@ import type { RuntimeTransport } from "./transport";
 export function createPlaybackRuntimeClient(transport: RuntimeTransport): RuntimePlaybackPersistence {
   const { deleteResource, getJson, sendJson } = transport;
   return {
+    async previewConsequence(command) {
+      return sendJson<import("../narrative-state/ruleContracts").PreviewResult>("POST", "/playback/consequences/preview", command);
+    },
     async previewCondition(command) {
       return sendJson<ConditionPreview>("POST", "/playback/conditions/preview", command);
     },

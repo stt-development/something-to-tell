@@ -1,3 +1,5 @@
+import { StoryRules } from "./StoryRules";
+import { RuleNames, RuleSource } from "../../playback/RuleSource";
 import { TransitionCondition } from "../shared/ConditionField";
 import { StoryImage, StoryImages } from "../images/StoryImages";
 import type { NarrativeEffectOwnerRef } from "@something-to-tell/contracts/narrative-state";
@@ -75,6 +77,7 @@ export function StoryDocumentView({
   });
   return (
     <section aria-label={tr("story.document")} className="story-document-workspace" data-temporal-effect-count={effectProjection.effects.length} style={{ left: leftOffset }}>
+      <RuleNames.Provider value={new Map([...canonicalNodes].map(([id,node])=>[id,node.data.title]))}>
       <StoryImages>
       <div className="story-document">
         <header className="story-document-header">
@@ -142,6 +145,7 @@ export function StoryDocumentView({
         ) : null}
       </div>
       </StoryImages>
+      </RuleNames.Provider>
     </section>
   );
 }
@@ -165,6 +169,8 @@ export function StoryDocumentCallMarker({ call, canonFocus, collapsed, effects, 
         <div><span>{tr("story.callsFrom", { name: call.sourceNode.data.title })}</span><strong>{call.invocation.label || targetName}</strong></div>
         {call.targetFlow ? <button className="story-source-link" onClick={() => onOpenFlow(call.targetFlow!.flow.id, call.targetFlow!.flow.entry_node_id ?? undefined)} type="button">{tr("story.openFlowNamed", { name: targetName })}<ArrowRight size={14} aria-hidden="true" /></button> : null}
       </div>
+      <StoryRules flowId={call.invocation.source_flow_id} owner={{owner_version:1,owner_kind:"flow_invocation",owner_id:call.invocation.id}}/>
+      <RuleSource expression={call.invocation.condition}/>
       <StoryBreadcrumbs breadcrumbs={call.breadcrumbs} onOpenFlow={onOpenFlow} />
       <StoryTemporalEffects effects={effects} onOpenOwner={onOpenEffectOwner} />
       {call.cycle ? <p className="story-call-warning">{tr("story.callCycle")}</p> : !call.targetFlow?.flow.entry_node_id ? <p className="story-call-warning">{tr("story.calledFlowMissingEntry")}</p> : null}
@@ -185,6 +191,7 @@ export function StoryDocumentExitMarker({ canonFocus, effects, exit, onOpenEffec
         <strong>{exit.flowExit.label || exit.flowExit.key}</strong>
         <small>{exit.targetNode ? tr("story.returnsTo", { name: exit.targetNode.data.title }) : tr("story.unmappedExit")}</small>
       </div>
+      <StoryRules flowId={exit.flowExit.flow_id} owner={{owner_version:1,owner_kind:"flow_exit",owner_id:exit.flowExit.id}}/>
       <div className="story-exit-effects"><StoryTemporalEffects effects={effects} onOpenOwner={onOpenEffectOwner} /></div>
       {owner ? <button aria-label={tr("story.openExitSource")} onClick={() => onOpenFlow(owner.flowId, exit.flowExit.source_node_id)} type="button"><GitBranch size={14} aria-hidden="true" />{tr("story.exitSource")}</button> : null}
       {caller && exit.targetNode ? <button aria-label={tr("story.openReturnTarget")} onClick={() => onOpenFlow(caller.flowId, exit.targetNode!.id)} type="button"><RotateCcw size={14} aria-hidden="true" />{tr("story.returnTarget")}</button> : null}
@@ -277,7 +284,7 @@ export function StoryDocumentBeat({
           {depthMarker}
           <strong>{section.via.label || section.via.kind.replace(/_/g, " ")}</strong>
           <span>{tr(`flow.${section.via.kind}` as keyof typeof import("../../localization/catalogs").enCatalog)}{section.via.is_default ? ` · ${tr("story.default")}` : ""}</span>
-          {section.via.condition ? <code>{section.via.condition}</code> : null}
+          <RuleSource expression={section.via.condition}/>
           {!section.reference ? (
             <button aria-label={tr("flow.editTransitionTo", { name: section.node.data.title })} onClick={() => setEditingTransition((value) => !value)} title={tr("flow.editTransitionText")} type="button">
               <Pencil size={13} aria-hidden="true" />
@@ -300,6 +307,7 @@ export function StoryDocumentBeat({
           <button className="story-inline-save" type="submit">{tr("authoring.saveTransition")}</button>
         </form>
       ) : null}
+      {section.via && <StoryRules flowId={section.flowId} owner={{owner_version:1,owner_kind:"flow_transition",owner_id:section.via.id}}/>}
       <StoryTemporalEffects effects={transitionEffects} onOpenOwner={onOpenEffectOwner} />
       {section.reference ? (
         <button className="story-reference-link" onClick={() => onOpenFlow(section.flowId, section.node.id)} type="button">
@@ -349,6 +357,7 @@ export function StoryDocumentBeat({
               </ul>
             </details>
           ) : null}
+          <StoryRules flowId={section.flowId} owner={{owner_version:1,owner_kind:"node_entry",owner_id:canonicalNodeId}}/>
           <StoryTemporalEffects effects={nodeEffects} onOpenOwner={onOpenEffectOwner} />
         </>
       )}
@@ -372,6 +381,7 @@ export function StoryTypeDetails({ section, canonicalNodes, effectProjection, no
               <CopyRow section={section} field={{ kind: "line", elementId: element.id }}>
                 <p className="story-dialogue-line"><strong>{canonicalNodes.get(element.speaker_node_id)?.data.title ?? tr("story.unknownSpeaker")}</strong>{" "}<span>{element.text}</span></p>
               </CopyRow>
+              {!element.next_element_id && <StoryRules flowId={section.flowId} owner={{owner_version:1,owner_kind:"dialogue_element",owner_id:element.id,context_node_id:contextNodeId}}/>}
               <StoryTemporalEffects effects={elementEffects} onOpenOwner={onOpenEffectOwner} />
             </div>
           ) : (
@@ -382,8 +392,10 @@ export function StoryTypeDetails({ section, canonicalNodes, effectProjection, no
               <StoryTemporalEffects effects={elementEffects} onOpenOwner={onOpenEffectOwner} />
               <ul>{element.options.map((option) => <li key={option.id}>
                 <CopyRow section={section} field={{ kind: "option", elementId: element.id, optionId: option.id }}>
-                  <span>{option.text}{option.condition ? <code>{option.condition}</code> : null}</span>
+                  <span>{option.text}</span>
                 </CopyRow>
+                <StoryRules flowId={section.flowId} owner={{owner_version:1,owner_kind:"dialogue_option",owner_id:option.id,context_node_id:contextNodeId}}/>
+                <RuleSource expression={option.condition}/>
                 <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "dialogue_option", owner_id: option.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} /></li>)}</ul>
             </div>
           );
@@ -409,7 +421,10 @@ export function StoryTypeDetails({ section, canonicalNodes, effectProjection, no
                 <CopyRow section={section} field={{ kind: "branch", stageId: stage.id, branchId: branch.id }}>
                   <span>{branch.label}</span>
                 </CopyRow>
+                <StoryRules flowId={section.flowId} owner={{owner_version:1,owner_kind:"quest_branch",owner_id:branch.id,context_node_id:contextNodeId}}/>
+                <RuleSource expression={branch.condition}/>
                 <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "quest_branch", owner_id: branch.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} />
+                {branch.target_stage_id===null && <StoryRules flowId={section.flowId} owner={{owner_version:1,owner_kind:"quest_outcome",owner_id:branch.id,context_node_id:contextNodeId}}/>}
                 {branch.target_stage_id === null && <StoryTemporalEffects effects={temporalEffectsForOwner(effectProjection, { owner_version: 1, owner_kind: "quest_outcome", owner_id: branch.id, context_node_id: contextNodeId })} onOpenOwner={onOpenEffectOwner} />}
               </div>
             ))}

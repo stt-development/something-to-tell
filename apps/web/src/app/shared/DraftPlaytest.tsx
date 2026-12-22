@@ -3,13 +3,13 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { tr } from "../../localization/i18n";
 import type { RuntimePlaybackPersistence } from "../../runtime/apiTypes";
-import { DraftPlayback, prepareDraft, type DraftContext, type PlayableDraft } from "../../playback/draftPlayback";
+import { DraftPlayback, prepareDraft, skipsDraftEntry, type DraftContext, type PlayableDraft } from "../../playback/draftPlayback";
 import type { PlaybackSession } from "../../playback/contracts";
 import { validateDialogueDocument } from "../../dialogue/contracts";
 import { validateQuestDocument } from "../../quest/contracts";
 import { playbackInitialState } from "../../playback/prepare";
 
-type Source = DraftContext & { api: RuntimePlaybackPersistence };
+type Source = DraftContext & { flows?: import("../../story-flow/contracts").StoryFlowSnapshot[]; api: RuntimePlaybackPersistence };
 export const DraftSource = createContext<Source | null>(null);
 type Props = { draft: PlayableDraft; id: string; selected: string | null; jump: (id: string) => void; stale: boolean };
 
@@ -106,6 +106,9 @@ function Trial({ draft, selected, jump, source, id, stale, dismiss }: Props & { 
     {error && <p role="alert">{tr("playback.startFailed")}</p>}
     {changed ? <p role="alert">{tr("editor.stale")}</p> : invalid ? <p role="alert">{tr("trial.invalid")}</p> :
     <fieldset disabled={pending} className="min-w-0 space-y-3 break-words" aria-busy={pending}>
+      {skipsDraftEntry(draft, entry) && <p role="status" className="border-l-2 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        {tr("trial.skipEntry")}
+      </p>}
       {!session ? <>
         <label className="block">{tr("trial.from")}
           <select className="mt-1 block w-full rounded border p-2" value={entry ?? ""} onChange={e => setEntry(e.target.value)}>

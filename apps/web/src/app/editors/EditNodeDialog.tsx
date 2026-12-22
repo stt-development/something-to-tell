@@ -1,3 +1,8 @@
+import { RuleAuthoringSource } from "../shared/RuleAtStep";
+import { ConditionBuilder } from "../shared/ConditionField";
+import { ConsequenceBuilder } from "../../narrative-state/ConsequenceBuilder";
+import { consequence, openSteps } from "../../narrative-state/consequence";
+import { validDraft } from "../../narrative-state/EffectEditor";
 import { EditorThumbnail } from "../images/Gallery";
 import {
 type Node
@@ -7,7 +12,8 @@ Save,
 Trash2,
 UserPlus
 } from "lucide-react";
-import { useState,type ReactNode } from "react";
+import { DraftSource } from "../shared/DraftPlaytest";
+import { useContext, useState,type ReactNode } from "react";
 import {
 tr
 } from "../../localization/i18n";
@@ -75,11 +81,21 @@ export function EditNodeDialog({
       ? { outcome: node.data.outcome ?? { effect: node.data.summary, targetNodeIds: [] } }
       : {})
   });
+  const source = useContext(DraftSource);
+  const project = source?.project ?? "";
+  const [initialSteps] = useState(() => openSteps(node.data.narrativeRule, project));
+  const [steps, setSteps] = useState(initialSteps);
+  const [editingRule, editRule] = useState(false);
+  const guard = draft.narrativeRule === undefined ? node.data.narrativeRule : draft.narrativeRule;
+  const previous = guard?.kind === "Condition" ? guard : null;
+  const usages = useContext(RuleAuthoringSource)?.usages?.(node.data.canonicalNodeId ?? node.id) ?? [];
+  const clearingBound = usages.length > 0 && (draft.kind === "Condition" ? !previous : !steps.length);
+  const invalid = clearingBound || editingRule || steps.some(step => !validDraft(step.draft));
   const [memberQuery, setMemberQuery] = useState("");
   const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [styleLaunch, setStyleLaunch] = useState<StyleRecommendationLaunch | null>(null);
   const [original] = useState(draft);
-  const changed = JSON.stringify(original) !== JSON.stringify(draft);
+  const changed = initialSteps !== steps || JSON.stringify(original) !== JSON.stringify(draft);
   const memberIds = new Set(members.map((member) => member.data.canonicalNodeId ?? member.id));
   const availableCharacters = characters.filter((character) => {
     const id = character.data.canonicalNodeId ?? character.id;
@@ -114,7 +130,10 @@ export function EditNodeDialog({
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave(draft);
+          if (invalid) return;
+          onSave(steps === initialSteps ? draft : {
+            ...draft, narrativeRule: steps.length ? consequence(steps, project) : null
+          });
         }}
       >
         {back && <button disabled={changed} type="button" className="text-sm font-semibold text-sky-700" onClick={onClose}>{tr("context.back", {name:back})}</button>}
@@ -126,7 +145,7 @@ export function EditNodeDialog({
         </div>
         <label className="block text-sm font-semibold text-slate-700">
           {tr("common.type")}
-          {node.data.isFrame ? (
+          {node.data.isFrame || node.data.narrativeRule || previous || editingRule || steps.length ? (
             <input className="mt-1 w-full rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value={displayNodeKind(draft.kind)} />
           ) : (
             <select className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onChange={(event) => setDraft((current) => ({ ...current, kind: event.target.value as NarrativeNodeData["kind"] }))} value={draft.kind}>
@@ -262,13 +281,31 @@ export function EditNodeDialog({
             {membershipNotice ? <p aria-live="polite" className="mt-2 text-xs font-medium text-slate-600">{membershipNotice}</p> : null}
           </section>
         ) : null}
+        {usages.length > 0 && <div className="space-y-1 text-sm">
+          <strong>{tr("rules.sharedNotice")}</strong>
+          <ul className="max-h-32 overflow-auto">{usages.map((label,i)=><li className="break-words" key={i}>{label}</li>)}</ul>
+          {clearingBound && <p role="alert">{tr("rules.unlinkFirst")}</p>}
+        </div>}
+        {draft.kind === "Condition" && source && <section className="space-y-2 border-t pt-3">
+          <h3 className="text-sm font-semibold">{tr("rules.reusable")}</h3>
+          {previous && <p className="break-words text-sm text-slate-700">{previous.expression}</p>}
+          {editingRule && <ConditionBuilder value={previous?.expression ?? ""} previous={previous}
+            applyRule={rule=>{
+              setDraft(current=>({...current,narrativeRule:rule}));
+              editRule(false);
+            }}/>}
+          <button type="button" className="rounded-md border bg-white px-3 py-2 text-sm font-semibold"
+            onClick={()=>editRule(!editingRule)}>{tr(editingRule?"common.cancel":"rules.configure")}</button>
+        </section>}
+        {draft.kind === "Consequence" && source && <ConsequenceBuilder source={source} steps={steps} change={setSteps}/>}
         {context && <fieldset disabled={changed} className="min-w-0">
           {changed && <p className="text-xs text-slate-600">{tr("context.saveFirst")}</p>}
           {context}
         </fieldset>}
         <IssueDetailsList issues={issues} />
+        {draft.kind === "Event" && effects && <h3 className="border-t pt-3 text-sm font-semibold">{tr("rules.onArrival")}</h3>}
         {effects}
-        <button className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white" type="submit">
+        <button disabled={invalid} className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white" type="submit">
           <Save size={16} aria-hidden="true" />
           {tr("common.save")}
         </button>

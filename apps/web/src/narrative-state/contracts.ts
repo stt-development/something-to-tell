@@ -28,6 +28,7 @@ export interface NarrativeStateIntegrityFact {
 
 /** Complete project-scoped authoring snapshot consumed by domain editors. */
 export interface NarrativeStateSnapshot {
+  rule_bindings?: RuleBinding[];
   project_id: string;
   initial_states: FlowInitialStateRecord[];
   effects: NarrativeEffectDefinition[];
@@ -61,7 +62,22 @@ export interface RelationshipInitialStateApplyResponse {
 }
 
 /** Mutation boundary shared by every node, route, Dialogue, Quest, call, and exit editor. */
+export interface RuleBinding {
+  id: string;
+  owner: NarrativeEffectOwnerRef;
+  flow_id: string;
+  kind: "Condition" | "Consequence";
+  definition_id?: string | null;
+  local_rule?: import("./ruleContracts").Rule | null;
+}
+
 export interface RuntimeNarrativeStatePersistence {
+  editRuleBinding?(project: string, command: {
+    action: "link" | "unlink" | "editShared" | "editLocal" | "detach";
+    binding: RuleBinding;
+    revision: number;
+    replacement?: import("./ruleContracts").Rule;
+  }): Promise<{ bindings: RuleBinding[] }>;
   getNarrativeStateSnapshot(projectId: string): Promise<NarrativeStateSnapshot>;
   createNarrativeEffect(projectId: string, effect: NarrativeEffectDefinition): Promise<NarrativeEffectDefinition>;
   updateNarrativeEffect(projectId: string, effect: NarrativeEffectDefinition): Promise<NarrativeEffectDefinition>;

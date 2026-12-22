@@ -1,15 +1,18 @@
 """Read-only projection of the Playback grammar for the visual condition editor."""
 
 import json
+from collections import defaultdict, deque
+from uuid import uuid4
 from typing import Literal
 
 from lark import Tree
 from lark.exceptions import UnexpectedInput
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from ..schemas.narrative_rules import ConditionRule
 from ..schemas.playback import PlaybackCondition, PlaybackConditionResult, PlaybackState
 from .condition_evaluator import evaluate_playback_condition
-from .condition_language import is_supported_playback_state_path, parse_playback_condition
+from .condition_language import is_supported_playback_state_path, parse_playback_condition, rule_clauses
 
 
 class PreviewCommand(BaseModel):
@@ -18,6 +21,7 @@ class PreviewCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
     condition: PlaybackCondition
     state: PlaybackState
+    previous_rule: ConditionRule | None = None
 
     @model_validator(mode="after")
     def bound_state(self) -> "PreviewCommand":
@@ -41,6 +45,17 @@ class Group(BaseModel):
 class ConditionPreview(BaseModel):
     result: PlaybackConditionResult
     editable: Group | Operand | None
+    rule: ConditionRule | None = None
+
+
+def _draft_rule(source: str, previous: ConditionRule | None) -> ConditionRule:
+    # Each occurrence keeps at most one identity, even with repeated predicates.
+    existing = defaultdict(deque)
+    if previous:
+        for text, identity in zip(rule_clauses(previous.expression), previous.clause_ids, strict=True):
+            existing[text].append(identity)
+    ids = [existing[text].popleft() if existing[text] else uuid4().hex for text in rule_clauses(source)]
+    return ConditionRule(version=1, kind="Condition", expression=source, clause_ids=ids)
 
 
 def _project(node: Tree, source: str) -> Group | Operand | None:
@@ -97,4 +112,11 @@ def preview_condition(command: PreviewCommand) -> ConditionPreview:
             message="Invalid string literal.",
         )
         tree = None
-    return ConditionPreview(result=result, editable=_project(tree, source) if tree is not None else None)
+    rule = None
+    # An explicit null requests a new definition. Ordinary inline previews stay deterministic.
+    if tree is not None and "previous_rule" in command.model_fields_set:
+        try:
+            rule = _draft_rule(source, command.previous_rule)
+        except ValueError:
+            pass  # Keep the existing expression diagnostic, but do not offer a saveable rule.
+    return ConditionPreview(result=result, rule=rule, editable=_project(tree, source) if tree is not None else None)

@@ -91,3 +91,55 @@ test("Story keeps the playback dividers clear of adjacent tools", async ({page,p
   });
   expect(gaps).toEqual([1, 1, 8, 8, 8]);
 });
+
+test("previews custody, quest status and the recorded reply without changing the route", async ({page,projectDirectory}) => {
+  const button = await openGate(page,projectDirectory);
+  await button("Story").click();
+  await button("Edit transition to Dockmaster Warning").first().click();
+  const form = page.locator(".story-transition-inline");
+  await form.getByRole("button",{name:/^Edit condition:/}).click();
+  const type = form.getByRole("combobox",{name:"Type",exact:true});
+  const object = form.getByLabel("Object",{exact:true});
+  await type.selectOption("items");
+  await object.selectOption({label:"Sealed Ledger"});
+  await form.getByLabel("Held by").selectOption({label:"Mara Vale"});
+  const holder = form.getByRole("combobox",{name:"Sealed Ledger",exact:true});
+  await holder.selectOption({label:"Ilya Voss"});
+  await expect(form.getByText("Sealed Ledger: expected Mara Vale; actual: Ilya Voss")).toBeVisible();
+  await button("Add condition").click();
+  await type.last().selectOption("quests");
+  await object.last().selectOption({label:"Smuggler Route"});
+  await form.getByRole("combobox",{name:"Check",exact:true}).selectOption("completed");
+  await form.getByRole("combobox",{name:"Smuggler Route",exact:true}).selectOption("completed");
+  await expect(form.getByText("Locked",{exact:true})).toBeVisible();
+  await holder.selectOption({label:"Mara Vale"});
+  await expect(form.getByText("Available",{exact:true})).toBeVisible();
+  await button("Add condition").click();
+  await type.last().selectOption("dialogue");
+  await object.last().selectOption({label:"Dockmaster Warning"});
+  await form.getByLabel("Reply selected").selectOption({label:"Show the permit"});
+  await form.getByRole("checkbox",{name:"Show the permit"}).check();
+  await expect(form.getByText("Available",{exact:true})).toBeVisible();
+  await expect(form.getByLabel("Condition",{exact:true})).toHaveValue("");
+});
+
+test("reads the permit rule without leaving its Story occurrence or advancing Playback",async ({page,projectDirectory})=>{
+  const button = await openGate(page,projectDirectory);
+  await button("Story").click();
+  const rule = button(/View rule: .*permit/).first();
+  await rule.click();
+  const story = page.getByRole("dialog",{name:"Story rule"});
+  await expect(story).toContainText("permit");
+  await page.keyboard.press("Escape");
+  await expect(rule).toBeFocused();
+  await button("Play Main Story").click();
+  await button(/Begin inspection/).click();
+  const blocked = page.locator(".playback-dialogue-choice").filter({hasText:"Show the permit"});
+  const source = blocked.getByRole("button",{name:/View rule/});
+  await source.click();
+  const observed = page.getByRole("dialog",{name:"Result for this playthrough"});
+  await expect(observed).toContainText("Not met");
+  await observed.getByRole("button",{name:"Close dialog"}).click();
+  await expect(source).toBeFocused();
+  await expect(button(/Show the permit/)).toBeDisabled();
+});

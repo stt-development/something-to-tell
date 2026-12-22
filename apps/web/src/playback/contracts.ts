@@ -138,7 +138,10 @@ export type EditableCondition =
   | { kind: "operand"; path: string; operator: string; literal: string }
   | { kind: "and" | "or"; children: EditableCondition[] };
 
+export type ConditionRule = { version: 1; kind: "Condition"; expression: string; clause_ids: string[] };
+
 export interface ConditionPreview {
+  rule?: ConditionRule | null;
   result: PlaybackConditionResult;
   editable: EditableCondition | null;
 }
@@ -389,6 +392,7 @@ export interface PlaybackPrepareCommand {
 
 export interface PlaybackStartCommand {
   draft_quest?: boolean;
+  draft_root?: string;
   command_version: 1;
   definition: PlaybackDefinition;
   initial_state: PlaybackState | null;

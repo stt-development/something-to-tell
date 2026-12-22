@@ -4,6 +4,8 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from ..images.commands import unlink_removed_owners
+from ..schemas.narrative_rules import RULE_KEY
+from ..schemas.rule_bindings import BINDINGS_KEY, RuleBindings
 from ..schemas.image_library import LIBRARY_KEY
 from ..domain.entities import EdgeEntity, EngineTagEntity, IssueEntity, NodeEntity, ProjectEntity, SuggestionEntity
 from ..engine_tags.automatic import add_node_with_automatic_tag, add_relationship_with_automatic_tag
@@ -55,6 +57,8 @@ def require_project(uow: UnitOfWork, project_id: str) -> ProjectEntity:
 
 
 def create_project(uow: UnitOfWork, payload: ProjectCreate) -> ProjectResponse:
+    if BINDINGS_KEY in payload.metadata:
+        raise api_error(409, "rule_bindings_reserved", "Use rule commands.")
     if LIBRARY_KEY in payload.metadata:
         raise api_error(409, "image_library_reserved", "Use project image commands.")
     project = uow.projects.add(ProjectEntity(**payload.model_dump()))
@@ -73,6 +77,14 @@ def get_project(uow: UnitOfWork, project_id: str) -> ProjectResponse:
 def update_project(uow: UnitOfWork, project_id: str, payload: ProjectUpdate) -> ProjectResponse:
     existing = require_project(uow, project_id)
     # Older metadata clients omit the extension; they cannot delete or forge it.
+    if BINDINGS_KEY in payload.metadata and (
+        BINDINGS_KEY not in existing.metadata or payload.metadata[BINDINGS_KEY] != existing.metadata[BINDINGS_KEY]
+    ):
+        raise api_error(409, "rule_bindings_reserved", "Use rule commands.")
+    if BINDINGS_KEY in existing.metadata:
+        payload = payload.model_copy(update={"metadata": {
+            **payload.metadata, BINDINGS_KEY: existing.metadata[BINDINGS_KEY],
+        }})
     if LIBRARY_KEY in payload.metadata and (
         LIBRARY_KEY not in existing.metadata or payload.metadata[LIBRARY_KEY] != existing.metadata[LIBRARY_KEY]
     ):
@@ -122,13 +134,28 @@ def get_node(uow: UnitOfWork, node_id: str) -> NodeResponse:
 def update_node(uow: UnitOfWork, node_id: str, payload: NodeUpdate) -> NodeResponse:
     existing = _require_node(uow, node_id)
     require_project(uow, payload.project_id)
-    node = uow.nodes.update(NodeEntity(id=node_id, created_at=existing.created_at, updated_at=existing.updated_at, **payload.model_dump()))
+    # Ordinary node forms replace metadata and may not know about the definition.
+    values = payload.model_dump()
+    if RULE_KEY in values["metadata"] and values["metadata"][RULE_KEY] is None:
+        if RuleBindings.read(require_project(uow, existing.project_id).metadata).usages(node_id):
+            raise api_error(409, "rule_in_use", "Unlink or detach all uses before clearing this rule.")
+        del values["metadata"][RULE_KEY]
+    elif RULE_KEY in existing.metadata:
+        if existing.type != payload.type or existing.project_id != payload.project_id:
+            raise api_error(status.HTTP_409_CONFLICT, "rule_owner_changed", "Remove the rule before changing its owner.")
+        values["metadata"].setdefault(RULE_KEY, existing.metadata[RULE_KEY])
+    node = uow.nodes.update(NodeEntity(id=node_id, created_at=existing.created_at,
+                                       updated_at=existing.updated_at, **values))
     uow.commit()
     return node_response(node)
 
 
 def delete_node(uow: UnitOfWork, node_id: str) -> None:
     node = _require_node(uow, node_id)
+    if RULE_KEY in node.metadata:
+        references = RuleBindings.read(require_project(uow, node.project_id).metadata)
+        if references.usages(node_id):
+            raise api_error(409, "rule_in_use", "Unlink or detach all uses before deleting this rule.")
     if any(
         placement.canonical_node_id == node_id or placement.container_node_id == node_id
         for placement in uow.visual_placements.list(project_id=node.project_id)

@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationInfo, 
 
 from ..project_format.manifest import ProjectManifestV2
 from .agent_memory import AgentMemoryCatalogV1, AgentMemoryEntryV1
+from .narrative_rules import RULE_KEY, read_rule
+from .rule_bindings import BINDINGS_KEY, RuleBindings, RuleSlot
 from .image_library import LIBRARY_KEY, ImageLibrary
 from .engine_tags import EngineTagBindingV1, EngineTagDefinitionV1, LegacyEngineTagRecordV1
 from .composable_story_flow import (
@@ -68,6 +70,7 @@ class ProjectNodeRecord(ProjectOwnedRecord):
 
     @model_validator(mode="after")
     def reject_duplicate_specialized_documents(self) -> "ProjectNodeRecord":
+        read_rule(self.project_id, self.type, self.metadata)
         reserved = {DIALOGUE_METADATA_KEY, QUEST_METADATA_KEY}.intersection(self.metadata)
         if reserved:
             raise ValueError(
@@ -399,6 +402,8 @@ class ProjectDocument(BaseModel):
             )
         self._validate_flow_references(node_by_id, flow_ids)
         self._validate_narrative_state(node_by_id)
+        if BINDINGS_KEY in self.project_metadata:
+            self.validate_rule_bindings(RuleBindings.read(self.project_metadata))
         self._validate_styles(node_by_id)
         self._validate_agent_memories(node_by_id, flow_ids)
 
@@ -407,6 +412,11 @@ class ProjectDocument(BaseModel):
             if self.checksum != expected_checksum:
                 raise ValueError("project document checksum does not match its content")
         return self
+
+    def validate_rule_bindings(self, references: RuleBindings) -> None:
+        """Resolve local IDs only after validating the underlying flow aggregates."""
+        definitions = {node.id: node.type for node in self.nodes if RULE_KEY in node.metadata}
+        references.validate_owners(definitions, _rule_slots(self))
 
     def _validate_styles(self, node_by_id: dict[str, ProjectNodeRecord]) -> None:
         """Validate portable profile references and require canonical Scene owners."""
@@ -827,3 +837,39 @@ def create_project_document(**payload: Any) -> ProjectDocument:
     # Only this derived field bypasses another parse; all caller content and
     # aggregate references above have already passed the complete contract.
     return normalized.model_copy(update={"checksum": project_document_checksum(normalized)})
+
+
+def _rule_slots(doc: ProjectDocument) -> dict[RuleSlot, bool]:
+    """Build allowed effect slots once. True also permits a guard at that boundary."""
+    slots = {}
+    dialogues = {item.node_id: item.document for item in doc.dialogues}
+    for member in doc.story_flow_nodes:
+        flow, node = member.flow_id, member.node_id
+        slots[flow, "node_entry", None, node] = True
+        if node in dialogues:
+            for element in dialogues[node].elements:
+                if element.kind == "line" and element.next_element_id is None:
+                    slots[flow, "dialogue_element", node, element.id] = False
+                if element.kind == "choice":
+                    for option in element.options:
+                        slots[flow, "dialogue_option", node, option.id] = True
+
+    # Internal-only quest branches have no execution point in full Playback.
+    branches = {(q.node_id, stage.id, b.id): b for q in doc.quests
+                for stage in q.document.stages for b in stage.branches}
+    for route in doc.flow_transitions:
+        slots[route.flow_id, "flow_transition", None, route.id] = not route.is_default
+        stage, branch = route.metadata.get("quest_stage_id"), route.metadata.get("quest_branch_id")
+        if not isinstance(stage, str) or not isinstance(branch, str):
+            continue
+        node = route.source_node_id
+        origin = branches.get((node, stage, branch))
+        if origin is not None:
+            slots[route.flow_id, "quest_branch", node, branch] = not route.is_default
+            if origin.target_stage_id is None:
+                slots[route.flow_id, "quest_outcome", node, branch] = False
+    for call in doc.flow_invocations:
+        slots[call.source_flow_id, "flow_invocation", None, call.id] = not call.is_default
+    for exit_record in doc.flow_exits:
+        slots[exit_record.flow_id, "flow_exit", None, exit_record.id] = False
+    return slots

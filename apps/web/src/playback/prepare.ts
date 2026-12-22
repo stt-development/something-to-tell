@@ -24,7 +24,8 @@ export function buildPlaybackPrepareCommand(
   nodes: Node<NarrativeNodeData>[],
   typedEffects: PlaybackTypedEffect[] = [],
   flows: StoryFlowSnapshot[] = [snapshot],
-  narrativeState: NarrativeStateSnapshot | null = null
+  narrativeState: NarrativeStateSnapshot | null = null,
+  draftTargetIds: string[] = []
 ): PlaybackPrepareCommand {
   const reachableFlows = reachablePlaybackFlows(snapshot, flows);
   const reachableFlowIds = new Set(reachableFlows.map((flow) => flow.flow.id));
@@ -47,7 +48,7 @@ export function buildPlaybackPrepareCommand(
     ...Object.keys(initialState.quest_states),
     ...reachableEffects.flatMap(playbackEffectNodeIds)
   ];
-  const canonicalIds = [...new Set([...memberIds, ...stateReferenceIds])];
+  const canonicalIds = [...new Set([...memberIds, ...stateReferenceIds, ...draftTargetIds])];
   const canonicalNodes = canonicalIds.flatMap((nodeId) => {
     const node = canonicalById.get(nodeId);
     return node ? [playbackCanonicalNode(node, nodeId, snapshot.flow.project_id)] : [];

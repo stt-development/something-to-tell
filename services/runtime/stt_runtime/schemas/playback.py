@@ -537,6 +537,7 @@ class PlaybackDefinition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     definition_version: Literal[1] = 1
+    rule_token: str | None = Field(default=None, exclude_if=lambda value: value is None)
     project_id: str = Field(min_length=1)
     flow_snapshot: StoryFlowSnapshot
     flow_snapshots: list[StoryFlowSnapshot] = Field(default_factory=list)

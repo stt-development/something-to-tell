@@ -13,6 +13,7 @@ from ..domain.entities import (
 )
 from ..repositories.interfaces import UnitOfWork
 from ..schemas.dialogue import DialogueDocument
+from ..schemas.rule_bindings import RuleBindings
 from ..schemas.narrative_state import (
     FlowInitialState,
     ItemCustody,
@@ -63,8 +64,9 @@ class NarrativeStateAuthoringService:
     """Own revision-neutral validation and atomic Phase 3.11 state mutations."""
 
     def snapshot(self, uow: UnitOfWork, project_id: str) -> NarrativeStateSnapshot:
-        self._require_project(uow, project_id)
+        project = self._require_project(uow, project_id)
         return NarrativeStateSnapshot(
+            rule_bindings=RuleBindings.read(project.metadata).bindings,
             project_id=project_id,
             initial_states=[
                 self._initial_state(item)
@@ -650,13 +652,15 @@ class NarrativeStateAuthoringService:
         return entity.owner_kind, entity.context_node_id, entity.owner_id
 
     @staticmethod
-    def _require_project(uow: UnitOfWork, project_id: str) -> None:
-        if uow.projects.get(project_id) is None:
+    def _require_project(uow: UnitOfWork, project_id: str):
+        project = uow.projects.get(project_id)
+        if project is None:
             raise NarrativeStateServiceError(
                 "narrative_state_project_not_found",
                 f"Project not found: {project_id}",
                 project_id=project_id,
             )
+        return project
 
     def _require_initial_state(
         self, uow: UnitOfWork, state_id: str, project_id: str

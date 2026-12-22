@@ -1,0 +1,110 @@
+import { openAuroraFixture, openGateFixture } from "./projectFixture";
+import { expect, test } from "./temporaryProject";
+
+test("previews and saves a reusable consequence independently of outcome text", async ({page})=>{
+  await openAuroraFixture(page);
+  await page.getByRole("button",{name:"Outcome: Route Reopened",exact:true}).click();
+  const title = page.getByTestId("rf__node-node-route-consequence").locator(".narrative-node-title");
+  await title.dblclick();
+  const editor = page.getByRole("heading",{name:"Edit node",exact:true}).locator("../..");
+  const section = editor.locator("section").filter({hasText:"Ordered consequences"}).last();
+  await section.getByRole("button",{name:"Add step"}).click();
+  await section.getByRole("combobox",{name:"Action",exact:true}).selectOption("update_quest");
+  await section.getByRole("combobox",{name:"Quest status"}).selectOption("completed");
+  await section.getByLabel("Readable explanation").fill("Finish quest");
+  const checked = page.waitForResponse(r=>r.url().endsWith("/playback/consequences/preview"));
+  await section.getByRole("button",{name:"Preview"}).click();
+  const response = await checked;
+  expect(response.ok(), (await response.text()).slice(0,600)).toBe(true);
+  await expect(section.getByText(/→ Completed/)).toBeVisible();
+  const saved = page.waitForResponse(r=>r.url().endsWith("/nodes/node-route-consequence") && r.request().method()==="PUT");
+  await editor.getByRole("button",{name:"Save",exact:true}).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(editor).toBeHidden();
+  await title.dblclick();
+  await expect(section.getByLabel("Readable explanation")).toHaveValue("Finish quest");
+});
+
+test("drafts a condition separately from descriptive fields and cancels without replacing it", async ({page})=>{
+  await openAuroraFixture(page);
+  await page.getByRole("button",{name:"Requirement: Ledger Acquired",exact:true}).click();
+  const title = page.getByTestId("rf__node-node-ledger-condition").locator(".narrative-node-title");
+  await title.dblclick();
+  const editor = page.getByRole("heading",{name:"Edit node",exact:true}).locator("../..");
+  const section = editor.locator("section").filter({hasText:"Reusable condition"}).last();
+  const configure = section.getByRole("button",{name:"Configure condition"});
+  await configure.click();
+  const save = editor.getByRole("button",{name:"Save",exact:true});
+  await expect(save).toBeDisabled();
+  await section.getByRole("button",{name:"Expression"}).click();
+  await section.getByRole("textbox",{name:"Expression"}).fill("flags.permit and inventory.key");
+  await section.getByRole("button",{name:"Apply condition"}).click();
+  const saved = page.waitForResponse(r=>r.url().endsWith("/nodes/node-ledger-condition") && r.request().method()==="PUT");
+  await save.click();
+  expect((await saved).ok()).toBe(true);
+  await expect(editor).toBeHidden();
+  await title.dblclick();
+  await configure.click();
+  await section.getByRole("button",{name:"Clear condition"}).click();
+  await section.getByRole("button",{name:"Cancel"}).click();
+  await expect(section.getByText("flags.permit and inventory.key",{exact:true})).toBeVisible();
+});
+
+test("opens an existing outgoing route from the event inspector",async ({page})=>{
+  await openAuroraFixture(page);
+  await page.getByRole("button",{name:"Event: Harbor Inspection",exact:true}).click();
+  await page.getByTestId("rf__node-node-inspection").locator(".narrative-node-title").dblclick();
+  const editor = page.getByRole("heading",{name:"Edit node",exact:true}).locator("../..");
+  await expect(editor.getByText("On every arrival at this event")).toBeVisible();
+  const routes = editor.locator("details").filter({hasText:"Outgoing transitions"}).last();
+  await routes.locator("summary").click();
+  const route = routes.getByRole("button");
+  const destination = await route.locator(".font-medium").innerText();
+  await route.click();
+  await expect(editor).toBeHidden();
+  const selected = page.locator(".flow-transition-route");
+  await expect(selected).toContainText("Harbor Inspection");
+  await expect(selected).toContainText(destination);
+});
+
+test("reviews both uses, cancels and edits an independent Gate guard",async ({page})=>{
+  await openGateFixture(page);
+  await page.getByRole("button",{name:"Event: Harbor Inspection",exact:true}).click();
+  await page.getByTestId("rf__node-node-inspection").locator(".narrative-node-title").dblclick();
+  const routes = page.locator("details").filter({hasText:"Outgoing transitions"}).last();
+  await routes.locator("summary").click();
+  await routes.getByRole("button").click();
+  await page.getByRole("button",{name:"Edit Story Flow transition",exact:true}).click();
+  const guard = page.getByRole("group",{name:"Condition for this step",exact:true});
+  const button = (name:string)=>guard.getByRole("button",{name,exact:true});
+  await button("Edit shared rule").click();
+  await expect(guard).toContainText("Present the ledger");
+  await expect(guard).toContainText("Embargo disproved");
+  await button("Cancel").click();
+  await button("Make rule independent").click();
+  await button("Accept").click();
+  await button("Edit local rule").click();
+  await button("Expression").click();
+  await guard.getByRole("textbox",{name:"Expression"}).fill("flags.permit");
+  const saved = page.waitForResponse(r=>r.url().endsWith("/rules"));
+  await button("Apply condition").click();
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  const {bindings} = await response.json();
+  expect(bindings.find((b:{local_rule?:unknown})=>b.local_rule).local_rule.expression).toBe("flags.permit");
+  expect(bindings.filter((b:{definition_id:string})=>b.definition_id==="node-ledger-condition")).toHaveLength(1);
+});
+
+test("lists users on the definition and protects a bound rule from clearing",async ({page})=>{
+  await openGateFixture(page);
+  await page.getByRole("button",{name:"Requirement: Ledger Acquired",exact:true}).click();
+  await page.getByTestId("rf__node-node-ledger-condition").locator(".narrative-node-title").dblclick();
+  const editor = page.getByRole("heading",{name:"Edit node",exact:true}).locator("../..");
+  await expect(editor).toContainText("Present the ledger");
+  await expect(editor).toContainText("Embargo disproved");
+  await editor.getByRole("button",{name:"Configure condition"}).click();
+  await editor.getByRole("button",{name:"Clear condition"}).click();
+  await editor.getByRole("button",{name:"Apply condition"}).click();
+  await expect(editor.getByRole("alert")).toContainText("Unlink or detach");
+  await expect(editor.getByRole("button",{name:"Save",exact:true})).toBeDisabled();
+});

@@ -17,6 +17,8 @@ from .engine_tags import (
     EngineTagProjectionTarget,
 )
 from .quest import QuestDocument
+from .narrative_rules import ConditionRule, ConsequenceRule
+from .rule_bindings import RuleBinding
 
 EXPORT_CONTRACT_VERSION = 1
 EXPORT_FORMATS = ("json", "yaml", "yarn_spinner", "ink")
@@ -398,6 +400,7 @@ class ExportProjectV1(ExportContractModel):
 
 class ExportNodeV1(ExportContractModel):
     node_version: Literal[1] = 1
+    rule: ConditionRule | ConsequenceRule | None = Field(default=None, exclude_if=lambda rule: rule is None)
     id: str
     type: str = Field(min_length=1, max_length=64)
     title: str
@@ -701,6 +704,7 @@ class ExportNarrativeEffectBindingV1(ExportContractModel):
 
 class ExportNarrativeStateV1(ExportContractModel):
     narrative_state_version: Literal[1] = 1
+    rule_bindings: list[RuleBinding] = Field(default_factory=list, exclude_if=lambda items: not items)
     initial_states: list[ExportFlowInitialStateV1] = Field(default_factory=list)
     effects: list[ExportNarrativeEffectV1] = Field(default_factory=list)
     bindings: list[ExportNarrativeEffectBindingV1] = Field(default_factory=list)
@@ -758,6 +762,7 @@ class ExportProjectionV1(ExportContractModel):
             ("initial states", list(self.narrative_state.initial_states)),
             ("effects", list(self.narrative_state.effects)),
             ("effect bindings", list(self.narrative_state.bindings)),
+            ("rule bindings", list(self.narrative_state.rule_bindings)),
         )
         total = 0
         for label, records in collections:

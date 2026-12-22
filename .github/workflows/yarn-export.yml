@@ -28,7 +28,7 @@ jobs:
       - name: Compile deterministic Yarn golden source
         run: |
           command -v ysc
-          uv run pytest services/runtime/tests/test_export_yarn_spinner.py services/runtime/tests/test_export_official_examples.py -ra -k 'not official_ink' --junitxml="$RUNNER_TEMP/yarn.xml"
+          uv run pytest services/runtime/tests/test_export_yarn_spinner.py services/runtime/tests/test_export_official_examples.py services/runtime/tests/test_export_rules.py -ra -k 'not official_ink' --junitxml="$RUNNER_TEMP/yarn.xml"
       - name: Reject skipped compiler coverage
         if: always()
         run: uv run python tools/check-ci-test-report.py "$RUNNER_TEMP/yarn.xml" --no-skips

@@ -2,16 +2,17 @@ import type { EditableCondition } from "../../playback/contracts";
 import { tr } from "../../localization/i18n";
 
 export type Operand = Extract<EditableCondition, { kind:"operand" }>;
-export const types = ["flags","inventory","quests","visited"] as const;
-type Kind = typeof types[number];
+export const types = ["flags","inventory","quests","visited","items","dialogue"] as const;
+export type Kind = typeof types[number];
 export const statuses = ["inactive","active","completed","failed"] as const;
-export type Check = "on" | "off" | typeof statuses[number];
+export type Check = "on" | "off" | typeof statuses[number] | `holder:${string}` | `reply:${string}`;
 
 export function kinds() {
-  return { flags:tr("narrativeState.flag"), inventory:tr("node.item"), quests:tr("node.quest"), visited:tr("rules.visit") };
+  return { flags:tr("narrativeState.flag"), inventory:tr("node.item"), quests:tr("node.quest"), visited:tr("rules.visit"), items:tr("rules.holder"), dialogue:tr("rules.reply") };
 }
 
 export function checks(kind:Kind): [Check,string][] {
+  if (kind === "items" || kind === "dialogue") return [];
   if (kind === "quests") return statuses.map(status=>[status,tr(`narrativeState.quest.${status}`)]);
   if (kind === "inventory") return [["on",tr("rules.inBag")],["off",tr("rules.notInBag")]];
   if (kind === "visited") return [["on",tr("rules.visited")],["off",tr("rules.notVisited")]];
@@ -23,6 +24,21 @@ export function visualParts(rule:Operand): {kind:Kind; id:string; check:Check} |
   const [scope,id=""] = rule.path.split(".");
   const kind = types.find(t=>t===(scope||"flags"));
   if(!kind)return null;
+  if(kind==="items" || kind==="dialogue"){
+    let value: unknown;
+    try { value=JSON.parse(rule.literal); } catch { return null; }
+    if(typeof value!=="string")return null;
+    if(kind==="dialogue"){
+      return rule.operator==="in" && rule.path==="dialogue."+id+".choices"
+        ? {kind,id,check:`reply:${value}`} : null;
+    }
+    if(rule.operator!=="==")return null;
+    if(rule.path==="items."+id+".holder.node_id")return {kind,id,check:`holder:node:${value}`};
+    if(rule.path==="items."+id+".holder.kind" && ["player","party","unowned"].includes(value)){
+      return {kind,id,check:`holder:${value}`};
+    }
+    return null;
+  }
   if(kind==="quests"){
     const check=statuses.find(status=>JSON.stringify(status)===rule.literal);
     return check && rule.operator==="==" && rule.path===`quests.${id}.status` ? {kind,id,check} : null;
@@ -35,6 +51,14 @@ export function visualParts(rule:Operand): {kind:Kind; id:string; check:Check} |
 }
 
 export function visualRule(kind:Kind,id:string,check:Check=kind==="quests"?"active":"on"):Operand{
+  if(kind==="dialogue")return {kind:"operand",path:"dialogue."+id+".choices",operator:"in",
+    literal:JSON.stringify(check.startsWith("reply:")?check.slice(6):"")};
+  if(kind==="items"){
+    const value=check.startsWith("holder:")?check.slice(7):"node:";
+    const node=value.startsWith("node:");
+    return {kind:"operand",path:"items."+id+".holder."+(node?"node_id":"kind"),
+      operator:"==",literal:JSON.stringify(node?value.slice(5):value)};
+  }
   const path=kind+"."+id+(kind==="quests"?".status":"");
   return {kind:"operand",path,operator:check==="on"?"":"==",
     literal:check==="off"?"false":check==="on"?"":JSON.stringify(check)};
@@ -45,7 +69,9 @@ export function canRepresent(rule:EditableCondition):boolean{
 }
 
 export function complete(rule:EditableCondition):boolean{
-  return rule.kind==="operand" ? Boolean(visualParts(rule)?.id) : rule.children.length > 0 && rule.children.every(complete);
+  if(rule.kind!=="operand")return rule.children.length > 0 && rule.children.every(complete);
+  const parts=visualParts(rule);
+  return Boolean(parts?.id && parts.check!=="reply:" && parts.check!=="holder:node:");
 }
 
 /** Source labels come from the current project. Preserve orphaned references on open. */
