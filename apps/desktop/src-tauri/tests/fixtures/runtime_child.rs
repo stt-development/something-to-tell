@@ -49,7 +49,7 @@ fn main() {
         let version = if mode == "wrong_version" {
             "99.0.0"
         } else {
-            "0.3.0"
+            "0.3.1"
         };
         println!("{{\"protocol_version\":1,\"type\":\"ready\",\"port\":{port},\"pid\":{pid},\"runtime_version\":\"{version}\"}}");
     }
@@ -82,7 +82,7 @@ fn main() {
             let body = if mode == "bad_json" {
                 "not-json"
             } else {
-                "{\"status\":\"ok\",\"service\":\"runtime\",\"version\":\"0.3.0\"}"
+                "{\"status\":\"ok\",\"service\":\"runtime\",\"version\":\"0.3.1\"}"
             };
             let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nLocation: http://127.0.0.1:8719/\r\nConnection: close\r\n\r\n{body}", body.len());
         }
