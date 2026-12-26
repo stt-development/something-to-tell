@@ -34,12 +34,15 @@ test("public README contains guides/license links, not private documentation ref
   assert.match(text, /docs\/guides\/README\.md/);
   assert.match(text, /\[LICENSE\]\(LICENSE\)/);
   assert.doesNotMatch(text, /docs\/(architecture|adr|tasks|verification|examples)|AGENTS\.md|narrative_graph_agent_system_master_plan/);
-  assert.match(text, /Experimental packaged candidates start a verified/);
+  assert.match(text, /The desktop app includes its own runtime/);
   assert.match(text, /Browser and Tauri development\nrequire the backend separately/);
   assert.doesNotMatch(text, /collaborat|Steam/i);
   assert.match(text, /one active writer at a time/);
-  assert.match(text, /only diagnostic reports, never installers or bundled runtimes/);
-  assert.match(text, /separately approved tagged draft release and reviewed/);
+  for (const readme of [text, readFileSync(new URL("../README.md", import.meta.url), "utf8")]) {
+    assert.ok(readme.includes("https://github.com/stt-development/something-to-tell/releases/latest"));
+    for (const suffix of [".exe", ".dmg", ".AppImage"]) assert.ok(readme.includes(suffix));
+    assert.doesNotMatch(readme, /Standalone installers are still being prepared|notice bundle is not yet complete/);
+  }
   assert.doesNotMatch(readFileSync(new URL("../README.md", import.meta.url), "utf8"), /collaborat|Steam/i);
 });
 

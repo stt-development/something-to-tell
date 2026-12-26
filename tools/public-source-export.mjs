@@ -24,6 +24,21 @@ export function publicReadme() {
 
 Desktop-first, local-first narrative authoring for branching stories.
 
+## Download
+
+[Download the latest desktop release](https://github.com/stt-development/something-to-tell/releases/latest).
+Choose the file for your system under **Assets** and verify its checksum before installation.
+The desktop app includes its own runtime. You do not need to build from source or start a server.
+
+| Platform | File | Installation notes |
+| --- | --- | --- |
+| Windows 11 x64 | **.exe** | Self-signed installer. Install the [Visual C++ v14 Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) separately. The installer downloads WebView2 if needed. |
+| macOS 15+ on Apple Silicon | **.dmg** | Ad-hoc signed, not notarized. |
+| Ubuntu Desktop 26.10 x86_64 | **.AppImage** | Requires FUSE. Make the file executable before opening it. |
+
+See the [release history](https://github.com/stt-development/something-to-tell/releases)
+for earlier versions and release notes. The main branch may include changes not yet in a release.
+
 ## In Action
 
 **Connect story elements by dragging between nodes**
@@ -106,20 +121,8 @@ pnpm web:dev
 The browser frontend uses http://127.0.0.1:1420 and the local backend uses
 http://127.0.0.1:8719. The Tauri development command starts its own frontend;
 do not start both frontend commands on the same port. Browser and Tauri development
-require the backend separately. Experimental packaged candidates start a verified
-bundled runtime through a private connection; bundling requires a verified runtime
-resource override. Native lifecycle and platform acceptance remain in progress.
-Standalone installers are still being prepared.
-Windows11 x64 packages require the separately user-installed
-[Microsoft Visual C++ v14 Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-If it is missing or outdated, the installer offers to open Microsoft's page and
-stops. Install the latest x64 package and rerun the app installer. There is no
-automatic download/install, and Visual Studio itself is not required.
-Native package verification runs on pull requests or manual dispatch and uploads
-only diagnostic reports, never installers or bundled runtimes. Downloadable
-packages require a separately approved tagged draft release and reviewed
-\`THIRD_PARTY_NOTICES.md\`. That notice bundle is not yet complete; workflow
-definitions and local probes are not release certification.
+require the backend separately. Pull request builds verify packaging but do not
+publish installers. Download desktop packages from GitHub Releases.
 
 ## Tests
 
