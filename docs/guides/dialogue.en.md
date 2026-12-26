@@ -74,6 +74,12 @@ Use the button beside the answer condition. Set temporary values to see what blo
 
 ## Playtest the draft
 
+Starting at the authored beginning runs the node's entry checks and effects.
+Choosing a later line or prompt skips those checks and effects, not the branch rules.
+Earlier actions are not replayed. For example, if Mara hands over a key on
+entry, a jump will not transfer it. Start from the beginning to test the handover.
+A final line still applies its own outcome when you start directly on it.
+
 Choose **Playtest**, select a starting point and choose **Start playtest**. To test `flags.permit`, check `permit` before starting. Unavailable options show why they are locked.
 
 Choose an answer. Click a line or the pencil beside a reply to edit it. **Back** reverses one step and its effects. **Restart** returns to the starting point and flag selection. Playtest ends at the edge of this node. To check a transition to another node, play the whole flow.

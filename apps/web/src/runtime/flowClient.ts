@@ -123,6 +123,10 @@ export function createFlowRuntimeClient(transport: RuntimeTransport, projectRevi
     async getNarrativeStateSnapshot(projectId: string): Promise<NarrativeStateSnapshot> {
       return getJson<NarrativeStateSnapshot>(`/narrative-state/projects/${encodeURIComponent(projectId)}`);
     },
+    async editRuleBinding(projectId, command) {
+      return sendJson<{ bindings: import("../narrative-state/contracts").RuleBinding[] }>(
+        "POST", `/narrative-state/projects/${encodeURIComponent(projectId)}/rules`, command);
+    },
     async createNarrativeEffect(projectId: string, effect: NarrativeEffectDefinition): Promise<NarrativeEffectDefinition> {
       return sendJson<NarrativeEffectDefinition>("POST", "/narrative-state/effects", {
         project_id: projectId,

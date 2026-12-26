@@ -27,3 +27,12 @@ test("only the permit route grants the flag required by the reply", () => {
     ["flow_transition", routes.find(t => t.label === "Collect a permit before inspection").id]
   ]);
 });
+
+test("shares the ledger condition and opens the route only on the final transition", () => {
+  const data = gateFixture();
+  const { bindings } = data.project_metadata.narrative_rule_bindings;
+  const checks = bindings.filter(b => b.kind === "Condition");
+  assert.deepEqual(checks.map(b => b.definition_id), ["node-ledger-condition", "node-ledger-condition"]);
+  assert.equal(new Set(checks.map(b => b.owner.owner_id)).size, 2);
+  assert.equal(bindings.find(b => b.kind === "Consequence").owner.owner_id, "flow-transition-inspection-route");
+});

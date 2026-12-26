@@ -280,7 +280,8 @@ export interface RuntimeStoryFlowPersistence {
   }>;
 }
 export interface RuntimePlaybackPersistence {
-  previewCondition?: (command: { condition: PlaybackCondition; state: PlaybackState }) => Promise<ConditionPreview>;
+  previewConsequence?: (command: import("../narrative-state/ruleContracts").PreviewCommand) => Promise<import("../narrative-state/ruleContracts").PreviewResult>;
+  previewCondition?: (command: { previous_rule?: import("../playback/contracts").ConditionRule | null; condition: PlaybackCondition; state: PlaybackState }) => Promise<ConditionPreview>;
   preparePlayback: (command: PlaybackPrepareCommand) => Promise<PlaybackPreparation>;
   startPlayback: (command: PlaybackStartCommand) => Promise<PlaybackSession>;
   inspectPlayback: (sessionId: string, sourceRevision: string) => Promise<PlaybackSession>;

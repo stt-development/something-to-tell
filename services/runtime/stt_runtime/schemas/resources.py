@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .narrative_rules import RULE_KEY, read_rule
 
 
 class EntityResponse(BaseModel):
@@ -40,9 +42,19 @@ class NodeCreate(BaseModel):
     status: str = Field(default="canon", min_length=1, max_length=64)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_rule(self) -> "NodeCreate":
+        read_rule(self.project_id, self.type, self.metadata)
+        return self
+
 
 class NodeUpdate(NodeCreate):
-    pass
+    @model_validator(mode="after")
+    def validate_rule(self) -> "NodeUpdate":
+        # Explicit null is a removal request, never a persistable definition.
+        if RULE_KEY not in self.metadata or self.metadata[RULE_KEY] is not None:
+            super().validate_rule()
+        return self
 
 
 class NodeResponse(NodeCreate, EntityResponse):

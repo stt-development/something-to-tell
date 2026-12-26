@@ -13,6 +13,7 @@ from typing import Any
 from lark import Token, Tree
 from lark.exceptions import UnexpectedInput
 
+from .rules import lower_rules
 from ..playback.condition_language import (
     is_supported_playback_state_path,
     parse_playback_condition,
@@ -89,6 +90,7 @@ class ExecutableProjectionService:
 
     def build(self, projection: ExportProjectionV1) -> ExecutableNarrativeProjectionV1:
         diagnostics = list(projection.diagnostics)
+        projection = lower_rules(projection, diagnostics)
         symbols = _SymbolTable()
         nodes = {item.id: item for item in projection.nodes}
         flows = {item.id: item for item in projection.story_flows.definitions}

@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from ..schemas.dialogue import DialogueChoiceElement, DialogueLineElement
@@ -36,6 +37,9 @@ from .session_error import PlaybackSessionServiceError
 from .definition_builder import build_playback_definition
 from .effect_application import apply_playback_effects
 
+if TYPE_CHECKING:
+    from .rule_plan import RulePlan
+
 Clock = Callable[[], datetime]
 IdFactory = Callable[[], str]
 
@@ -45,6 +49,8 @@ class _SessionRecord:
     definition: PlaybackDefinition
     session: PlaybackSession
     draft_quest: bool = False
+    rules: "RulePlan | None" = None
+    draft_root: str | None = None
     stale: bool = False
     stale_revision: str | None = None
 
@@ -98,6 +104,8 @@ class PlaybackSessionService:
         *,
         initial_state: PlaybackState | None = None,
         draft_quest: bool = False,
+        rules: "RulePlan | None" = None,
+        draft_root: str | None = None,
         visit_threshold: int = 3,
     ) -> PlaybackSession:
         if not 1 <= visit_threshold <= 1000:
@@ -105,18 +113,21 @@ class PlaybackSessionService:
                 "playback_invalid_visit_threshold",
                 "Playback visit threshold must be between 1 and 1000.",
             )
+        # Resolved plans are internal only. Never accept a client switch to bypass entry.
+        if rules and rules.definition != definition:
+            raise PlaybackSessionServiceError("playback_invalid_definition", "Rule plan does not match Playback.")
         owned_definition = definition.model_copy(deep=True)
         session_id = self._id_factory()
         session = self._create_initial_session(
             session_id,
             owned_definition,
             initial_state,
-            visit_threshold,
+            visit_threshold, rules, draft_root,
         )
         if draft_quest:
-            self._quest.begin(owned_definition, session)
+            self._quest.begin(owned_definition, session, rules)
         self._records[session_id] = _SessionRecord(
-            draft_quest=draft_quest,
+            draft_quest=draft_quest, rules=rules, draft_root=draft_root,
             definition=owned_definition,
             session=session,
         )
@@ -164,7 +175,7 @@ class PlaybackSessionService:
                 "Playback session has no current step.",
             )
         if record.draft_quest:
-            return self._quest.choose(record.definition, session, quest_branch_id, allow_visit_threshold, self._clock())
+            return self._quest.choose(record.definition, session, quest_branch_id, allow_visit_threshold, self._clock(), record.rules)
         if quest_branch_id is not None:
             raise PlaybackSessionServiceError("playback_not_draft_quest", "Branch requires a Quest draft.")
         if dialogue_option_id is not None:
@@ -209,11 +220,13 @@ class PlaybackSessionService:
         stack_before = [frame.model_copy(deep=True) for frame in session.call_stack]
         flow_before = session.current_flow_id or session.flow_id
         terminal_before = session.terminal_exit.model_copy(deep=True) if session.terminal_exit else None
-        application = apply_playback_effects(
-            record.definition,
-            session.state,
-            choice.effect_ids,
-        )
+        if record.rules:
+            from .rule_execution import application_for, route_path
+
+            path = route_path(record.rules, flow_before, choice)
+            application = application_for(record.rules.trial(record.rules.revision, session.state, path), session.state)
+        else:
+            application = apply_playback_effects(record.definition, session.state, choice.effect_ids)
         if not application.success:
             session.status = "blocked"
             session.facts = _merge_facts(session.step.facts, application.facts)
@@ -246,7 +259,11 @@ class PlaybackSessionService:
         state_after = application.state_after.model_copy(deep=True)
         if choice.target_node_id not in state_after.visited_node_ids:
             state_after.visited_node_ids.append(choice.target_node_id)
-        resolution = self._resolve_named_exits(record.definition, next_flow_id, choice.target_node_id, state_after, next_stack)
+        resolution = self._resolve_named_exits(record.definition, next_flow_id, choice.target_node_id, state_after, next_stack, record.rules)
+        if record.rules and resolution.facts:
+            session.status = "blocked"
+            session.facts = _merge_facts(session.step.facts, resolution.facts)
+            return session.model_copy(deep=True)
         events.extend(resolution.events)
         trace = list(session.trace)
         trace.append(
@@ -323,10 +340,12 @@ class PlaybackSessionService:
             )
 
         state_before = session.state.model_copy(deep=True)
+        flow = session.current_flow_id or session.flow_id
         option_application = apply_playback_effects(
             record.definition,
             session.state,
-            self._owned_effect_ids(
+            record.rules.child_effects((flow, "dialogue_option", dialogue.dialogue_node_id, option_id))
+            if record.rules else self._owned_effect_ids(
                 record.definition,
                 "dialogue_option",
                 option_id,
@@ -360,6 +379,9 @@ class PlaybackSessionService:
             if next_dialogue is not None and next_dialogue.complete and next_dialogue.outcome_element_id is not None
             else []
         )
+        if record.rules and next_dialogue and next_dialogue.complete and next_dialogue.outcome_element_id:
+            outcome_effect_ids = record.rules.child_effects(
+                (flow, "dialogue_element", dialogue.dialogue_node_id, next_dialogue.outcome_element_id))
         outcome_application = apply_playback_effects(record.definition, state_after, outcome_effect_ids)
         if not outcome_application.success:
             session.status = "blocked"
@@ -420,7 +442,7 @@ class PlaybackSessionService:
         if record.draft_quest:
             record.session.state = boundary.state_before.model_copy(deep=True)
             record.session.trace = trace
-            self._quest.show(record.definition, record.session, boundary.quest_stage_before)
+            self._quest.show(record.definition, record.session, boundary.quest_stage_before, record.rules)
             return record.session.model_copy(deep=True)
         record.session.current_flow_id = boundary.flow_id_before or record.session.flow_id
         record.session.call_stack = [frame.model_copy(deep=True) for frame in boundary.call_stack_before]
@@ -433,6 +455,10 @@ class PlaybackSessionService:
             dialogue_path=boundary.dialogue_path_before,
         )
         return record.session.model_copy(deep=True)
+
+    def draft_root(self, session_id: str) -> str | None:
+        """Restart uses the original session mode, not a new caller override."""
+        return self._require_record(session_id).draft_root
 
     def restart(
         self,
@@ -466,6 +492,9 @@ class PlaybackSessionService:
                     "revision that invalidated this session."
                 ),
             )
+        if (record.definition.rule_token != replacement.rule_token
+                or record.rules and (record.stale or replacement != record.rules.definition)):
+            raise PlaybackSessionServiceError("playback_restart_stale_definition", "Prepare a fresh rule plan.")
         threshold = record.session.visit_threshold if visit_threshold is None else visit_threshold
         if not 1 <= threshold <= 1000:
             raise PlaybackSessionServiceError(
@@ -476,10 +505,10 @@ class PlaybackSessionService:
             session_id,
             replacement,
             initial_state,
-            threshold,
+            threshold, record.rules, record.draft_root,
         )
         if record.draft_quest:
-            self._quest.begin(replacement, session)
+            self._quest.begin(replacement, session, record.rules)
         record.definition = replacement
         record.session = session
         record.stale = False
@@ -496,6 +525,8 @@ class PlaybackSessionService:
         definition: PlaybackDefinition,
         initial_state: PlaybackState | None,
         visit_threshold: int,
+        rules: "RulePlan | None" = None,
+        draft_root: str | None = None,
     ) -> PlaybackSession:
         state = self._initialize_state(definition, initial_state)
         entry_node_id = definition.flow_snapshot.flow.entry_node_id
@@ -504,10 +535,15 @@ class PlaybackSessionService:
                 "playback_invalid_entry",
                 "Playback definition has no entry node.",
             )
-        entry_effect_ids = self._node_effect_ids(definition, entry_node_id, definition.flow_snapshot.flow.id)
-        application = apply_playback_effects(definition, state, entry_effect_ids)
-        if application.success:
-            state = application.state_after
+        initial = state
+        if rules is not None:
+            trial = rules.start_trial(state, draft_root=draft_root)
+            success, state, facts = trial.success, trial.state, trial.facts
+        else:
+            entry_effect_ids = self._node_effect_ids(definition, entry_node_id, definition.flow_snapshot.flow.id)
+            application = apply_playback_effects(definition, state, entry_effect_ids)
+            success, state, facts = application.success, application.state_after, application.facts
+        if success:
             if entry_node_id not in state.visited_node_ids:
                 state.visited_node_ids.append(entry_node_id)
         node = _nodes_by_id(definition)[entry_node_id]
@@ -528,11 +564,11 @@ class PlaybackSessionService:
                 summary=node.summary,
             ),
         )
-        record = _SessionRecord(definition=definition, session=provisional)
-        if not application.success:
+        record = _SessionRecord(definition=definition, session=provisional, rules=rules)
+        if not success:
             provisional.status = "blocked"
-            provisional.facts = list(application.facts)
-            provisional.step.facts = list(application.facts)
+            provisional.facts = list(facts)
+            provisional.step.facts = list(facts)
             return provisional
         self._replace_current_view(
             record,
@@ -540,8 +576,17 @@ class PlaybackSessionService:
             state=state,
             trace=[],
         )
-        resolution = self._resolve_named_exits(definition, definition.flow_snapshot.flow.id, entry_node_id, state, [])
+        resolution = self._resolve_named_exits(definition, definition.flow_snapshot.flow.id, entry_node_id, state, [], rules)
+        if rules and resolution.facts:
+            record.session.state = initial
+            record.session.status = "blocked"
+            record.session.facts = resolution.facts
+            record.session.step.facts = resolution.facts
+            record.session.step.choices = []
+            return record.session
         if resolution.terminal_exit is not None:
+            if rules:
+                record.session.state = resolution.state
             record.session.terminal_exit = resolution.terminal_exit
             record.session.status = "ended"
         return record.session
@@ -634,6 +679,7 @@ class PlaybackSessionService:
             current_node_id,
             state,
             current_dialogue_path,
+            record.rules,
         )
         record.session.current_node_id = current_node_id
         record.session.state = state.model_copy(deep=True)
@@ -654,6 +700,7 @@ class PlaybackSessionService:
         node_id: str,
         state: PlaybackState,
         dialogue_path: PlaybackDialoguePath | None,
+        rules: "RulePlan | None" = None,
     ) -> tuple[PlaybackStep, str]:
         node = _nodes_by_id(definition)[node_id]
         snapshot = self._snapshot(definition, flow_id)
@@ -669,7 +716,7 @@ class PlaybackSessionService:
             definition,
             node_id,
             state,
-            dialogue_path,
+            dialogue_path, rules, flow_id,
         )
         invocations = sorted(
             [item for item in (definition.composition.invocations if definition.composition else []) if item.source_flow_id == flow_id and item.source_node_id == node_id],
@@ -761,7 +808,7 @@ class PlaybackSessionService:
         choices: list[PlaybackChoice] = []
         facts: list[PlaybackFact] = []
         for transition in outgoing:
-            result = self._evaluate_transition(transition, state)
+            result = None if rules else self._evaluate_transition(transition, state)
             eligible = result is None or result.status == "true"
             disabled_reason = None
             if result is not None and not eligible:
@@ -785,7 +832,7 @@ class PlaybackSessionService:
                 )
             )
         for invocation in invocations:
-            result = self._evaluate_route_condition(invocation.condition, state)
+            result = None if rules else self._evaluate_route_condition(invocation.condition, state)
             eligible = result is None or result.status == "true"
             target = self._snapshot(definition, invocation.target_flow_id)
             entry = target.flow.entry_node_id
@@ -813,8 +860,14 @@ class PlaybackSessionService:
         choices.sort(key=lambda item: (item.priority, item.transition_id))
 
         eligible_non_default = any(choice.eligible for choice in choices if not choice.is_default)
+        if rules:
+            from .rule_execution import preview_routes
+
+            eligible_non_default = preview_routes(rules, flow_id, state, choices)
         for choice in choices:
             if choice.is_default:
+                if rules and not choice.eligible:
+                    continue
                 choice.eligible = not eligible_non_default
                 choice.disabled_reason = (
                     None
@@ -883,6 +936,8 @@ class PlaybackSessionService:
         node_id: str,
         state: PlaybackState,
         path: PlaybackDialoguePath | None,
+        rules: "RulePlan | None" = None,
+        flow_id: str | None = None,
     ) -> PlaybackDialogueStep | None:
         """Replay authored Dialogue elements until the next reply or terminal line."""
 
@@ -925,13 +980,15 @@ class PlaybackSessionService:
                         if authored.condition.strip()
                         else None
                     )
+                    if rules and flow_id:
+                        result = rules.child_guard((flow_id, "dialogue_option", node_id, authored.id), state, result)
                     eligible = result is None or result.status == "true"
                     options.append(
                         PlaybackDialogueOption(
                             choice_element_id=element.id,
                             option_id=authored.id,
                             text=authored.text,
-                            condition=authored.condition,
+                            condition=result.expression if result and result.status != "true" else authored.condition,
                             eligible=eligible,
                             disabled_reason=None if eligible else result.message,
                             condition_result=result,
@@ -979,6 +1036,7 @@ class PlaybackSessionService:
         node_id: str,
         state: PlaybackState,
         call_stack: list[PlaybackCallFrame],
+        rules: "RulePlan | None" = None,
     ) -> _ExitResolution:
         """Resolve terminal exits without splitting one reversible user command."""
 
@@ -999,7 +1057,13 @@ class PlaybackSessionService:
             events.append(PlaybackTraceEvent(operation="exit", flow_id=current_flow_id, node_id=current_node_id, exit_id=flow_exit.id, message=f"Reached exit '{flow_exit.label or flow_exit.key}'."))
             exit_effects = self._owned_effect_ids(definition, "flow_exit", flow_exit.id)
             if not stack:
-                application = apply_playback_effects(definition, current_state, exit_effects)
+                if rules:
+                    from .rule_execution import application_for
+
+                    key = current_flow_id, "flow_exit", None, flow_exit.id
+                    application = application_for(rules.trial(rules.revision, current_state, [key]), current_state)
+                else:
+                    application = apply_playback_effects(definition, current_state, exit_effects)
                 if not application.success:
                     facts.extend(application.facts)
                     break
@@ -1027,7 +1091,14 @@ class PlaybackSessionService:
                 *exit_effects,
                 *self._node_effect_ids(definition, binding.target_node_id, frame.caller_flow_id),
             ]
-            application = apply_playback_effects(definition, current_state, target_effects)
+            if rules:
+                from .rule_execution import application_for
+
+                path = [(current_flow_id, "flow_exit", None, flow_exit.id),
+                        (frame.caller_flow_id, "node_entry", None, binding.target_node_id)]
+                application = application_for(rules.trial(rules.revision, current_state, path), current_state)
+            else:
+                application = apply_playback_effects(definition, current_state, target_effects)
             if not application.success:
                 facts.extend(application.facts)
                 break

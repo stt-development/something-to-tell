@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from ..schemas.playback import (
     PlaybackDefinition, PlaybackFact, PlaybackQuestBranch, PlaybackSession,
@@ -12,12 +13,16 @@ from .effect_application import apply_playback_effects
 from .session_error import PlaybackSessionServiceError
 
 
+if TYPE_CHECKING:
+    from .rule_plan import RulePlan
+
+
 class DraftQuest:
     def __init__(self, evaluator: ConditionEvaluator, owned_ids: Callable[..., list[str]]) -> None:
         self.evaluate = evaluator.evaluate
         self.owned_ids = owned_ids
 
-    def begin(self, definition: PlaybackDefinition, session: PlaybackSession) -> None:
+    def begin(self, definition: PlaybackDefinition, session: PlaybackSession, rules: "RulePlan | None" = None) -> None:
         snapshot = definition.flow_snapshot
         quest = definition.quest_documents.get(session.current_node_id)
         if (not quest or not quest.entry_stage_id or len(snapshot.nodes) != 1
@@ -26,14 +31,16 @@ class DraftQuest:
             raise PlaybackSessionServiceError("playback_invalid_draft", "Expected one isolated Quest with an entry.")
         # Entry effect failure must not be hidden by a successful stage projection.
         if not any(f.level == "error" for f in session.facts):
-            self.show(definition, session, quest.entry_stage_id)
+            self.show(definition, session, quest.entry_stage_id, rules)
 
-    def show(self, definition: PlaybackDefinition, session: PlaybackSession, stage_id: str) -> None:
+    def show(self, definition: PlaybackDefinition, session: PlaybackSession, stage_id: str, rules: "RulePlan | None" = None) -> None:
         node = session.current_node_id
         stage = next(s for s in definition.quest_documents[node].stages if s.id == stage_id)
         branches = []
         for branch in stage.branches:
             result = self.evaluate({"condition_version": 1, "expression": branch.condition}, session.state) if branch.condition.strip() else None
+            if rules:
+                result = rules.child_guard((session.flow_id, "quest_branch", node, branch.id), session.state, result)
             branches.append(PlaybackQuestBranch(
                 branch_id=branch.id, label=branch.label, target_stage_id=branch.target_stage_id,
                 condition_result=result, eligible=result is None or result.status == "true",
@@ -46,7 +53,7 @@ class DraftQuest:
         session.status = "active" if any(b.eligible for b in branches) else "blocked" if branches else "ended"
 
     def choose(self, definition: PlaybackDefinition, session: PlaybackSession, branch_id: str | None,
-               override: bool, timestamp: datetime) -> PlaybackSession:
+               override: bool, timestamp: datetime, rules: "RulePlan | None" = None) -> PlaybackSession:
         step = session.step
         choice = next((b for b in step.quest_branches if b.branch_id == branch_id), None)
         if not choice or not choice.eligible:
@@ -64,7 +71,8 @@ class DraftQuest:
         state = session.state.model_copy(deep=True)
         changes = []
         for kind in (["quest_branch"] if target else ["quest_branch", "quest_outcome"]):
-            ids = self.owned_ids(definition, kind, branch_id, context_node_id=step.node_id)
+            ids = (rules.child_effects((session.flow_id, kind, step.node_id, branch_id)) if rules else
+                   self.owned_ids(definition, kind, branch_id, context_node_id=step.node_id))
             application = apply_playback_effects(definition, state, ids)
             if not application.success:
                 session.status = "blocked"
@@ -81,7 +89,7 @@ class DraftQuest:
         ))
         session.state = state
         if target:
-            self.show(definition, session, target)
+            self.show(definition, session, target, rules)
         else:
             session.status = "ended"
             session.facts = []

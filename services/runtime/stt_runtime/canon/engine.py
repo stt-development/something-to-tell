@@ -21,6 +21,8 @@ from ..schemas.canon_check import (
     CanonRuleDescriptor,
     canon_issue_fingerprint,
 )
+from ..schemas.narrative_rules import ConditionRule
+from ..schemas.rule_usage import owner_parts, parent_ids, usages
 from ..schemas.playback import PlaybackState
 from ..schemas.project_document import (
     ProjectDocument,
@@ -31,6 +33,7 @@ from ..schemas.project_document import (
 )
 from .diagnostics import normalize_integrity_fact
 from .registry import CanonRuleRegistry
+from .rule_conflicts import conflicting_parts
 
 CANON_RULE_PACK_VERSION = 1
 
@@ -138,6 +141,8 @@ def initial_canon_rule_pack() -> CanonRulePack:
     """Build the complete offline v1 pack in descriptor-id order."""
 
     rules = (
+        _rule("rule.invalid-reference", "conditions", "critical", ("temporal",), _invalid_rule_refs),
+        _rule("rule.contradiction", "conditions", "warning", ("temporal",), _rule_contradictions),
         _rule(
             "condition.unresolved-path",
             "conditions",
@@ -714,3 +719,44 @@ def _evidence(
 
 def _candidate_key(candidate: CanonIssueCandidate) -> tuple[str, ...]:
     return (candidate.rule_id, *candidate.scope.stable_key(), candidate.fingerprint)
+
+
+def _invalid_rule_refs(check_input, facts):
+    return _rule_findings(check_input.document, invalid=True)
+
+
+def _rule_contradictions(check_input, facts):
+    return _rule_findings(check_input.document, invalid=False)
+
+
+def _rule_findings(doc: ProjectDocument, *, invalid: bool):
+    """Group by editable scope, including all consumers but not detached copies."""
+    sources = list(usages(doc))
+    if not sources:
+        return
+    parents = parent_ids(doc)
+    types = {node.id: node.type for node in doc.nodes}
+    groups = {}
+    for source in sources:
+        if invalid:
+            broken = {ref.part for ref in source.references
+                      if ref.node not in types or (ref.kinds and types[ref.node] not in ref.kinds)
+                      or (ref.option is not None and (ref.node, "dialogue_option", ref.option) not in parents)}
+        elif isinstance(source.rule, ConditionRule):
+            broken = conflicting_parts(source.rule)
+        else:
+            continue
+        if not broken:
+            continue
+        owners = []
+        for binding in source.consumers:
+            kind, key, parent, context = owner_parts(binding, parents, impact=False)
+            owners.append(_owner(kind, key, context=_owner(parent, context) if parent else None))
+        scope = _owner("node", source.definition) if source.definition else owners[0]
+        targets, evidence = groups.setdefault(scope.stable_key(), ({}, []))
+        targets.update({owner.stable_key(): owner for owner in [scope, *owners]})
+        field = "clause_ids" if isinstance(source.rule, ConditionRule) else "steps"
+        for part in sorted(broken):
+            evidence.append(_evidence(scope, f"{source.path}.{field}.{part}"))
+    for key, (targets, evidence) in groups.items():
+        yield _Finding(targets[key], tuple(targets[k] for k in sorted(targets)), tuple(evidence), {}, {})

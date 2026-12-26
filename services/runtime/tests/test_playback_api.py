@@ -766,3 +766,20 @@ def test_draft_outcome_failure_rolls_back_first_effect():
     result = service.choose(draft.id, None, quest_branch_id="finish", source_revision=draft.source_revision)
     assert result.status == "blocked" and result.facts
     assert result.state == draft.state and not result.trace
+
+
+def test_condition_draft_preserves_distinct_reordered_leaf_ids(client):
+    def preview(expression, **fields):
+        response = client.post("/api/playback/conditions/preview", json={
+            "condition": {"expression": expression}, "state": {}, **fields})
+        assert response.status_code == 200
+        return response.json()["rule"]
+
+    assert preview("flags.a") is None
+    assert preview("unknown.prop", previous_rule=None) is None
+    original = preview("flags.a and (not inventory.key or flags.a)", previous_rule=None)
+    a, key, b = original["clause_ids"]
+    assert len({a, key, b}) == 3
+    edited = preview("inventory.key or flags.a or flags.a or flags.b", previous_rule=original)
+    assert edited["clause_ids"][:3] == [key, a, b]
+    assert edited["clause_ids"][3] not in {a, key, b}

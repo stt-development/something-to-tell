@@ -34,6 +34,17 @@ export function suggestOperands(nodes: Node<NarrativeNodeData>[]) {
   return values;
 }
 
+/** Preserve quoted or comma-containing option IDs; raw input still accepts a comma list. */
+export function replyIds(value = ""):string[]{
+  if(value.startsWith("[")){
+    try {
+      const ids:unknown=JSON.parse(value);
+      if(Array.isArray(ids)&&ids.every(id=>typeof id==="string"))return ids;
+    } catch { /* Continue with legacy free text. */ }
+  }
+  return value.split(",").map((v)=>v.trim()).filter(Boolean);
+}
+
 /** Disposable inputs for a single preview, never the active project's Playback state. */
 export function temporaryState(values: Map<string, string>): PlaybackState {
   const state: PlaybackState = { state_version: 1, flags: Object.create(null), inventory_node_ids: [],
@@ -41,11 +52,12 @@ export function temporaryState(values: Map<string, string>): PlaybackState {
     dialogue_choice_ids: Object.create(null), applied_effect_ids: [] };
   for (const [path, value] of values) {
     const [scope, id] = path.split(".");
-    if (!id || !value) continue;
+    if (!id) continue;
+    if (scope === "dialogue") state.dialogue_choice_ids[id] = replyIds(value);
+    if (!value) continue;
     if (scope === "flags") state.flags[id] = value === "true";
     if (scope === "inventory" && value === "true") state.inventory_node_ids.push(id);
     if (scope === "visited" && value === "true") state.visited_node_ids.push(id);
-    if (scope === "dialogue") state.dialogue_choice_ids[id] = value.split(",").map((v) => v.trim()).filter(Boolean);
     if (scope === "quests" && ["active", "completed", "failed", "inactive"].includes(value)) {
       state.quest_states[id] = value as PlaybackState["quest_states"][string];
     }

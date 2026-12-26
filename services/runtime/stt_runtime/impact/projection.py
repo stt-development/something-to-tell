@@ -16,6 +16,7 @@ from ..schemas.project_document import (
     ProjectIssueRecord,
     ProjectPlacementRecord,
 )
+from ..schemas.rule_usage import owner_parts, parent_ids, usages
 from .builders import (
     dependency as _dependency,
     evidence_ref,
@@ -48,6 +49,7 @@ class ProjectDependencyProjector:
             *self._composition_dependencies(snapshot),
             *narrative.project(snapshot),
             *temporal_dependencies,
+            *_rule_dependencies(snapshot),
             *self._canon_dependencies(snapshot),
         ]
         return ImpactDependencyIndex.build(
@@ -362,3 +364,31 @@ def _issue_evidence(
         },
         excerpt=issue.title,
     )
+
+
+def _rule_dependencies(doc: ProjectDocument):
+    """Fan out shared edits; a detached input connects directly to its owner."""
+    sources = list(usages(doc))
+    if not sources:
+        return
+    parents = parent_ids(doc)
+    nodes = {node.id for node in doc.nodes}
+    message = "impact.dependency.ruleBinding"
+    for source in sources:
+        root = _ref("node", source.definition) if source.definition else None
+        for binding in source.consumers:
+            kind, key, parent, context = owner_parts(binding, parents, impact=True)
+            owner = _ref(kind, key, context=_ref(parent, context) if parent else None)
+            if source.definition:
+                yield _dependency(root, owner, domain="temporal", kind="rule.binding",
+                                  propagation="required", message_key=message,
+                                  evidence=evidence_ref(owner, field_path=f"narrative_rule_bindings.{binding.id}",
+                                                        message_key=message))
+            else:
+                root = owner
+        for ref in source.references:
+            if ref.node in nodes and root != _ref("node", ref.node):
+                yield _dependency(_ref("node", ref.node), root, domain="temporal", kind="rule.input",
+                                  propagation="required", message_key="impact.dependency.ruleInput",
+                                  evidence=evidence_ref(root, field_path=f"{source.path}.{ref.part}",
+                                                        message_key="impact.dependency.ruleInput"))

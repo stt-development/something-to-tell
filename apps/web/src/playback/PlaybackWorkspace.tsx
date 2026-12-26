@@ -1,3 +1,4 @@
+import { RuleNames, RuleSource } from "./RuleSource";
 import type { Node } from "@xyflow/react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -152,6 +153,7 @@ export function PlaybackWorkspace({
   }
 
   return (
+    <RuleNames.Provider value={new Map(Object.entries(nodeLabels))}>
     <section aria-label={tr("playback.workspace")} className="playback-workspace">
       <header className="playback-header">
         <div className="playback-header-title">
@@ -339,6 +341,7 @@ export function PlaybackWorkspace({
         />
       ) : null}
     </section>
+    </RuleNames.Provider>
   );
 }
 
@@ -504,6 +507,7 @@ function PlaybackChoiceButton({
         <span>{choice.label || "Continue"}</span>
         <small>{choice.operation === "call" ? tr("playback.callFlow") : choice.is_default ? "Default" : choice.kind}</small>
       </button>
+      {!choice.eligible && choice.condition_result && <RuleSource result={choice.condition_result}/>}
       {!choice.eligible ? <p id={reasonId}>{choice.disabled_reason || choice.condition_result?.message || "This choice is unavailable."}</p> : null}
     </div>
   );
@@ -530,6 +534,7 @@ function PlaybackDialogueOptionButton({
         <span>{option.text}</span>
         <small>{tr("playback.reply")}</small>
       </button>
+      {!option.eligible && option.condition_result && <RuleSource result={option.condition_result}/>}
       {!option.eligible ? <p id={reasonId}>{option.disabled_reason || "This reply is unavailable."}</p> : null}
     </div>
   );

@@ -45,6 +45,24 @@ export function gateFixture() {
     effect_id: reward.id, application_order: 0 });
   data.expected_validation.narrative_effect_count++;
   data.expected_validation.narrative_effect_binding_count++;
+  // A single custody check governs both decisions; each transition remains editable.
+  const present = data.flow_transitions.find(t => t.id === "flow-transition-dialogue-inspection");
+  const reopen = data.flow_transitions.find(t => t.id === "flow-transition-inspection-route");
+  const check = data.nodes.find(n => n.id === "node-ledger-condition");
+  const result = data.nodes.find(n => n.id === "node-route-consequence");
+  check.metadata.narrative_rule = { version: 1, kind: "Condition",
+    expression: present.condition, clause_ids: ["mara-holds-ledger"] };
+  present.condition = "visited.node-dock-dialogue";
+  result.metadata.narrative_rule = { version: 1, kind: "Consequence", steps: [{
+    id: "clear-embargo", operation: "set_flag", payload: { flag: "route_open" },
+    repeat_policy: "per_visit", explanation: "Mara can now sail through Glass Harbor."
+  }] };
+  const bind = (id, route, node) => ({ id, definition_id: node.id, kind: node.type, flow_id: route.flow_id,
+    owner: { owner_version: 1, owner_kind: "flow_transition", owner_id: route.id } });
+  data.project_metadata.narrative_rule_bindings = { version: 1, bindings: [
+    bind("present-ledger", present, check), bind("verify-ledger", reopen, check),
+    bind("open-route", reopen, result)
+  ] };
   return data;
 }
 

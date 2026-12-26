@@ -73,6 +73,11 @@ On the **Stage map**, drag the plus in the header to the white input on the left
 
 ## Playtest the draft
 
+Starting at the authored beginning runs the node's entry checks and effects.
+Choosing a later stage skips those checks and effects, not the branch rules.
+Earlier actions are not replayed. For example, if Mara hands over a key on
+entry, a jump will not transfer it. Start from the beginning to test the handover.
+
 Choose **Playtest**, select a starting point and choose **Start playtest**. To test `flags.permit`, check `permit` before starting. Unavailable options show why they are locked.
 
 Click a visited branch or the pencil beside an option to edit it. Check the old and new holders below the result. **Back** reverses one step and its effects. **Restart** returns to the starting point and flag selection. Playtest ends at the edge of this node. To check a transition to another node, play the whole flow.

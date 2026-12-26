@@ -8,7 +8,7 @@ import type { StoryFlowSnapshot } from "../../story-flow/contracts";
 import type { CopyField } from "../story/storyCopy";
 
 type Entity = Node<NarrativeNodeData>;
-type Link = { key?: string; node: Entity; detail: string; field?: CopyField };
+type Link = { open?: () => void; key?: string; node: Entity; detail: string; field?: CopyField };
 export interface ContextInput {
   item?: ItemInput;
   node: Entity;
@@ -22,8 +22,8 @@ export function ContextGroup({ title, links, follow }: { title: string; links: L
   return <details className="border-t border-slate-200 py-2 text-sm">
     <summary className="cursor-pointer font-semibold text-slate-700">{title} ({links.length})</summary>
     <div className="mt-1 max-h-48 overflow-auto">
-      {links.map(({ key, node, detail, field }) => (
-        <button key={key ?? JSON.stringify([node.id, detail, field])} type="button" onClick={() => follow(node, field)}
+      {links.map(({ key, node, detail, field, open }) => (
+        <button key={key ?? JSON.stringify([node.id, detail, field])} type="button" onClick={open ?? (() => follow(node, field))}
           className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-100 disabled:opacity-60">
           <span className="min-w-0 flex-1 break-words"><span className="block font-medium">{node.data.title}</span>
             <span className="line-clamp-2 text-xs text-slate-600">{detail || displayNodeKind(node.data.kind)}</span></span>
@@ -142,8 +142,57 @@ export function explicitLinks({node,nodes,edges}:ContextInput) {
   return links;
 }
 
+/** A relationship describes context, never a playable route or an entry requirement. */
+export function eventContext(input: ContextInput, flows: StoryFlowSnapshot[]) {
+  const id = input.node.data.canonicalNodeId ?? input.node.id;
+  const byId = new Map(input.nodes.map(node=>[node.id,node]));
+  const people: Link[] = [], places: Link[] = [], references: Link[] = [];
+  const incoming: Link[] = [], outgoing: Link[] = [];
+  for (const link of explicitLinks(input)) {
+    const kind = link.node.data.kind;
+    if (kind === "Character" || kind === "Faction") people.push(link);
+    else if (kind === "Location" || kind === "Scene") places.push(link);
+    else references.push(link);
+  }
+  const visited = new Set([input.node.id]);
+  let parent = input.node.parentId;
+  while (parent && !visited.has(parent)) {
+    visited.add(parent);
+    const frame = byId.get(parent);
+    if (!frame) break;
+    if (!places.some(link=>link.node.id === frame.id)) places.push({node:frame,detail:tr("context.inside")});
+    parent = frame.parentId;
+  }
+  for (const {flow,transitions} of flows) {
+    if (flow.status === "archived") continue;
+    for (const route of transitions) {
+      const add = (links: Link[], peerId: string) => {
+        const node = byId.get(peerId);
+        if (!node) return;
+        const open = input.item?.openOwner;
+        links.push({node,key:route.id,
+          detail:[flow.name,route.label,route.condition].filter(Boolean).join(" · "),
+          open:open ? ()=>open({owner_version:1,owner_kind:"flow_transition",owner_id:route.id}) : undefined});
+      };
+      if (route.target_node_id === id) add(incoming,route.source_node_id);
+      if (route.source_node_id === id) add(outgoing,route.target_node_id);
+    }
+  }
+  return {people,places,references,incoming,outgoing};
+}
+
 /** Derived only while a node editor is mounted, never on every canvas card. */
 export function NodeContext({follow,focus,flows,...input}: ContextInput & { follow: Follow; focus: Follow; flows: StoryFlowSnapshot[] }) {
+  if (input.node.data.kind === "Event") {
+    const event = eventContext(input,flows);
+    return <>
+      <ContextGroup title={tr("rules.participants")} links={event.people} follow={follow}/>
+      <ContextGroup title={tr("rules.places")} links={event.places} follow={follow}/>
+      <ContextGroup title={tr("context.references")} links={event.references} follow={follow}/>
+      <ContextGroup title={tr("rules.approaches")} links={event.incoming} follow={follow}/>
+      <ContextGroup title={tr("context.outgoing")} links={event.outgoing} follow={follow}/>
+    </>;
+  }
   if (input.node.data.kind === "Lore" || input.node.data.kind === "Faction") {
     return <ContextGroup title={input.node.data.kind === "Lore" ? tr("context.references") : tr("context.otherFactions")} links={explicitLinks(input)} follow={follow}/>;
   }

@@ -294,7 +294,7 @@ function EffectFlagSelect({ flags, value, change }: { flags: string[]; value: st
   </div>;
 }
 
-function EffectDraftFields({ draft, nodes, onChange, snapshot }: { draft: DomainEffectDraft; nodes: Node<NarrativeNodeData>[]; onChange: (draft: DomainEffectDraft) => void; snapshot: NarrativeStateSnapshot | null }) {
+export function EffectDraftFields({ draft, nodes, onChange, snapshot }: { draft: DomainEffectDraft; nodes: Node<NarrativeNodeData>[]; onChange: (draft: DomainEffectDraft) => void; snapshot: NarrativeStateSnapshot | null }) {
   const options = (kind: NarrativeNodeData["kind"]): SelectOption[] => nodes.filter((node) => node.data.kind === kind).map((node) => ({ id: canonicalId(node), label: node.data.title, detail: node.data.summary }));
   const holderOptions: SelectOption[] = [
     { id: "player", label: tr("narrativeState.player") },
@@ -347,9 +347,9 @@ export function RelationshipInitialHolderControl({ edge, flows, persistence, pro
   return <section className="border-t border-slate-200 pt-3"><strong className="block text-sm text-slate-800">{tr("narrativeState.initialHolder")}</strong><p className="mb-2 text-xs text-slate-500">{tr("narrativeState.initialHolderHint")}</p><div className="flex gap-2"><select className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" onChange={(event) => { setFlowId(event.target.value); setPreviewed(false); }} value={flowId}>{flows.map((flow) => <option key={flow.flow.id} value={flow.flow.id}>{flow.flow.name}</option>)}</select><button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold" disabled={busy} onClick={() => void preview()} type="button">{tr("narrativeState.preview")}</button>{previewed ? <button className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white" disabled={busy} onClick={() => void apply()} type="button">{tr("common.accept")}</button> : null}</div>{status ? <p aria-live="polite" className="mt-2 text-xs text-slate-600">{status}</p> : null}</section>;
 }
 
-function emptyDraft(nodes: Node<NarrativeNodeData>[], owner: NarrativeEffectOwnerRef): DomainEffectDraft {
-  const dialogueContext = owner.owner_kind === "dialogue_element" || owner.owner_kind === "dialogue_option" ? owner.context_node_id : nodes.find((node) => node.data.kind === "Dialogue") ? canonicalId(nodes.find((node) => node.data.kind === "Dialogue")!) : "";
-  return { action: "move_item", itemNodeId: canonicalId(nodes.find((node) => node.data.kind === "Item")), fromHolder: { holder_version: 1, kind: "unowned" }, toHolder: { holder_version: 1, kind: "player" }, flag: "", questNodeId: canonicalId(nodes.find((node) => node.data.kind === "Quest")), questStatus: "active", dialogueNodeId: dialogueContext, choiceId: owner.owner_kind === "dialogue_option" ? owner.owner_id : "", repeatPolicy: "once", explanation: "" };
+export function emptyDraft(nodes: Node<NarrativeNodeData>[], owner?: NarrativeEffectOwnerRef): DomainEffectDraft {
+  const dialogueContext = owner?.owner_kind === "dialogue_element" || owner?.owner_kind === "dialogue_option" ? owner.context_node_id : nodes.find((node) => node.data.kind === "Dialogue") ? canonicalId(nodes.find((node) => node.data.kind === "Dialogue")!) : "";
+  return { action: "move_item", itemNodeId: canonicalId(nodes.find((node) => node.data.kind === "Item")), fromHolder: { holder_version: 1, kind: "unowned" }, toHolder: { holder_version: 1, kind: "player" }, flag: "", questNodeId: canonicalId(nodes.find((node) => node.data.kind === "Quest")), questStatus: "active", dialogueNodeId: dialogueContext, choiceId: owner?.owner_kind === "dialogue_option" ? owner.owner_id : "", repeatPolicy: "once", explanation: "" };
 }
 
 function actionDraft(draft: DomainEffectDraft, action: DomainEffectAction, nodes: Node<NarrativeNodeData>[]): DomainEffectDraft {
@@ -360,7 +360,7 @@ function actionDraft(draft: DomainEffectDraft, action: DomainEffectAction, nodes
   return { ...draft, action };
 }
 
-function validDraft(draft: DomainEffectDraft): boolean {
+export function validDraft(draft: DomainEffectDraft): boolean {
   if (!draft.explanation.trim()) return false;
   if (["give_item", "take_item", "move_item"].includes(draft.action)) return Boolean(draft.itemNodeId) && encodeHolder(draft.fromHolder) !== encodeHolder(draft.toHolder);
   if (draft.action === "set_flag" || draft.action === "clear_flag") return Boolean(draft.flag.trim());
@@ -372,4 +372,4 @@ function canonicalId(node: Node<NarrativeNodeData> | undefined): string { return
 function encodeHolder(holder: StateHolderRef): string { return holder.kind === "character" || holder.kind === "location" || holder.kind === "faction" ? `${holder.kind}:${holder.node_id}` : holder.kind; }
 function decodeHolder(value: string): StateHolderRef { const [kind, nodeId] = value.split(":"); return nodeId ? { holder_version: 1, kind: kind as "character" | "location" | "faction", node_id: nodeId } : { holder_version: 1, kind: kind as "player" | "party" | "unowned" }; }
 function effectTitle(effect: NarrativeEffectDefinition, nodes: Node<NarrativeNodeData>[]): string { const title = (id: string) => nodes.find((node) => canonicalId(node) === id)?.data.title ?? id; switch (effect.operation) { case "transfer_item": return `${tr("narrativeState.moveItem")}: ${title(effect.payload.item_node_id)}`; case "set_flag": return `${tr("narrativeState.setFlag")}: ${effect.payload.flag}`; case "clear_flag": return `${tr("narrativeState.clearFlag")}: ${effect.payload.flag}`; case "set_quest_status": return `${tr("narrativeState.updateQuest")}: ${title(effect.payload.quest_node_id)}`; case "record_dialogue_choice": return `${tr("narrativeState.recordChoice")}: ${effect.payload.choice_id}`; } }
-function questStatusLabel(status: DomainEffectDraft["questStatus"]): string { const labels = { inactive: "narrativeState.quest.inactive", active: "narrativeState.quest.active", completed: "narrativeState.quest.completed", failed: "narrativeState.quest.failed" } as const; return tr(labels[status]); }
+export function questStatusLabel(status: DomainEffectDraft["questStatus"]): string { const labels = { inactive: "narrativeState.quest.inactive", active: "narrativeState.quest.active", completed: "narrativeState.quest.completed", failed: "narrativeState.quest.failed" } as const; return tr(labels[status]); }

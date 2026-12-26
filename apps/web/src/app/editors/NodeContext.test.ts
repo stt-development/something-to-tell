@@ -1,8 +1,10 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import type { StoryFlowSnapshot } from "../../story-flow/contracts";
+import type { ItemInput } from "./ItemContext";
 import type { Node } from "@xyflow/react";
 import type { NarrativeNodeData } from "../../types";
 import { holderLabel, itemTransfers } from "./ItemContext";
-import { characterContext, explicitLinks, frameContext } from "./NodeContext";
+import { eventContext, characterContext, explicitLinks, frameContext } from "./NodeContext";
 
 function entity(id:string,kind:NarrativeNodeData["kind"]): Node<NarrativeNodeData> {
   return { id, position:{x:0,y:0}, data:{kind,title:id,label:id,summary:"",tags:[]} };
@@ -59,4 +61,27 @@ it("follows explicit Lore links through renames and keeps membership outside fac
   expect(explicitLinks({node:peer,nodes,edges}).map(link=>link.node.id)).toEqual(["port"]);
   peer.data.title = "Renamed";
   expect(explicitLinks({node:lore,nodes,edges}).map(link=>link.node.data.title)).toEqual(["Renamed"]);
+});
+
+it("keeps event relationships separate from guarded arrivals and opens the existing route",()=>{
+  const node = {...entity("appearance","Event"),parentId:"hall",data:{
+    ...entity("gate","Event").data, canonicalNodeId:"gate", isLinkedInstance:true}};
+  const openOwner = vi.fn();
+  const input = {
+    node, nodes:[node,entity("gate","Event"),entity("guard","Character"),entity("hall","Location"),entity("dock","Event")],
+    edges:[{id:"guard-link",source:"guard",target:"gate",data:{label:"opens"}}],
+    item:{openOwner} as unknown as ItemInput
+  };
+  const flow = {flow:{name:"Main",status:"active"},transitions:[
+    {id:"enter",source_node_id:"dock",target_node_id:"gate",condition:"flags.permit"},
+    {id:"leave",source_node_id:"gate",target_node_id:"dock"}
+  ]} as StoryFlowSnapshot;
+  const view = eventContext(input,[flow]);
+  expect(view.people.map(link=>link.node.id)).toEqual(["guard"]);
+  expect(view.places.map(link=>link.node.id)).toEqual(["hall"]);
+  expect(view.incoming.map(link=>link.detail)).toEqual(["Main · flags.permit"]);
+  expect(view.outgoing.map(link=>link.key)).toEqual(["leave"]);
+  view.incoming[0]!.open!();
+  expect(openOwner).toHaveBeenCalledWith({owner_version:1,owner_kind:"flow_transition",owner_id:"enter"});
+  expect(eventContext(input,[]).incoming).toEqual([]);
 });

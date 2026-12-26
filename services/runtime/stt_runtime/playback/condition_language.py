@@ -76,3 +76,43 @@ def is_supported_playback_state_path(path: str) -> bool:
     if parts[0] == "dialogue":
         return len(parts) == 3 and parts[2] == "choices"
     return False
+
+
+def validate_rule_expression(expression: str) -> int:
+    """Validate static syntax only, without guessing values for unvisited paths."""
+    return len(rule_clauses(expression))
+
+
+def rule_clauses(expression: str) -> list[str]:
+    """Collect leaf text in authored order, including leaves under negation."""
+    import json
+    from lark.exceptions import UnexpectedInput
+
+    try:
+        tree = parse_playback_condition(expression)
+    except UnexpectedInput as exc:
+        raise ValueError("Malformed condition") from exc
+    pending = [(tree, 1, True)]
+    count = 0
+    leaves = []
+    source = expression.strip()
+    while pending:
+        node, depth, is_clause = pending.pop()
+        count += 1
+        if depth > 24 or count > 256:
+            raise ValueError("Expression exceeds preview limits")
+        if node.data == "function_call":
+            raise ValueError("Unsupported condition function")
+        if node.data == "path" and not is_supported_playback_state_path(".".join(map(str, node.children))):
+            raise ValueError("Unknown condition path")
+        if node.data == "comparison" and str(node.children[1]) not in {"==", "!=", "<", "<=", ">", ">="}:
+            raise ValueError("Unsupported condition operator")
+        if node.data == "string_literal":
+            json.loads(str(node.children[0]))
+        # Parentheses and boolean operators are not independent diagnostics.
+        group = node.data in {"grouped", "boolean_and", "boolean_or", "boolean_not"}
+        if is_clause and not group:
+            leaves.append(source[node.meta.start_pos:node.meta.end_pos])
+        pending.extend((child, depth + 1, is_clause and group)
+                       for child in reversed(node.children) if isinstance(child, Tree))
+    return leaves

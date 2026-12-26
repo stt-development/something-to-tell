@@ -16,6 +16,11 @@ export type DraftContext = {
   state: NarrativeStateSnapshot | null;
 };
 
+/** Compare stable IDs before the isolated document replaces its entry. */
+export function skipsDraftEntry(draft: PlayableDraft, entry: string | null) {
+  return !!entry && entry !== ("stages" in draft ? draft.entry_stage_id : draft.entry_element_id);
+}
+
 /** A one-member snapshot, never inserted into the project or main Playback store. */
 export function prepareDraft(context: DraftContext, id: string, draft: PlayableDraft, entry: string,
   flags: Record<string, boolean>) {
@@ -31,7 +36,12 @@ export function prepareDraft(context: DraftContext, id: string, draft: PlayableD
     : { dialogueDocument: { ...draft, entry_element_id: entry } };
   const nodes = context.nodes.map((node) => (node.data.canonicalNodeId ?? node.id) === id
     ? { ...node, data: { ...node.data, ...patch } } : node);
-  const command = buildPlaybackPrepareCommand(snapshot, nodes, [], [snapshot], context.state);
+  // Exclude only the entry slot, not the reply/branch effects owned by the same node.
+  const state = context.state && skipsDraftEntry(draft, entry) ? {
+    ...context.state,
+    bindings: context.state.bindings.filter(({owner}) => owner.owner_kind !== "node_entry" || owner.owner_id !== id)
+  } : context.state;
+  const command = buildPlaybackPrepareCommand(snapshot, nodes, [], [snapshot], state);
   command.initial_state.flags = { ...command.initial_state.flags, ...flags };
   // State and effect targets need document ownership, not executable routes.
   // Keep the root single-member and never acquire bindings of context-only nodes.
@@ -48,7 +58,8 @@ export function prepareDraft(context: DraftContext, id: string, draft: PlayableD
   command.source_revision = playbackSourceRevision({ snapshots, canonicalNodes: command.canonical_nodes,
     dialogueDocuments: command.dialogue_documents, questDocuments: command.quest_documents,
     typedEffects: command.typed_effects, initialState: command.initial_state });
-  return command;
+  // Keep the original root out of the definition-builder payload.
+  return { ...command, draftRoot: ("stages" in draft ? draft.entry_stage_id : draft.entry_element_id) ?? entry };
 }
 
 /** Each instance owns exactly one runtime ID, including late arrivals after unmount. */
@@ -63,12 +74,13 @@ export class DraftPlayback {
   async start(command: ReturnType<typeof prepareDraft>, quest: boolean) {
     if (this.closed || this.running) return;
     this.running = true;
-    const result = await this.api.preparePlayback(command);
+    const { draftRoot, ...input } = command;
+    const result = await this.api.preparePlayback(input);
     if (this.closed) return;
     if (!result.definition) throw new Error(result.facts.map((fact) => fact.message).join("; "));
     this.definition = result.definition;
     const session = await this.api.startPlayback({ command_version: 1, definition: result.definition,
-      draft_quest: quest, initial_state: null, visit_threshold: 3 });
+      draft_quest: quest, draft_root: draftRoot, initial_state: null, visit_threshold: 3 });
     if (this.closed) {
       await this.api.closePlayback(session.id);
       return;

@@ -94,6 +94,8 @@ export interface NarrativeNodeData extends Record<string, unknown> {
   presentationState?: "expanded" | "collapsed";
   /** Restores exact frame geometry after rendering a compact placement card. */
   expandedFrameSize?: { width: number; height: number };
+  /** Inert until explicitly referenced; null clears a previously saved rule. */
+  narrativeRule?: import("./narrative-state/ruleContracts").Rule | null;
   /** Condition-specific authoring fields, lazily initialized from generic content. */
   requirement?: { expression?: string; predicate: string; subject: string };
   /** Consequence-specific authoring fields naming affected canonical graph targets. */
@@ -220,6 +222,7 @@ export interface NodeDraft {
   kind: NarrativeNodeData["kind"];
   summary: string;
   tags: string[];
+  narrativeRule?: NarrativeNodeData["narrativeRule"];
   requirement?: NarrativeNodeData["requirement"];
   outcome?: NarrativeNodeData["outcome"];
   characterRole?: string;

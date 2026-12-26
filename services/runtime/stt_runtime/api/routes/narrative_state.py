@@ -1,9 +1,16 @@
 from collections.abc import Callable
-from typing import Annotated, TypeVar
+from typing import Annotated, Literal, TypeVar
+from pydantic import BaseModel, ConfigDict, Field
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from ..dependencies import PROJECT_SESSION_HEADER, get_uow
+from ..crud import api_error
+from ...project_history.service import ProjectHistoryError
+from ...project_session.errors import ProjectSessionError
+from ...project_session.rule_commands import edit_rule_binding, edit_shared_rule
+from ...schemas.rule_bindings import RuleBinding, RuleBindings
+from ...schemas.narrative_rules import ConditionRule, ConsequenceRule
 from ...narrative_state.service import (
     NarrativeStateAuthoringService,
     NarrativeStateServiceError,
@@ -313,3 +320,37 @@ def _call(uow: UnitOfWork, operation: Callable[[], ResponseT]) -> ResponseT:
                 "parameters": error.parameters,
             },
         ) from error
+
+
+class RuleEdit(BaseModel):
+    """Only the runtime can detach a committed shared source."""
+
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["link", "unlink", "detach", "editLocal", "editShared"]
+    revision: int = Field(ge=0)
+    binding: RuleBinding
+    replacement: ConditionRule | ConsequenceRule | None = None
+
+
+@router.post("/projects/{project_id}/rules", response_model=RuleBindings)
+def edit_rules(project_id: str, payload: RuleEdit, request: Request,
+               session_id: str = Header(alias=PROJECT_SESSION_HEADER)) -> RuleBindings:
+    if ((payload.action in {"editLocal", "editShared"}) != (payload.replacement is not None)
+            or (payload.action == "link" and not payload.binding.definition_id)):
+        raise api_error(422, "invalid_rule_edit", "Invalid rule command")
+    try:
+        registry = request.app.state.project_sessions
+        if payload.action == "editShared":
+            result = edit_shared_rule(registry, session_id, project_id=project_id, revision=payload.revision,
+                                      binding=payload.binding, replacement=payload.replacement)
+        else:
+            result = edit_rule_binding(registry, session_id, project_id=project_id,
+                                       revision=payload.revision, binding=payload.binding,
+                                       unlink=payload.action == "unlink", detach=payload.action == "detach",
+                                       replacement=payload.replacement)
+    except (ProjectHistoryError, ProjectSessionError) as error:
+        raise api_error(409, error.code, "Reload the rule before editing") from error
+    except ValueError as error:
+        raise api_error(422, "invalid_rule_edit", "Invalid binding or owner") from error
+    request.app.state.playback_sessions.invalidate_project(project_id)
+    return result

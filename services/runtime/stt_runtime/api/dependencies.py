@@ -127,6 +127,8 @@ AUTHORING_HISTORY_COMMANDS = {**CORE_HISTORY_COMMANDS, **NARRATIVE_HISTORY_COMMA
 # These routes use the project-session service because they coordinate changes
 # that span a patch, audit record, or portable manifest checkpoint.
 DIRECT_HISTORY_COMMANDS: dict[str, tuple[str, str]] = {
+    # The session command selects the specific label for link, detach, edit or unlink.
+    "edit_rules": ("bind_rule", "history.command.bindRule"),
     "change_project_images": ("image_command", "history.command.image"),
     "apply_engine_tag_registry_command": (
         "engine_tag_command",
@@ -192,6 +194,7 @@ HISTORY_EXCLUDED_MUTATIONS: dict[str, str] = {
     "cancel_canon_run": "process-local canon lifecycle",
     "request_canon_issue_suggestion": "read-only checksum-bound fixer preview",
     "start_canon_issue_impact_analysis": "read-only Canon-to-Impact bridge",
+    "preview_playback_consequence": "read-only consequence trial on disposable playback state",
     "preview_playback_condition": "read-only draft condition evaluation without a live session",
     "prepare_playback": "read-only playback definition preparation",
     "start_playback": "process-local playback lifecycle",

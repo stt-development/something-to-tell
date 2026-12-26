@@ -1061,6 +1061,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         title: draft.title,
         summary: draft.summary,
         tags: draft.tags,
+        ...(draft.narrativeRule !== undefined ? { narrativeRule: draft.narrativeRule } : {}),
         ...(kind === "Condition" && draft.requirement ? { requirement: draft.requirement } : {}),
         ...(kind === "Consequence" && draft.outcome ? { outcome: draft.outcome } : {}),
         ...(kind === "Character" ? { characterRole: draft.characterRole ?? "" } : {}),

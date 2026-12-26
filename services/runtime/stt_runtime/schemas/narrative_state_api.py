@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .rule_bindings import RuleBinding
 from .narrative_state import (
     ItemCustody,
     NarrativeEffectDefinition,
@@ -150,6 +151,7 @@ class NarrativeStateSnapshot(BaseModel):
     effects: list[NarrativeEffectDefinition] = Field(default_factory=list)
     bindings: list[NarrativeEffectBindingResponse] = Field(default_factory=list)
     integrity: NarrativeStateIntegrityReport
+    rule_bindings: list[RuleBinding] = Field(default_factory=list, exclude_if=lambda items: not items)
 
 
 class RelationshipInitialStatePreviewRequest(BaseModel):

@@ -32,6 +32,7 @@ class PlaybackStartCommand(BaseModel):
 
     command_version: Literal[1] = 1
     draft_quest: bool = False
+    draft_root: str | None = Field(default=None, min_length=1, max_length=128)
     definition: PlaybackDefinition
     initial_state: PlaybackState | None = None
     visit_threshold: int = Field(default=3, ge=1, le=1000)

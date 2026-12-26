@@ -235,6 +235,9 @@ class YarnSpinnerExportService:
             for flow in executable.flows
             for item in flow.returns
         }
+        # Only record visits read by a guard, preserving existing scripts otherwise.
+        visited = {path[1] for condition in self._all_conditions(executable)
+                   for path in self._condition_paths(condition) if path[0] == "visited"}
         initial = {item.flow_id: item for item in executable.initial_states}
         for flow in executable.flows:
             body: list[str] = []
@@ -249,7 +252,7 @@ class YarnSpinnerExportService:
             for step in flow.steps:
                 writer.node(
                     step.symbol,
-                    self._step_body(step, returns.get(step.symbol), operations),
+                    self._step_body(step, returns.get(step.symbol), operations, step.node_id in visited),
                     tags=f"stt generated step {self._tag(step.node_kind)}",
                 )
                 for route in step.routes:
@@ -263,8 +266,10 @@ class YarnSpinnerExportService:
                             tags="stt generated invocation",
                         )
 
-    def _step_body(self, step, flow_return, operations) -> list[str]:
+    def _step_body(self, step, flow_return, operations, record_visit=False) -> list[str]:
         body = self._text_lines(step.text)
+        if record_visit:
+            body.append(f"<<set ${self._state_variable(['visited', step.node_id])} = true>>")
         body.extend(self._operation_commands(step.operation_ids, operations))
         if step.dialogue_symbol:
             body.append(f"<<detour {step.dialogue_symbol}>>")
@@ -612,7 +617,7 @@ class YarnSpinnerExportService:
 
     @staticmethod
     def _path_default(path: list[str]) -> object:
-        if path[0] == "flags":
+        if path[0] in {"flags", "visited", "inventory"}:
             return False
         return ""
 

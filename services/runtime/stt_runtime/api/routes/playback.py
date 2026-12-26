@@ -1,7 +1,8 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
+from ...playback.consequence_preview import ConsequencePreview, ConsequencePreviewCommand, preview_consequence
 from ...playback.condition_preview import ConditionPreview, PreviewCommand, preview_condition
 from ...playback.traversal_service import (
     PlaybackSessionService,
@@ -16,7 +17,9 @@ from ...schemas.playback_api import (
     PlaybackStartCommand,
 )
 from ..crud import api_error
-from ..dependencies import get_playback_sessions
+from ..dependencies import PROJECT_SESSION_HEADER, get_playback_sessions
+from ...project_session.playback_rules import capture_rules, resolve_playback, rule_token
+from ...project_session.errors import ProjectSessionError
 
 router = APIRouter(prefix="/playback", tags=["playback"])
 PlaybackDep = Annotated[PlaybackSessionService, Depends(get_playback_sessions)]
@@ -31,12 +34,37 @@ def preview_playback_condition(payload: PreviewCommand) -> ConditionPreview:
         raise api_error(422, "condition_preview_limit", "Condition exceeds preview limits") from exc
 
 
+@router.post("/consequences/preview", response_model=ConsequencePreview)
+def preview_playback_consequence(payload: ConsequencePreviewCommand) -> ConsequencePreview:
+    """Apply ordered draft operations to the supplied state only."""
+    try:
+        return preview_consequence(payload)
+    except ValueError as exc:
+        raise api_error(422, "invalid_consequence_preview", "Invalid consequence or flow") from exc
+
+
 @router.post("/prepare", response_model=PlaybackPreparation)
 def prepare_playback(
     payload: PlaybackPrepareCommand,
+    request: Request,
     sessions: PlaybackDep,
 ) -> PlaybackPreparation:
-    return sessions.prepare(payload)
+    preparation = sessions.prepare(payload)
+    if preparation.definition:
+        capture = capture_rules(request.app.state.project_sessions, request.headers.get(PROJECT_SESSION_HEADER),
+                                preparation.definition)
+        preparation.definition.rule_token = rule_token(capture)
+    return preparation
+
+
+def _resolve(request, definition, draft_root):
+    capture = capture_rules(request.app.state.project_sessions, request.headers.get(PROJECT_SESSION_HEADER), definition)
+    try:
+        return resolve_playback(capture, definition, draft_root)
+    except ProjectSessionError as error:
+        raise api_error(409, error.code, "Prepare Playback again") from error
+    except ValueError as error:
+        raise api_error(422, "invalid_rule_projection", "Check the selected rule owners") from error
 
 
 @router.post(
@@ -46,11 +74,13 @@ def prepare_playback(
 )
 def start_playback(
     payload: PlaybackStartCommand,
+    request: Request,
     sessions: PlaybackDep,
 ) -> PlaybackSession:
     try:
+        definition, rules = _resolve(request, payload.definition, payload.draft_root)
         return sessions.start(
-            payload.definition,
+            definition, rules=rules, draft_root=payload.draft_root,
             draft_quest=payload.draft_quest,
             initial_state=payload.initial_state,
             visit_threshold=payload.visit_threshold,
@@ -109,12 +139,14 @@ def back_playback(
 def restart_playback(
     session_id: str,
     payload: PlaybackRestartCommand,
+    request: Request,
     sessions: PlaybackDep,
 ) -> PlaybackSession:
     try:
+        definition, _ = _resolve(request, payload.definition, sessions.draft_root(session_id))
         return sessions.restart(
             session_id,
-            payload.definition,
+            definition,
             initial_state=payload.initial_state,
             visit_threshold=payload.visit_threshold,
         )
