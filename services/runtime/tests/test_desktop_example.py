@@ -1,5 +1,8 @@
 """Exercise the actual desktop seed without touching a user's workspace."""
 
+import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -48,3 +51,29 @@ def test_failed_seed_can_retry_but_never_overwrites_existing_folder(tmp_path, mo
     desktop_example.install_example(tmp_path)
     assert list(existing.iterdir()) == [authored]
     assert authored.read_text() == "keep"
+
+
+def test_legacy_gate_receives_separate_permit_walkthrough_only_once(tmp_path, monkeypatch):
+    """Simulate an earlier installer without editing a real author's database."""
+    prepare_example(tmp_path)
+    monkeypatch.setattr(desktop_example, "EXAMPLE", tmp_path / "aurora-gate.json")
+    (tmp_path / ".aurora-gate-installed").touch()
+    old = tmp_path / "Project Aurora - Gate.narrative"
+    old.mkdir()
+    (old / "project.config.json").write_text(json.dumps({
+        "project_id": "gate-original", "settings": {"storage": {"mode": "local_sqlite"}},
+    }))
+    with closing(sqlite3.connect(old / "project.sqlite")) as db, db:
+        db.execute("CREATE TABLE flow_transitions(id TEXT)")
+        db.execute("INSERT INTO flow_transitions VALUES ('flow-transition-opening-dialogue')")
+    before = {p.name: p.read_bytes() for p in old.iterdir()}
+    desktop_example.install_example(tmp_path)
+    assert {p.name: p.read_bytes() for p in old.iterdir()} == before
+    companion = tmp_path / "Project Aurora - Gate - Permit.narrative"
+    assert json.loads((companion / "project.config.json").read_bytes())["name"].endswith("(Permit)")
+    with closing(sqlite3.connect(companion / "project.sqlite")) as db:
+        assert db.execute("SELECT id FROM flow_transitions WHERE id='flow-transition-collect-permit'").fetchone()
+    assert not desktop_example._legacy_gate(companion)
+    companion.rename(tmp_path / "Removed.narrative")
+    desktop_example.install_example(tmp_path)
+    assert not companion.exists()
