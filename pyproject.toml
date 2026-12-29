@@ -1,6 +1,6 @@
 [project]
 name = "somethingtotell"
-version = "0.3.0"
+version = "0.3.1"
 license = "GPL-3.0-or-later"
 description = "Local-first narrative graph system for game writers"
 readme = "README.md"

@@ -388,7 +388,7 @@
 }
 
 .story-beat-actions button,
-.story-route-label button {
+.story-route-label button:not(.rule-source) {
   align-items: center;
   background: transparent;
   border: 0;
@@ -402,8 +402,8 @@
 
 .story-beat-actions button:hover,
 .story-beat-actions button:focus-visible,
-.story-route-label button:hover,
-.story-route-label button:focus-visible {
+.story-route-label button:not(.rule-source):hover,
+.story-route-label button:not(.rule-source):focus-visible {
   background: #e2e8f0;
   color: #0f172a;
   outline: 2px solid #bae6fd;
@@ -444,6 +444,13 @@
 
 .story-route-label strong {
   color: #334155;
+}
+
+/* Rules include authored text, unlike the adjacent square edit tool. */
+.story-route-label .rule-source {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .story-depth-marker {

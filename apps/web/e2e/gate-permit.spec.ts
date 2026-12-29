@@ -126,6 +126,18 @@ test("previews custody, quest status and the recorded reply without changing the
 test("reads the permit rule without leaving its Story occurrence or advancing Playback",async ({page,projectDirectory})=>{
   const button = await openGate(page,projectDirectory);
   await button("Story").click();
+  // A text-bearing rule must not inherit the 28px edit icon box.
+  const ledger = page.locator(".story-route-label").filter({hasText:"Present the ledger"}).first();
+  const requirement = ledger.locator(".rule-source");
+  await expect(requirement).toBeVisible();
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({width,height:800});
+    expect(await requirement.evaluate(el =>
+      el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight &&
+      el.parentElement!.scrollWidth <= el.parentElement!.clientWidth
+    )).toBe(true);
+  }
+  await page.setViewportSize({width:1280,height:800});
   const rule = button(/View rule: .*permit/).first();
   await rule.click();
   const story = page.getByRole("dialog",{name:"Story rule"});
