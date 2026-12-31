@@ -14,6 +14,7 @@ function fixture() {
   const root = fs.mkdtempSync(join(tmpdir(), "stt-linux-finalizer-"));
   const candidate = join(root, "staging/runtime");
   const names = ["pyproject.toml", "uv.lock", "services/runtime/desktop_entry.py",
+    "fixtures/projects/the-sunken-keep.v1.json", "fixtures/projects/the-sunken-keep.png",
     "services/runtime/alembic.ini", "services/runtime/scripts/build_desktop_runtime.py",
     "services/runtime/migrations/env.py", "services/runtime/stt_runtime/app.py"];
   for (const name of names) {
