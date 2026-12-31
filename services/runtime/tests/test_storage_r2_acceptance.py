@@ -11,7 +11,7 @@ from services.runtime.scripts.prepare_frontend_baseline import prepare
 from services.runtime.stt_runtime.app import create_app
 from services.runtime.stt_runtime.core.config import RuntimeSettings
 from services.runtime.stt_runtime.schemas.project_session import ProjectSessionResponse
-from services.runtime.stt_runtime.schemas.resources import NodeResponse, NodeUpdate
+from services.runtime.stt_runtime.schemas.resources import NodeCreate, NodeResponse
 from services.runtime.stt_runtime.storage_profiles import StorageProfileRegistry
 from services.runtime.tests.remote_support import GuardedTestClient
 
@@ -68,7 +68,8 @@ def test_pinned_1000_public_open_edit_save_close_and_reopen_preserve_complete_pr
         assert current.session.saved_revision == source.session.saved_revision
 
         target = next(node for node in current.document.nodes if node.type == "Lore")
-        payload = {name: getattr(target, name) for name in NodeUpdate.model_fields}
+        # A Lore edit sends stored node fields, not command-only character sheet edits.
+        payload = NodeCreate.model_validate(target, from_attributes=True).model_dump(mode="json")
         payload["summary"] += " R2 public HTTP edit."
         changed = client.put(f"/api/nodes/{target.id}", headers={"X-Project-Session-Id": sid}, json=payload)
         assert changed.status_code == 200, changed.text

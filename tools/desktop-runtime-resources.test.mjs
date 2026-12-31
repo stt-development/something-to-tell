@@ -16,6 +16,7 @@ function fixture() {
   const candidate = join(root, "dist/candidate/stt-runtime");
   mkdirSync(candidate, { recursive: true });
   const names = ["pyproject.toml", "uv.lock", "services/runtime/desktop_entry.py",
+    "fixtures/projects/the-sunken-keep.v1.json", "fixtures/projects/the-sunken-keep.png",
     "services/runtime/alembic.ini", "services/runtime/scripts/build_desktop_runtime.py",
     "services/runtime/migrations/env.py", "services/runtime/stt_runtime/app.py"];
   for (const path of names) {
@@ -55,6 +56,21 @@ test("rejects changed or added artifact files before creating staging directorie
     writeFileSync(join(candidate, "extra"), "extra");
     assert.throws(() => stageRuntime({ candidate, source: root }), /extra_files/);
     assert.equal(existsSync(join(root, "build")), false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("requires both reviewed Keep inputs and rejects other fixture paths", () => {
+  const { root, candidate, manifest } = fixture();
+  try {
+    for (const entry of manifest.sources.filter(s => s.path.startsWith("fixtures/"))) {
+      const sources = manifest.sources.filter(s => s !== entry);
+      assert.throws(() => verifyCandidate(candidate, { ...manifest, sources }, root), /manifest_incomplete/);
+      writeFileSync(join(root, entry.path), "changed");
+      assert.throws(() => verifyCandidate(candidate, manifest, root), /source_stale/);
+      writeFileSync(join(root, entry.path), entry.path);
+    }
+    manifest.sources.push({ path: "fixtures/projects/other.png", sha256: sha("other") });
+    assert.throws(() => verifyCandidate(candidate, manifest, root), /source_path_invalid/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
