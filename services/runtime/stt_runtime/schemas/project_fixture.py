@@ -55,11 +55,22 @@ class ProjectFixtureValidation(BaseModel):
     legacy_engine_tag_count: int = Field(default=0, ge=0)
 
 
+class ExampleParty(BaseModel):
+    """Import instructions only. No campaign IDs or secrets in the authored document."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=r"\S", max_length=255)
+    flow_id: str = Field(min_length=1)
+    members: list[str] = Field(min_length=1)
+    note: str | None = Field(default=None, pattern=r"\S", max_length=4000, repr=False)
+
+
 class ProjectFixtureEnvelope(BaseModel):
     """Portable source fixture; generated databases and lock files are excluded."""
 
     model_config = ConfigDict(extra="forbid")
 
+    gm_parties: list[ExampleParty] = Field(default_factory=list, max_length=10, exclude_if=lambda rows: not rows)
     fixture_version: Literal[1] = 1
     slug: str = Field(min_length=1)
     manifest: ProjectManifestV2

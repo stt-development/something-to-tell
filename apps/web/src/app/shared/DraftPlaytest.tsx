@@ -1,3 +1,5 @@
+import { CheckPrompt, CheckResult } from "../../playback/CheckPrompt";
+import type { RollInput } from "../../playback/contracts";
 import { changeLabel, guardLabel, trialRules } from "./trialPresentation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pencil, Play, RotateCcw, X } from "lucide-react";
@@ -68,7 +70,7 @@ function Trial({ draft, selected, jump, source, id, stale, dismiss }: Props & { 
     if (session && !pending) dialog.current?.querySelector<HTMLElement>("[data-trial-step]")?.focus();
   }, [session, pending]);
   const changed = stale || original.current !== draft;
-  async function act(action: "start" | "restart" | "back" | "answer" | "branch", choice?: string) {
+  async function act(action: "start" | "restart" | "back" | "answer" | "branch", choice?: string, check?: RollInput) {
     if (pending || changed) return;
     busy(true);
     fail(false);
@@ -83,7 +85,7 @@ function Trial({ draft, selected, jump, source, id, stale, dismiss }: Props & { 
         show(undefined);
         requestAnimationFrame(() => dialog.current?.querySelector("select")?.focus());
       } else if (action !== "start") {
-        show(await run.current?.action(action, choice));
+        show(await run.current?.action(action, choice, false, check));
       }
     } catch { fail(true); }
     finally { busy(false); }
@@ -93,8 +95,8 @@ function Trial({ draft, selected, jump, source, id, stale, dismiss }: Props & { 
     jump(owner);
   }
   const actionClass = "flex items-center gap-2 rounded border bg-white px-3 py-2 text-sm hover:bg-teal-50 disabled:opacity-50";
-  const choices = dialogue ? dialogue.options.map(o => ({ id: o.option_id, text: o.text, allowed: o.eligible, reason: o.condition }))
-    : (step?.quest_branches ?? []).map(b => ({ id: b.branch_id, text: b.label, allowed: b.eligible, reason: b.condition_result?.expression }));
+  const choices = dialogue ? dialogue.options.map(o => ({ check:o.check, id: o.option_id, text: o.text, allowed: o.eligible, reason: o.condition }))
+    : (step?.quest_branches ?? []).map(b => ({ check:b.check, id: b.branch_id, text: b.label, allowed: b.eligible, reason: b.condition_result?.expression }));
   return <dialog ref={dialog} aria-label={tr("trial.title")}
     className="m-auto max-h-[85dvh] w-[38rem] max-w-[94vw] overflow-auto rounded-lg border p-5 text-sm text-slate-800 shadow-xl backdrop:bg-black/25"
     onKeyDown={e => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); dismiss(); } }}
@@ -141,13 +143,16 @@ function Trial({ draft, selected, jump, source, id, stale, dismiss }: Props & { 
           {session.status === "ended" && <p>{tr("playback.endingReached")}</p>}
           {step?.quest_stage_id && <button className="mt-2 text-teal-800 underline" type="button" onClick={() => edit(step.quest_stage_id!)}>{tr("common.edit")}</button>}
         </div>
-        {choices.map(c => <div key={c.id}>
+        {session.trace.map(t=><CheckResult key={t.sequence} report={t.check_result}/>)}
+        {session.pending_check ? <CheckResult blocked report={session.pending_check}/> : choices.map(c => <div key={c.id}>
           <div className="flex items-center gap-2">
+            {c.check ? <CheckPrompt key={c.check.token} offer={c.check} label={c.text}
+              disabled={!c.allowed || pending || changed} submit={check=>void act(quest?"branch":"answer",c.id,check)}/> :
             <button type="button" className={actionClass + " min-w-0 flex-1 text-left"} disabled={!c.allowed}
-              onClick={() => void act(quest ? "branch" : "answer", c.id)}>{c.text}</button>
+              onClick={() => void act(quest ? "branch" : "answer", c.id)}>{c.text}</button>}
             <button type="button" aria-label={tr("common.edit") + ": " + c.text} className="icon-button" onClick={() => edit(c.id)}><Pencil size={14}/></button>
           </div>
-          {!c.allowed && <p className="mt-1 text-xs text-amber-800">{tr("rules.locked")}: {c.reason && guardLabel(c.reason, names)}</p>}
+          {!c.allowed && !c.check && <p className="mt-1 text-xs text-amber-800">{tr("rules.locked")}: {c.reason && guardLabel(c.reason, names)}</p>}
         </div>)}
         {session.facts.filter(f => f.level === "error").map((f,i) => <p role="alert" key={i}>{f.message}</p>)}
         {session.trace.flatMap(t => t.state_changes.map(c => <p key={t.sequence + c.effect_id} className="rounded border p-2">

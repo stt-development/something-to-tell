@@ -23,6 +23,13 @@
       }
     },
     {
+      "id": "tabletop",
+      "title": {
+        "en": "Tabletop RPG",
+        "ru": "Настольные ролевые игры"
+      }
+    },
+    {
       "id": "checks",
       "title": {
         "en": "Checks and AI assistance",
@@ -175,6 +182,54 @@
       "summary": {
         "en": "Test branches and inspect results without editing.",
         "ru": "Проверка веток и результатов без изменения истории."
+      }
+    },
+    {
+      "id": "sunken-keep",
+      "category": "tabletop",
+      "title": {
+        "en": "Run The Sunken Keep",
+        "ru": "Как провести The Sunken Keep"
+      },
+      "summary": {
+        "en": "Try two rolls, resume a session and correct a party action in GM mode.",
+        "ru": "Два исхода броска, продолжение встречи и исправление действий в режиме ведущего."
+      }
+    },
+    {
+      "id": "game-checks",
+      "category": "tabletop",
+      "title": {
+        "en": "Create an adventure with checks",
+        "ru": "Создание приключения с проверками"
+      },
+      "summary": {
+        "en": "Connect success and failure routes, test manual dice and start a campaign.",
+        "ru": "Настройте ветки успеха и провала, проверьте броски вручную и начните кампанию."
+      }
+    },
+    {
+      "id": "game-system",
+      "category": "tabletop",
+      "title": {
+        "en": "Build and test a game system",
+        "ru": "Создание и проверка игровой системы"
+      },
+      "summary": {
+        "en": "Try 5e, create a horror check with d100 and fix formula errors.",
+        "ru": "Попробуйте 5e, создайте проверку на d100 и исправьте ошибки формул."
+      }
+    },
+    {
+      "id": "game-templates",
+      "category": "tabletop",
+      "title": {
+        "en": "Share rules and update a project",
+        "ru": "Обмен правилами и обновление проекта"
+      },
+      "summary": {
+        "en": "Exchange .sttrules templates, edit character sheets and compare revisions.",
+        "ru": "Перенос шаблонов .sttrules, листы персонажей и сравнение версий."
       }
     },
     {

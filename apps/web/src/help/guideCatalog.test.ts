@@ -34,6 +34,10 @@ describe("packaged user guide catalog", () => {
     expect(guideLocale("ru-RU")).toBe("ru"); expect(guideLocale("en-US")).toBe("en");
     for (const locale of ["en", "ru"] as const) {
       expect(await searchGuides("", locale)).toEqual(guideArticles);
+      // Both walkthroughs must be discoverable before creating a project.
+      const title = locale === "en" ? "The Sunken Keep" : "Затонувшая крепость";
+      expect((await searchGuides(title, locale)).map(article => article.id)).toContain("game-system");
+      expect((await searchGuides("sttrules", locale)).map(article => article.id)).toContain("game-templates");
     }
     expect((await searchGuides("guard agrees", "en")).map(article => article.id)).toContain("narrative-state");
     expect((await searchGuides("переподключения", "ru")).map(article => article.id)).toContain("storage-recovery");

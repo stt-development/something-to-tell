@@ -108,6 +108,16 @@ def test_aurora_lowering_is_deterministic_explicit_and_does_not_mutate_source() 
     assert len(first.source_map) == len({item.symbol for item in first.source_map})
 
 
+def test_unsupported_equipment_is_not_silently_exported_as_ordinary_custody():
+    _, _, projection = _source()
+    state = projection.narrative_state.initial_states[0]
+    item = next(i for i in state.item_custody if i.holder.kind == "character")
+    state.item_custody[state.item_custody.index(item)] = item.model_copy(update={
+        "holder": item.holder.model_copy(update={"equipped": True})})
+    result = ExecutableProjectionService().build(projection)
+    assert any(d.severity == "error" and d.owner.id == item.item_node_id for d in result.diagnostics)
+
+
 def test_aurora_effects_preserve_order_and_require_explicit_transfer_host_binding() -> None:
     _, _, projection = _source()
     executable = ExecutableProjectionService().build(projection)

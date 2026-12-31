@@ -1,6 +1,6 @@
 [project]
 name = "somethingtotell"
-version = "0.3.1"
+version = "0.4.0"
 license = "GPL-3.0-or-later"
 description = "Local-first narrative graph system for game writers"
 readme = "README.md"
@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.14.0",
     "fastapi>=0.115.0",
+    "icepool==2.2.2",
     "lark>=1.2.2,<2",
     "pillow>=13.0.0,<14",
     "psycopg[binary]>=3.3.9",

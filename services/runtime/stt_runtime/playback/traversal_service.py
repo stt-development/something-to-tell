@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from threading import RLock
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -32,6 +33,8 @@ from ..schemas.narrative_state import StateHolderRef
 from ..schemas.playback_api import PlaybackPrepareCommand
 from ..schemas.story_flow import FlowTransition
 from .condition_evaluator import ConditionEvaluator, LarkConditionEvaluator
+from ..schemas.playback_checks import RollInput, CheckReport
+from .rehearsal import Rehearsal, Resolution, finish_checked_step
 from .draft_quest import DraftQuest
 from .session_error import PlaybackSessionServiceError
 from .definition_builder import build_playback_definition
@@ -53,6 +56,8 @@ class _SessionRecord:
     draft_root: str | None = None
     stale: bool = False
     stale_revision: str | None = None
+    rehearsal: Rehearsal | None = None
+    guard: RLock = field(default_factory=RLock)
 
 
 @dataclass
@@ -107,6 +112,8 @@ class PlaybackSessionService:
         rules: "RulePlan | None" = None,
         draft_root: str | None = None,
         visit_threshold: int = 3,
+        party: tuple[str, ...] | None = None,
+        counters: dict | None = None,
     ) -> PlaybackSession:
         if not 1 <= visit_threshold <= 1000:
             raise PlaybackSessionServiceError(
@@ -126,12 +133,66 @@ class PlaybackSessionService:
         )
         if draft_quest:
             self._quest.begin(owned_definition, session, rules)
+        rehearsal = Rehearsal(rules, party=party, counters=counters) if rules and rules.checks else None
+        if rehearsal:
+            rehearsal.refresh(session)
         self._records[session_id] = _SessionRecord(
+            rehearsal=rehearsal,
             draft_quest=draft_quest, rules=rules, draft_root=draft_root,
             definition=owned_definition,
             session=session,
         )
         return session.model_copy(deep=True)
+
+    def attach_campaign(self, session: PlaybackSession, rules: "RulePlan", party, counters):
+        """Rehydrate a server-owned cursor without running entry effects or replaying decisions."""
+        restored = session.model_copy(deep=True)
+        checks = Rehearsal(rules, party=party, counters=counters) if rules.checks else None
+        if checks:
+            checks.refresh(restored)
+        self._records[session.id] = _SessionRecord(
+            definition=rules.definition, session=restored, rules=rules, rehearsal=checks)
+        return checks
+
+    def gm_override(self, session, rules, owner, *, dialogue):
+        """One disposable record. Apply the route's effects/exit logic but never draw a die."""
+        self._records[session.id] = _SessionRecord(definition=rules.definition, session=session, rules=rules)
+        size = len(session.trace)
+        self._advance(session.id, None if dialogue else owner, dialogue_option_id=owner if dialogue else None,
+                      source_revision=session.source_revision, allow_visit_threshold=True)
+        if len(session.trace) != size + 1:
+            raise PlaybackSessionServiceError("campaign_invalid_detour", "Route effects cannot be applied.")
+        # GM moves have their own journal entry; do not manufacture a normal player's decision.
+        return session.trace.pop().state_changes
+
+    def gm_arrival(self, session, rules, destination, state):
+        """Direct arrival still resolves named exits and their authored return bindings."""
+        if destination not in state.visited_node_ids:
+            state.visited_node_ids.append(destination)
+        resolution = self._resolve_named_exits(rules.definition, session.current_flow_id or session.flow_id,
+                                               destination, state, session.call_stack, rules)
+        if resolution.facts:
+            raise PlaybackSessionServiceError("campaign_invalid_detour", "Cannot resolve the destination.")
+        session.state = resolution.state
+        session.call_stack = resolution.call_stack
+        session.current_flow_id = resolution.flow_id
+        session.current_node_id = resolution.node_id
+        session.dialogue_path = None
+        session.terminal_exit = resolution.terminal_exit
+        if session.terminal_exit:
+            session.status = "ended"
+            session.step, _ = self._build_step(rules.definition, resolution.flow_id, resolution.node_id,
+                                               resolution.state, None, rules)
+        return resolution.state_changes
+
+    def refresh_campaign(self, session: PlaybackSession, rules: "RulePlan", party, counters):
+        """Re-evaluate current choices after a GM edit without replaying entry effects."""
+        record = _SessionRecord(definition=rules.definition, session=session, rules=rules)
+        if session.current_node_id and not session.terminal_exit:
+            self._replace_current_view(record, current_node_id=session.current_node_id, state=session.state,
+                                       trace=session.trace, dialogue_path=session.dialogue_path)
+            if rules.checks:
+                Rehearsal(rules, party=party, counters=counters).refresh(session)
 
     def inspect(self, session_id: str, source_revision: str) -> PlaybackSession:
         record = self._require_record(session_id)
@@ -149,7 +210,46 @@ class PlaybackSessionService:
             invalidated += 1
         return invalidated
 
-    def choose(
+    def choose(self, session_id: str, transition_id: str | None, *, source_revision: str,
+               quest_branch_id: str | None = None, dialogue_option_id: str | None = None,
+               allow_visit_threshold: bool = False, check: RollInput | None = None) -> PlaybackSession:
+        record = self._require_record(session_id)
+        with record.guard:
+            self._require_current_revision(record, source_revision)
+            session = record.session
+            if record.stale:
+                return session.model_copy(deep=True)
+            run = record.rehearsal
+            if run is None:
+                if check:
+                    raise PlaybackSessionServiceError("playback_check_stale", "No current check.")
+                return self._advance(session_id, transition_id, source_revision=source_revision,
+                                     quest_branch_id=quest_branch_id, dialogue_option_id=dialogue_option_id,
+                                     allow_visit_threshold=allow_visit_threshold)
+            key = (("quest", quest_branch_id) if quest_branch_id else ("dialogue", dialogue_option_id)
+                   if dialogue_option_id else ("transition", transition_id))
+            if check and check.token in run.accepted:
+                if run.accepted[check.token] != (key, check):
+                    raise PlaybackSessionServiceError("playback_check_conflict", "Conflicting roll.")
+                return session.model_copy(deep=True)
+            count = len(session.trace)
+            result = run.resolve(key, check) if session.status != "ended" else None
+            if isinstance(result, CheckReport):
+                session.pending_check = result
+                return session.model_copy(deep=True)
+            if result and (not result.target or record.draft_quest):
+                finish_checked_step(session, result, key, self._clock())
+            else:
+                self._advance(session_id, transition_id, source_revision=source_revision,
+                              quest_branch_id=quest_branch_id, dialogue_option_id=dialogue_option_id,
+                              allow_visit_threshold=allow_visit_threshold, result=result)
+            if len(session.trace) > count:
+                run.advance(session, result)
+            elif result:
+                session.pending_check = result.report.model_copy(update={"changes": ()})
+            return session.model_copy(deep=True)
+
+    def _advance(
         self,
         session_id: str,
         transition_id: str | None,
@@ -158,6 +258,7 @@ class PlaybackSessionService:
         dialogue_option_id: str | None = None,
         source_revision: str,
         allow_visit_threshold: bool = False,
+        result: Resolution | None = None,
     ) -> PlaybackSession:
         record = self._require_record(session_id)
         self._require_current_revision(record, source_revision)
@@ -179,7 +280,7 @@ class PlaybackSessionService:
         if quest_branch_id is not None:
             raise PlaybackSessionServiceError("playback_not_draft_quest", "Branch requires a Quest draft.")
         if dialogue_option_id is not None:
-            return self._choose_dialogue_option(record, dialogue_option_id)
+            return self._choose_dialogue_option(record, dialogue_option_id, result)
         if transition_id is None:
             raise PlaybackSessionServiceError(
                 "playback_choice_not_found",
@@ -199,6 +300,8 @@ class PlaybackSessionService:
                 "playback_choice_ineligible",
                 choice.disabled_reason or "Playback choice is not eligible.",
             )
+        if result:
+            choice = choice.model_copy(update={"target_node_id": result.target})
         next_visit = self._visit_count(record, choice.target_node_id) + 1
         if next_visit > session.visit_threshold and not allow_visit_threshold:
             threshold_fact = _fact(
@@ -220,7 +323,9 @@ class PlaybackSessionService:
         stack_before = [frame.model_copy(deep=True) for frame in session.call_stack]
         flow_before = session.current_flow_id or session.flow_id
         terminal_before = session.terminal_exit.model_copy(deep=True) if session.terminal_exit else None
-        if record.rules:
+        if result:
+            application = _checked_application(session.state, result)
+        elif record.rules:
             from .rule_execution import application_for, route_path
 
             path = route_path(record.rules, flow_before, choice)
@@ -316,6 +421,7 @@ class PlaybackSessionService:
         self,
         record: _SessionRecord,
         option_id: str,
+        result: Resolution | None = None,
     ) -> PlaybackSession:
         """Advance only the current Dialogue cursor and preserve Story Flow position."""
 
@@ -341,7 +447,7 @@ class PlaybackSessionService:
 
         state_before = session.state.model_copy(deep=True)
         flow = session.current_flow_id or session.flow_id
-        option_application = apply_playback_effects(
+        option_application = _checked_application(session.state, result) if result else apply_playback_effects(
             record.definition,
             session.state,
             record.rules.child_effects((flow, "dialogue_option", dialogue.dialogue_node_id, option_id))
@@ -362,6 +468,8 @@ class PlaybackSessionService:
         if option_id not in recorded:
             recorded.append(option_id)
         next_path = path.model_copy(deep=True)
+        if result:
+            next_path.continuations[len(next_path.option_ids)] = result.target
         next_path.option_ids.append(option_id)
         next_dialogue = self._build_dialogue_step(
             record.definition,
@@ -382,7 +490,8 @@ class PlaybackSessionService:
         if record.rules and next_dialogue and next_dialogue.complete and next_dialogue.outcome_element_id:
             outcome_effect_ids = record.rules.child_effects(
                 (flow, "dialogue_element", dialogue.dialogue_node_id, next_dialogue.outcome_element_id))
-        outcome_application = apply_playback_effects(record.definition, state_after, outcome_effect_ids)
+        # The checked trial has already applied the terminal line's effects.
+        outcome_application = apply_playback_effects(record.definition, state_after, [] if result else outcome_effect_ids)
         if not outcome_application.success:
             session.status = "blocked"
             session.facts = _merge_facts(session.facts, outcome_application.facts)
@@ -422,7 +531,16 @@ class PlaybackSessionService:
         )
         return record.session.model_copy(deep=True)
 
-    def back(
+    def back(self, session_id: str, *, source_revision: str) -> PlaybackSession:
+        record = self._require_record(session_id)
+        with record.guard:
+            response = self._back(session_id, source_revision=source_revision)
+            if not record.rehearsal or record.stale:
+                return response
+            record.rehearsal.back(record.session)
+            return record.session.model_copy(deep=True)
+
+    def _back(
         self,
         session_id: str,
         *,
@@ -460,7 +578,12 @@ class PlaybackSessionService:
         """Restart uses the original session mode, not a new caller override."""
         return self._require_record(session_id).draft_root
 
-    def restart(
+    def restart(self, session_id: str, definition: PlaybackDefinition, *,
+                initial_state: PlaybackState | None = None, visit_threshold: int | None = None) -> PlaybackSession:
+        with self._require_record(session_id).guard:
+            return self._restart(session_id, definition, initial_state=initial_state, visit_threshold=visit_threshold)
+
+    def _restart(
         self,
         session_id: str,
         definition: PlaybackDefinition,
@@ -509,6 +632,9 @@ class PlaybackSessionService:
         )
         if record.draft_quest:
             self._quest.begin(replacement, session, record.rules)
+        if record.rehearsal:
+            record.rehearsal = Rehearsal(record.rules)
+            record.rehearsal.refresh(session)
         record.definition = replacement
         record.session = session
         record.stale = False
@@ -868,6 +994,7 @@ class PlaybackSessionService:
             if choice.is_default:
                 if rules and not choice.eligible:
                     continue
+                choice.fallback_ready = True
                 choice.eligible = not eligible_non_default
                 choice.disabled_reason = (
                     None
@@ -1020,7 +1147,7 @@ class PlaybackSessionService:
             )
             outcome_element_id = selected.id
             option_index += 1
-            current_id = selected.next_element_id
+            current_id = path.continuations.get(option_index - 1, selected.next_element_id)
 
         return PlaybackDialogueStep(
             dialogue_node_id=node_id,
@@ -1360,3 +1487,10 @@ def _sorted_facts(facts: Iterable[PlaybackFact]) -> list[PlaybackFact]:
             fact.message,
         ),
     )
+
+
+def _checked_application(state, result):
+    from .rule_plan import Trial
+    from .rule_execution import application_for
+
+    return application_for(Trial(result.state, (), changes=result.applied.changes), state)

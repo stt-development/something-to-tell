@@ -70,9 +70,13 @@ class StateHolderRef(BaseModel):
     holder_version: Literal[1] = 1
     kind: StateHolderKind
     node_id: str | None = Field(default=None, min_length=1)
+    # Equipment is a property of this custody, never a parallel inventory.
+    equipped: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def validate_shape(self) -> "StateHolderRef":
+        if self.equipped and self.kind != "character":
+            raise ValueError("Only a character can equip an item")
         requires_node = self.kind in _NODE_HOLDER_TYPES
         if requires_node and self.node_id is None:
             raise ValueError(f"{self.kind} holder requires a canonical node id")

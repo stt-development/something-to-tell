@@ -1,6 +1,7 @@
 /* Compatibility facade for domain-owned runtime clients. */
 import { createAnalysisRuntimeClient } from "./analysisClient";
 import { createAgentMemoryRuntimeClient } from "./agentMemoryClient";
+import { createCampaignClient, type CampaignClient } from "./campaignClient";
 import { createImageClient, type ImageClient } from "./imageClient";
 import { createEngineTagRuntimeClient } from "./engineTagClient";
 import { createExportRuntimeClient } from "./exportClient";
@@ -43,6 +44,7 @@ export type RuntimeApiClient = RuntimeProviderPersistence
   & RuntimeStylePersistence
   & RuntimeAgentMemoryPersistence
   & RuntimeEngineTagPersistence
+  & CampaignClient
   & ImageClient
   & RuntimeExportPersistence;
 
@@ -60,6 +62,7 @@ export function createRuntimeApiClient(options: RuntimeTransportOptions = {}): R
     ...createStyleRuntimeClient(transport),
     ...createAgentMemoryRuntimeClient(transport),
     ...createEngineTagRuntimeClient(transport),
+    ...createCampaignClient(transport),
     ...createImageClient(transport),
     ...createExportRuntimeClient(transport)
   };

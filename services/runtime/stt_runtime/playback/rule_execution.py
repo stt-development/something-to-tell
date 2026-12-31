@@ -30,6 +30,11 @@ def preview_routes(plan: RulePlan, flow: str, state: PlaybackState, choices: lis
     selected = False
     for choice in choices:
         path = route_path(plan, flow, choice)
+        if any(c.slot == path[0] for c in plan.checks):
+            # The actual target is unknown until submission. Only the decision guard applies here.
+            choice.eligible = True
+            selected = True
+            continue
         trial = plan.trial(plan.revision, state, path)
         choice.effect_ids = [identity for key in path for identity in plan.slots[key].effect_ids]
         failed = next((result for _, _, result in trial.checks if result.status != "true"), None)

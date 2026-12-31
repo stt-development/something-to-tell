@@ -13,10 +13,14 @@ from services.runtime.scripts import build_desktop_runtime as bundle
 
 def test_recipe_is_one_directory_and_allowlists_package_resources_not_user_data(tmp_path):
     arguments = bundle.build_arguments(tmp_path / "dist", tmp_path / "build")
+    profiles = [arg.split(".sttrules:")[0] for arg in arguments if ".sttrules:" in arg]
+    assert {Path(path).name for path in profiles} == {"basic-d20", "5e-2024"}
     assert "--onedir" in arguments and "--onefile" not in arguments
     assert "--noupx" in arguments
     data = [arguments[index + 1] for index, value in enumerate(arguments) if value == "--add-data"]
     assert any(value.endswith("alembic.ini:services/runtime") for value in data)
+    for source in (bundle.KEEP, bundle.KEEP_ART):
+        assert data.count(f"{source}:services/runtime/stt_runtime") == 1
     assert any("migrations/env.py:" in value for value in data)
     assert any("20261022_0012" in value for value in data)
     assert all("__pycache__" not in value and ".env" not in value for value in data)

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "semantics_version": 1,
+  "system_id": "sys-7",
+  "revision_id": "rev-2",
+  "parent_revision_id": "rev-1",
+  "name": { "en": "City", "ru": "Город" },
+  "definitions": [
+    {
+      "kind": "attribute", "id": "a", "name": { "en": "Charm", "ru": "Обаяние" },
+      "abbreviation": "CHA", "minimum": 1, "maximum": 20, "default": 14
+    },
+    {
+      "kind": "skill", "id": "b", "name": { "en": "Persuasion", "ru": "Убеждение" },
+      "formula": { "kind": "field", "field_id": "a" }
+    },
+    {
+      "kind": "dice", "id": "c", "name": { "en": "Die", "ru": "Кубик" },
+      "count": 1, "sides": 20, "mode": "sum", "manual_allowed": true
+    },
+    {
+      "kind": "check", "id": "d", "name": { "en": "Convince", "ru": "Убедить" },
+      "dice_id": "c", "value": { "kind": "field", "field_id": "b" },
+      "comparison": ">=", "target": "caller"
+    }
+  ]
+}

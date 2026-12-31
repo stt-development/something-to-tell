@@ -1,12 +1,15 @@
 /** English is the canonical fallback catalog; keys describe stable UI intent. */
 import { enExportCatalog, ruExportCatalog } from "./exportCatalogs";
 import { enImages, ruImages } from "./imageCatalogs";
+import { enBuilder, enGameSystems, ruBuilder, ruGameSystems } from "./gameSystemCatalogs";
 import { enHelpCatalog, ruHelpCatalog } from "./helpCatalogs";
 import { enRemoteRecoveryCatalog, ruRemoteRecoveryCatalog } from "./remoteRecoveryCatalogs";
 import { enRuntimeCatalog, ruRuntimeCatalog } from "./runtimeCatalogs";
 export const enCatalog = {
   ...enRuntimeCatalog,
   ...enImages,
+  ...enGameSystems,
+  ...enBuilder,
   ...enHelpCatalog,
   ...enRemoteRecoveryCatalog,
   ...enExportCatalog,
@@ -217,6 +220,7 @@ export const enCatalog = {
   "canvasDetail.foldedCount": "Folded descendant details: {{count}} (direct: {{direct}})",
   "canvasExperiment.description": "Applies immediately, even if you cancel project settings. Controls offscreen Graph cards independently of automatic detail. Remembered on this device, not in the project.",
   "projects.interfaceLanguage": "Interface language",
+  "projects.examples": "Editable examples",
   "projects.contentLanguage": "Content language",
   "projects.autosave": "Autosave",
   "projects.intervalMinutes": "Interval (minutes)",
@@ -720,6 +724,15 @@ export const enCatalog = {
   "canon.severity.critical": "Critical",
   "canon.rule.condition.unresolved-path": "Unresolved condition path",
   "canon.rule.rule.invalid-reference": "Invalid rule target",
+  "canon.rule.rule.invalid-check": "Broken game check",
+  "canon.issue.rule.invalid-check.actor.message": "The character assigned to this check is missing.",
+  "canon.issue.rule.invalid-check.actor.recommendation": "Choose another character or let the player choose at run time.",
+  "canon.issue.rule.invalid-check.definition.message": "This check or a prerequisite no longer matches the game system.",
+  "canon.issue.rule.invalid-check.definition.recommendation": "Reselect the check and review its target, required fields and items.",
+  "canon.issue.rule.invalid-check.outcome.message": "A check outcome has an invalid destination or resource change.",
+  "canon.issue.rule.invalid-check.outcome.recommendation": "Review both outcomes. Choose reachable destinations or an explicit ending and valid resources.",
+  "impact.dependency.checkInput": "This check uses the selected character, item or outcome destination.",
+  "export.diagnostic.tabletop-check": "This format cannot execute game checks. Exclude the flow or replace the indicated check before exporting.",
   "canon.issue.rule.invalid-reference.message": "A rule refers to a missing option or a missing or incompatible node.",
   "canon.issue.rule.invalid-reference.recommendation": "Select an existing target of the required type in the indicated clause or effect.",
   "canon.rule.rule.contradiction": "Conflicting requirements",
@@ -2248,6 +2261,8 @@ export const enCatalog = {
 export const ruCatalog: Record<keyof typeof enCatalog, string> = {
   ...ruRuntimeCatalog,
   ...ruImages,
+  ...ruGameSystems,
+  ...ruBuilder,
   ...ruHelpCatalog,
   ...ruRemoteRecoveryCatalog,
   ...ruExportCatalog,
@@ -2458,6 +2473,7 @@ export const ruCatalog: Record<keyof typeof enCatalog, string> = {
   "canvasMiniMap.label": "Обзор графа: {{count}} визуальных узлов",
   "canvasExperiment.description": "Применяется сразу, даже при отмене настроек проекта. Управляет карточками Graph за пределами экрана независимо от автоматической детализации. Сохраняется на устройстве, не в проекте.",
   "projects.interfaceLanguage": "Язык интерфейса",
+  "projects.examples": "Примеры для редактирования",
   "projects.contentLanguage": "Язык содержимого",
   "projects.autosave": "Автосохранение",
   "projects.intervalMinutes": "Интервал (минуты)",
@@ -2961,6 +2977,15 @@ export const ruCatalog: Record<keyof typeof enCatalog, string> = {
   "canon.severity.critical": "Критично",
   "canon.rule.condition.unresolved-path": "Неразрешимый путь условия",
   "canon.rule.rule.invalid-reference": "Неверная ссылка в правиле",
+  "canon.rule.rule.invalid-check": "Ошибка игровой проверки",
+  "canon.issue.rule.invalid-check.actor.message": "Указанный в проверке персонаж отсутствует.",
+  "canon.issue.rule.invalid-check.actor.recommendation": "Выберите другого персонажа или оставьте выбор игроку при прохождении.",
+  "canon.issue.rule.invalid-check.definition.message": "Проверка или её условия больше не соответствуют игровой системе.",
+  "canon.issue.rule.invalid-check.definition.recommendation": "Заново выберите проверку и проверьте порог, требуемые поля и предметы.",
+  "canon.issue.rule.invalid-check.outcome.message": "У исхода проверки неверная цель или изменение ресурса.",
+  "canon.issue.rule.invalid-check.outcome.recommendation": "Проверьте оба исхода. Выберите доступные цели или завершение и существующие ресурсы.",
+  "impact.dependency.checkInput": "Проверка использует выбранного персонажа, предмет или цель исхода.",
+  "export.diagnostic.tabletop-check": "Формат не поддерживает игровые проверки. Исключите поток или замените указанную проверку перед экспортом.",
   "canon.issue.rule.invalid-reference.message": "В правиле указан отсутствующий вариант ответа или узел, которого нет либо тип которого не подходит.",
   "canon.issue.rule.invalid-reference.recommendation": "В указанном условии или действии выберите существующую цель подходящего типа.",
   "canon.rule.rule.contradiction": "Противоречивые требования",

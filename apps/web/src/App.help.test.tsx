@@ -59,3 +59,29 @@ it("keeps graph/history unchanged and blocks background edit shortcuts while sea
   fireEvent.click(within(dialog).getByRole("button", { name: "Close user guides" }));
   await waitFor(() => expect(launcher).toHaveFocus());
 });
+
+// Discover copies by identity, not just by display name. Opening never imports a second copy.
+it("opens the editable tabletop example from the default catalog", async () => {
+  const runtime = createProjectFixtureRuntimeFetch();
+  const request = vi.fn(async (...args: Parameters<typeof runtime>) => {
+    const response = await runtime(...args);
+    if (!String(args[0]).includes("/project-sessions/catalog")) return response;
+    const catalog = await response.json();
+    const [base] = catalog.projects;
+    return Response.json({ ...catalog, projects: [
+      { ...base, name: "The Sunken Keep", project_id: "unrelated" },
+      { ...base, name: "The Sunken Keep", project_id: "the-sunken-keep", path: "/games/Keep.narrative" },
+      { ...base, name: "Project Aurora · Gate", project_id: "gate-123" }
+    ] });
+  });
+  vi.stubGlobal("fetch", request);
+  render(<App />);
+  const start = within(screen.getByTestId("empty-project-start"));
+  const keep = await start.findByRole("button", { name: /The Sunken Keep Tabletop RPG/ });
+  expect(start.getByRole("button", { name: /Project Aurora · Gate Narrative/ })).toBeVisible();
+  fireEvent.click(keep);
+  await waitFor(() => expect(useGraphStore.getState().activeSessionId).toBeTruthy());
+  const opens = request.mock.calls.filter(([url]) => String(url).endsWith("/project-sessions/open"));
+  expect(opens).toHaveLength(1);
+  expect(JSON.parse(String(opens[0]?.[1]?.body)).path).toBe("/games/Keep.narrative");
+});

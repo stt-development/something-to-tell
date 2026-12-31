@@ -7,6 +7,12 @@ function rect(left: number, top: number, width: number, height: number): DOMRect
 }
 
 describe("ViewportTooltip", () => {
+  it("keeps a modal control's tooltip in the native dialog layer", () => {
+    render(<><dialog open><button data-tooltip="Round down">floor</button></dialog><ViewportTooltip /></>);
+    fireEvent.focusIn(screen.getByRole("button", { name: "floor" }));
+    expect(screen.getByRole("dialog")).toContainElement(screen.getByRole("tooltip"));
+  });
+
   it("shows delegated tooltip content immediately for pointer and keyboard focus", () => {
     render(
       <>

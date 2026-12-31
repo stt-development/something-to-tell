@@ -172,13 +172,14 @@ def ensure_project_root(
     manifest: ProjectManifestV2,
     *,
     allow_multiple: bool = False,
+    initial_metadata: dict | None = None,
 ) -> None:
     """Ensure storage contains exactly the project root authorized by its manifest."""
 
     with SqlAlchemyUnitOfWork(session_factory) as uow:
         projects = list(uow.projects.list())
         if not projects:
-            uow.projects.add(_project_entity(project_path, manifest))
+            uow.projects.add(_project_entity(project_path, manifest, initial_metadata))
             uow.commit()
             return
         matching = [project for project in projects if project.id == manifest.project_id]
@@ -211,11 +212,12 @@ def ensure_project_root(
             uow.commit()
 
 
-def _project_entity(project_path: Path, manifest: ProjectManifestV2) -> ProjectEntity:
+def _project_entity(project_path: Path, manifest: ProjectManifestV2, metadata: dict | None = None) -> ProjectEntity:
     """Create the canonical root row for an empty storage authority."""
 
     return ProjectEntity(
         id=manifest.project_id,
+        metadata=metadata or {},
         name=manifest.name,
         path=str(project_path),
         format_version=manifest.format_version,

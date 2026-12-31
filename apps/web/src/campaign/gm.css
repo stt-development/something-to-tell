@@ -1,0 +1,68 @@
+/* The native modal isolates focus and leaves the author's canvas mounted. */
+dialog.gm[open] {
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 8px;
+  width: min(1480px,96vw); height: 94dvh; max-width: none; max-height: none;
+  display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere;
+  color: #1e293b; background: #fff; font-size: 14px; line-height: 1.5;
+}
+.gm::backdrop { background: rgb(15 23 42 / 38%); }
+.gm > header, .gm-strip, .gm [role=alert], .gm nav {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.gm > header, .gm-strip, .gm [role=alert] { padding: 10px 18px; border-bottom: 1px solid #dbe3eb; }
+.gm > header > svg, .gm-row b { color: #0f766e; }
+.gm [role=alert] { background: #fff7ed; }
+.gm-strip strong { max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-strip { justify-content: space-between; background: #f8fafc; }
+.gm nav { display: none; }
+.gm .gm-btn, .gm .gm-row {
+  border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; padding: 7px 12px;
+  color: #334155; font-weight: 600; min-height: 36px;
+}
+.gm .gm-btn { display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+.gm .gm-row { display: grid; width: 100%; gap: 4px; padding: 12px 14px; text-align: left; }
+.gm-row span, .gm aside p, .gm small { color: #64748b; font-weight: 400; }
+.gm .gm-btn.primary, .gm .gm-btn[aria-pressed=true] { background: #0f766e; color: white; border-color: #0f766e; }
+.gm :is(.gm-btn,.gm-row):enabled:hover { border-color: #0f766e; box-shadow: 0 0 0 1px #0f766e; }
+.gm button:disabled { opacity: .55; }
+.gm h2 { font-size: 15px; font-weight: 650; margin: 18px 0 10px; }
+.gm-lobby {
+  overflow: auto; display: flex; flex-wrap: wrap; gap: 36px; align-content: start; align-items: flex-start;
+  justify-content: center; width: 100%; padding: 32px;
+}
+.gm-lobby > * { width: min(400px,100%); min-width: 0; }
+.gm-lobby fieldset, .gm-lobby label { display: grid; gap: 10px; min-width: 0; }
+.gm-lobby fieldset { gap: 16px; }
+.gm-lobby label:has(input[type=checkbox]) { display: flex; align-items: center; }
+.gm-lobby legend, .gm-lobby .gm-row { margin-bottom: 12px; }
+.gm-lobby :is(input:not([type=checkbox]),select) { width: 100%; min-width: 0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px; }
+.gm-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px,20%) 1fr minmax(240px,24%); }
+.gm-columns > * { min-width: 0; overflow: auto; padding: 4px 20px 24px; }
+.gm-columns aside { background: #f8fafc; }
+.gm-columns aside section { padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
+.gm-scene { padding: 22px 28px; }
+.gm-scene img { width: 100%; height: clamp(140px,30dvh,360px); object-fit: contain; background: #f8fafc; }
+.gm-scene h1 { font: 600 26px/1.3 Georgia,serif; margin: 14px 0; outline: none; }
+.gm-scene > p { white-space: pre-wrap; font: 17px/1.55 Georgia,serif; margin-bottom: 12px; }
+.gm-choice { margin-bottom: 10px; }
+@media (max-width: 1050px) {
+  .gm nav { display: flex; }
+  .gm-columns { grid-template-columns: 1fr; }
+  .gm-columns:not([data-panel=party]) .gm-party,
+  .gm-columns:not([data-panel=scene]) .gm-scene,
+  .gm-columns:not([data-panel=log]) .gm-log { display: none; }
+}
+
+/* Expand inside the scrolling list instead of clipping the last party's menu. */
+.gm-tabs, .gm-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gm-party-row { display: grid; grid-template-columns: minmax(0,1fr) 36px; gap: 8px; margin-top: 12px; }
+.gm-party-row .gm-row { margin-bottom: 0; }
+.gm-party-row .gm-review, .gm-party-row .gm-operations {
+  grid-column: 1 / -1; display: grid; gap: 6px; padding: 10px; background: #f1f5f9; border-radius: 6px;
+}
+.gm-operations button { display: flex; gap: 10px; align-items: center; padding: 6px; text-align: left; }
+.gm-operations button:hover { background: white; }
+.gm-operations svg { width: 16px; height: 16px; flex-shrink: 0; }
+.gm .gm-danger { color: #b91c1c; border-color: #fca5a5; }
+.gm-next { max-width: 100%; }
+.gm-next small { max-width: 220px; }

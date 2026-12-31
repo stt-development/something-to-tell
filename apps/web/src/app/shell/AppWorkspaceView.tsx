@@ -93,6 +93,7 @@ import type { NarrativeStateSnapshot } from "../../narrative-state/contracts";
 import { type TemporalEffectPresentation,type TemporalStateProjection } from "../../narrative-state/projection";
 import type { PlaybackSession } from "../../playback/contracts";
 import { type QuestDocument } from "../../quest/contracts";
+import { GmEntry } from "../../campaign/GmEntry";
 import { createRuntimeApiClient } from "../../runtime/apiClient";
 import type { RuntimeStyleRewriteApprovalResponse } from "../../runtime/apiTypes";
 import { useGraphStore } from "../../state/graphStore";
@@ -366,7 +367,8 @@ export interface AppWorkspaceViewProps {
   saveFlowExitBinding: (invocation: FlowInvocation, flowExit: FlowExit, targetNodeId: string) => Promise<void>;
   saveProject: (reason: "manual" | "autosave" | "close") => Promise<boolean>;
   saveProjectAs: (command: { identity: "preserve" | "regenerate"; path: string; replace_existing: boolean; }) => Promise<ProjectSessionSaveAsResponse>;
-  saveProjectSettings: (name: string, description: string, settings: ProjectSettings) => Promise<void>;
+  saveProjectSettings: (name: string, description: string, settings: ProjectSettings,
+    tabletop?: NarrativeProject["tabletop"], migration?: import("@something-to-tell/contracts/game-system").RulesApproval) => Promise<void>;
   saveSceneBoundary: (entryNodeId: string, exitNodeIds: string[]) => Promise<void>;
   sceneAnalysisError: string | null;
   sceneAnalysisLoading: boolean;
@@ -707,6 +709,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
               </button>
             </span>
           )}
+          {activeProject.tabletop && activeSessionId && <GmEntry key={activeSessionId} api={runtimePersistence} />}
           <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
           {workspaceMode !== "story" ? (
             <>
@@ -1181,6 +1184,7 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
       ) : null}
       {dialog === "project-settings" && activeProjectManifest ? (
         <ProjectSettingsDialog
+          assigned={activeProject.tabletop}
           activeSessionId={activeSessionId}
           initialAgentMemoryDraft={agentMemoryDraftSeed}
           manifest={activeProjectManifest}
@@ -1394,6 +1398,8 @@ export function AppWorkspaceView(props: AppWorkspaceViewProps) {
       >
       {dialog === "edit-node" && selectedNode ? (
         <EditNodeDialog
+          flows={projectStoryFlows}
+          tabletop={activeProject.tabletop}
           key={selectedNode.id}
           back={previous?.data.title}
           context={["Character","Item","Scene","Location","Faction","Lore","Event"].includes(selectedNode.data.kind) && <NodeContext node={selectedNode} nodes={nodes} edges={edges}

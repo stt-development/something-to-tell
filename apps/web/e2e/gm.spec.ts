@@ -1,0 +1,134 @@
+import { openKeepFixture } from "./projectFixture";
+import { expect, test } from "./temporaryProject";
+
+for (const locale of ["en","ru"] as const) {
+  test("GM keeps a confirmed roll across meetings: " + locale, async ({page}) => {
+    await openKeepFixture(page,locale);
+    const narrow = locale === "ru";
+    if (narrow) await page.setViewportSize({width:960,height:680});
+    const entry = page.getByRole("button",{name:/^(GM mode|Режим ведущего)$/});
+    const modal = page.locator("dialog.gm");
+    const button = (name:RegExp) => modal.getByRole("button",{name});
+    await entry.press("Enter");
+    await modal.getByLabel(/Party name|Название группы/).fill("Rangers");
+    await modal.getByRole("checkbox",{name:/Lyra/}).check();
+    await modal.getByRole("checkbox",{name:/Torren/}).check();
+    await button(/Start session|Начать встречу/).click();
+    await expect(modal.locator("img")).toHaveJSProperty("complete",true);
+    expect(await modal.locator("img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await button(/Approach the knight/).press("Enter");
+    await button(/Defend the village/).click();
+    await button(/^(Manual|Вручную)$/).click();
+    await modal.getByLabel(/Die 1|Кубик 1/).fill("11");
+    await button(/^(Calculate|Рассчитать)$/).click();
+    await expect(button(/Cross the bridge/)).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+    await entry.click();
+    await button(/^Rangers/).click();
+    await expect(modal.locator(".gm-strip")).toContainText(/(Session|Встреча) 1/);
+    if (narrow) await button(/Журнал встреч/).click();
+    await expect(modal.locator(".gm-log")).toBeVisible();
+    await expect(modal.locator(".gm-log")).toContainText(/Success|Успех/);
+    if (narrow) {
+      await button(/Состав группы/).click();
+      await expect(modal.locator(".gm-party")).toBeVisible();
+      await button(/Сцена/).click();
+    }
+    expect(await modal.evaluate(d => d.scrollWidth - d.clientWidth)).toBe(0);
+    await button(/End session|Завершить встречу/).click();
+    await modal.getByRole("alert").getByRole("button").last().click();
+    await button(/Start next session|Начать следующую встречу/).click();
+    await expect(modal.locator(".gm-strip")).toContainText(/(Session|Встреча) 2/);
+    await expect(button(/Cross the bridge/)).toBeEnabled();
+    await button(/Close GM mode|Закрыть режим ведущего/).click();
+  });
+}
+
+test("manage runs without losing the archived branch", async ({page}) => {
+  await openKeepFixture(page,"en");
+  await page.setViewportSize({width:960,height:680});
+  await page.getByRole("button",{name:"GM mode",exact:true}).click();
+  const dialog = page.locator("dialog.gm");
+  const click = (name:string) => dialog.getByRole("button",{name,exact:true}).click();
+  await dialog.getByLabel("Party name").fill("Scouts");
+  await dialog.getByRole("checkbox",{name:/Lyra/}).check();
+  await click("Start session");
+  await click("Approach the knight");
+  await click("Parties");
+  await click("Manage party: Scouts");
+  await click("Rename");
+  await dialog.locator(".gm-review input").fill("Rangers");
+  await click("Rename");
+  await click("Manage party: Rangers");
+  await click("Restart adventure");
+  await click("Restart adventure");
+  await expect(dialog.getByRole("button",{name:"Approach the knight"})).toBeEnabled();
+  await click("Parties");
+  await click("Archive (1)");
+  await dialog.getByRole("button",{name:/^Rangers/}).click();
+  await expect(dialog.locator(".gm-strip")).toContainText("Archive");
+  await expect(dialog.locator(".gm-choice")).toHaveCount(0);
+  await click("Parties");
+  await click("Archive (1)");
+  await click("Manage party: Rangers");
+  await click("Delete run");
+  await click("Cancel");
+  await click("Restore");
+  await expect(dialog.locator(".gm-party-row").filter({hasText:"Rangers"})).toHaveCount(2);
+  const old = dialog.locator(".gm-party-row").filter({hasNotText:"The Drowned Chapel"});
+  await old.getByRole("button",{name:"Manage party: Rangers"}).click();
+  await click("Archive run");
+  await click("Archive (1)");
+  await click("Manage party: Rangers");
+  await click("Delete run");
+  await click("Delete run");
+  await expect(dialog.getByRole("button",{name:"Archive (0)"})).toBeDisabled();
+  await dialog.getByRole("button",{name:/^Rangers/}).click();
+  await expect(dialog.getByRole("button",{name:"Approach the knight"})).toBeEnabled();
+});
+
+for (const locale of ["en","ru"] as const) {
+  test("GM dice stay independent of an open check: " + locale, async ({page}) => {
+    await openKeepFixture(page,locale);
+    const ru = locale === "ru";
+    if (ru) await page.setViewportSize({width:960,height:680});
+    const entry = page.getByRole("button",{name:/^(GM mode|Режим ведущего)$/});
+    const modal = page.locator("dialog.gm");
+    const tray = modal.locator("dialog.gm-tray");
+    const open = modal.getByRole("button",{name:/^(Dice tray|Кубики)$/});
+    await entry.click();
+    await modal.getByLabel(/Party name|Название группы/).fill("Scouts");
+    await modal.getByRole("checkbox",{name:/Lyra/}).check();
+    await modal.getByRole("button",{name:/Start session|Начать встречу/}).click();
+    await modal.getByRole("button",{name:"Approach the knight"}).click();
+    const check = modal.getByRole("button",{name:/Defend the village/});
+    await check.click();
+    await open.press("Enter");
+    await tray.getByRole("button",{name:"d100"}).click();
+    await tray.getByRole("button",{name:/Advantage|Преимущество/}).click();
+    await tray.getByLabel(/Modifier|Модификатор/).fill("-3");
+    await tray.getByRole("button",{name:/Manual|Вручную/}).click();
+    await tray.getByLabel(/Die 1|Кубик 1/).fill("100");
+    await tray.getByLabel(/Die 2|Кубик 2/).fill("101");
+    const calculate = tray.getByRole("button",{name:/Calculate|Рассчитать/});
+    await expect(calculate).toBeDisabled();
+    await tray.getByLabel(/Die 2|Кубик 2/).fill("5");
+    await calculate.press("Enter");
+    await expect(tray.getByRole("status")).toContainText(/(Total|Итого): 97/);
+    await expect(tray.locator("s")).toHaveText("5");
+    await page.keyboard.press("Escape");
+    await expect(check).toHaveAttribute("aria-expanded","true");
+    await modal.getByRole("button",{name:/Close GM mode|Закрыть режим ведущего/}).click();
+    await entry.click();
+    await modal.getByRole("button",{name:/^Scouts/}).click();
+    if (ru) await modal.getByRole("button",{name:"Журнал встреч"}).click();
+    await expect(modal.locator(".gm-log .gm-roll")).toHaveCount(1);
+    await expect(modal.locator(".gm-log .gm-roll")).toContainText(/(Total|Итого): 97/);
+    await open.click();
+    await tray.getByRole("button",{name:/Roll dice|Бросить кубики/}).click();
+    await expect(tray.getByRole("status")).toContainText("1d20");
+    await page.keyboard.press("Escape");
+    await expect(modal.locator(".gm-log .gm-roll")).toHaveCount(2);
+  });
+}

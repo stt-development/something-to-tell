@@ -3,6 +3,7 @@ from math import isfinite
 from typing import cast
 
 from ..images.commands import unlink_removed_owners
+from ..tabletop.actors import remove_sheet
 from ..domain.entities import EdgeEntity, NodeEntity, VisualPlacementEntity, new_entity_id
 from ..engine_tags.automatic import add_node_with_automatic_tag
 from ..engine_tags.ownership import owner_removed_with_node, owner_removed_with_relationships
@@ -188,6 +189,7 @@ class CompositionService:
             for binding_id in impact.engine_tag_binding_ids:
                 uow.engine_tag_bindings.delete(binding_id)
             unlink_removed_owners(uow, node)
+            remove_sheet(uow, node)
             uow.nodes.delete(node_id)
             uow.commit()
         except Exception:

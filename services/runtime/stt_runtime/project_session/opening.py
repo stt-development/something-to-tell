@@ -25,6 +25,7 @@ def open_locked(
     *,
     recover_stale_lock: bool,
     newly_created: bool,
+    initial_metadata: dict | None = None,
     recovery_mode: str = "cancel",
     expected_lock_session_id: str | None = None,
     active_session_type,
@@ -114,7 +115,8 @@ def open_locked(
         if manifest.settings.storage.mode == "postgresql":
             if newly_created:
                 with project_unit_of_work(session_factory, manifest) as uow:
-                    provision_target(uow, session_factory, create_project_document(manifest=manifest), project_path)
+                    initial = create_project_document(manifest=manifest, project_metadata=initial_metadata or {})
+                    provision_target(uow, session_factory, initial, project_path)
                     uow.commit()
                 lease_for(session_factory).start()
             else:
@@ -132,7 +134,7 @@ def open_locked(
                 document, _ = captured
                 manifest = document.manifest
         else:
-            self._ensure_project_root(session_factory, project_path, manifest)
+            self._ensure_project_root(session_factory, project_path, manifest, initial_metadata=initial_metadata)
         opened_at = datetime.now(UTC)
         state = ProjectSessionState(
             session_id=session_id,

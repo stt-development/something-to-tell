@@ -23,6 +23,8 @@ export function trialRules(draft: PlayableDraft) {
 export function guardLabel(expression: string, names: Names) {
   const flag = /^flags\.([\w-]+)$/.exec(expression.trim());
   if (flag) return tr("trial.enable", { name: flag[1] });
+  const worn = /^items\.([\w-]+)\.holder\.equipped_by\s*==\s*"([^"]+)"$/.exec(expression.trim());
+  if (worn) return (names.get(worn[1]!) ?? worn[1]) + " · " + tr("gear.equipped", { name: names.get(worn[2]!) ?? worn[2] });
   const holder = /^items\.([\w-]+)\.holder\.node_id\s*==\s*"([^"]+)"$/.exec(expression.trim());
   if (holder) return tr("trial.held", { item: names.get(holder[1]!) ?? holder[1], owner: names.get(holder[2]!) ?? holder[2] });
   const inventory = /^inventory\.([\w-]+)$/.exec(expression.trim());
@@ -34,6 +36,7 @@ export function guardLabel(expression: string, names: Names) {
 export function changeLabel(change: PlaybackStateChange, names: Names) {
   const holder = (value: PlaybackStateChange["before"]) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    if (value.equipped) return tr("gear.equipped", { name: names.get(value.node_id) ?? value.node_id });
     return value.node_id ? names.get(value.node_id) : tr(`playback.holder.${value.kind}`);
   };
   if (change.operation === "transfer_item") {

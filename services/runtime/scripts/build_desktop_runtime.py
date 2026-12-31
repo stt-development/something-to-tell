@@ -15,6 +15,8 @@ import tomllib
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[3]
+KEEP = ROOT / "fixtures/projects/the-sunken-keep.v1.json"
+KEEP_ART = KEEP.with_name("the-sunken-keep.png")
 
 
 def windows_system_library(path: str) -> bool:
@@ -71,7 +73,13 @@ def build_arguments(destination: Path, work: Path) -> list[str]:
         "--collect-submodules", "services.runtime.stt_runtime",
         "--add-data", f"{ROOT / 'services/runtime/alembic.ini'}:services/runtime",
         "--add-data", f"{work / 'aurora-gate.json'}:services/runtime/stt_runtime",
+        "--add-data", f"{KEEP}:services/runtime/stt_runtime",
+        "--add-data", f"{KEEP_ART}:services/runtime/stt_runtime",
     ]
+    # Ship only the two reviewed profiles, never a user's rules or local library.
+    presets = Path("services/runtime/stt_runtime/tabletop/presets")
+    for filename in ("basic-d20.sttrules", "5e-2024.sttrules"):
+        arguments.extend(["--add-data", f"{ROOT / presets / filename}:{presets.as_posix()}"])
     # Include only authored migration inputs, not stale caches or bytecode.
     migrations = ROOT / "services/runtime/migrations"
     for path in sorted(migrations.rglob("*")):
@@ -104,7 +112,7 @@ def artifact_manifest(candidate: Path) -> dict:
             files.append({"path": path.relative_to(candidate).as_posix(),
                           "bytes": path.stat().st_size,
                           "sha256": sha256(path.read_bytes()).hexdigest()})
-    inputs = {ROOT / "pyproject.toml", ROOT / "uv.lock", Path(__file__),
+    inputs = {KEEP, KEEP_ART, ROOT / "pyproject.toml", ROOT / "uv.lock", Path(__file__),
               ROOT / "services/runtime/desktop_entry.py", ROOT / "services/runtime/alembic.ini"}
     for directory in ("services/runtime/stt_runtime", "services/runtime/migrations"):
         inputs.update((ROOT / directory).rglob("*.py"))
@@ -121,12 +129,18 @@ def artifact_manifest(candidate: Path) -> dict:
 
 
 def prepare_example(work: Path) -> None:
-    """Ship only the reviewed walkthrough; Node is needed at build time only."""
+    """Validate both offline examples; only Gate needs generation at build time."""
     from services.runtime.stt_runtime.project_fixture import load_project_fixture
 
     fixture = work / "aurora-gate.json"
     subprocess.run(["node", str(ROOT / "tools/aurora-gate.mjs"), str(fixture)], cwd=ROOT, check=True)
     load_project_fixture(fixture)
+    keep = load_project_fixture(KEEP)
+    rules = keep.project_metadata["stt_tabletop"]
+    if (keep.slug != "the-sunken-keep" or not keep.gm_parties or not KEEP_ART.is_file()
+            or keep.manifest.settings.ui_locale != "en" or keep.manifest.settings.content_locale != "en"
+            or rules["language"] != "en" or not rules["bilingual"]):
+        raise ValueError("invalid_keep_example")
 
 
 def main() -> None:

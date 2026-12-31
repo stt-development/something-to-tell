@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from .analysis import router as analysis_router
+from .campaigns import router as campaign_router
 from .images import router as image_router
 from .agent_memory import engine_tag_router, router as agent_memory_router
 from .canon_checks import router as canon_checks_router
@@ -13,6 +14,8 @@ from .edges import router as edges_router
 from .engine_tags import router as engine_tags_router
 from .exports import router as exports_router
 from .health import router as health_router
+from .game_system import router as game_system_router
+from .game_library import router as game_library_router
 from .impact_analysis import router as impact_analysis_router
 from .issues import router as issues_router
 from .memberships import router as memberships_router
@@ -33,9 +36,12 @@ from .styles import router as styles_router
 
 runtime_routers: tuple[APIRouter, ...] = (
     health_router,
+    game_system_router,
+    game_library_router,
     agent_memory_router,
     engine_tag_router,
     image_router,
+    campaign_router,
     playback_router,
     canon_checks_router,
     impact_analysis_router,

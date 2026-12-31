@@ -77,3 +77,61 @@ def test_legacy_gate_receives_separate_permit_walkthrough_only_once(tmp_path, mo
     companion.rename(tmp_path / "Removed.narrative")
     desktop_example.install_example(tmp_path)
     assert not companion.exists()
+
+
+def test_desktop_keep_is_editable_offline_and_never_reseeded(tmp_path, monkeypatch):
+    """Simulate a clean packaged launch, a save and subsequent catalog scans."""
+    from services.runtime.scripts.build_desktop_runtime import KEEP, KEEP_ART
+    from services.runtime.stt_runtime.images.storage import LocalOriginals
+    from services.runtime.stt_runtime.project_session.campaign_view import catalog
+
+    prepare_example(tmp_path)
+    monkeypatch.setattr(desktop_example, "EXAMPLE", tmp_path / "aurora-gate.json")
+    monkeypatch.setattr(desktop_example, "KEEP", KEEP)
+    monkeypatch.setattr(project_catalog, "sys", SimpleNamespace(frozen=True))
+
+    def launch():
+        return project_catalog.discover_project_catalog(home_directory=tmp_path).projects
+
+    projects = launch()
+    assert sorted(p.name for p in projects) == ["Project Aurora · Gate", "The Sunken Keep"]
+    path, = (Path(p.path) for p in projects if p.project_id == "the-sunken-keep")
+    registry = ProjectSessionRegistry()
+    try:
+        opened = registry.open(path)
+        sid = opened.session.session_id
+        manifest = opened.document.manifest
+        assert manifest.settings.ui_locale == manifest.settings.content_locale == "en"
+        assert manifest.settings.project_mode == "tabletop"
+        assert {party["name"] for party in catalog(registry, sid)["parties"]} == {
+            "Bell Wardens", "Lantern Guard"
+        }
+        asset, = opened.document.image_library.assets
+        assert LocalOriginals(path, manifest.project_id).get(asset.content) == KEEP_ART.read_bytes()
+        registry.update_settings(sid, name="My Keep", description="Edited", settings=manifest.settings)
+        registry.save(sid, expected_revision=opened.session.saved_revision, reason="manual")
+        registry.close(sid)
+        assert sorted(p.name for p in launch()) == ["My Keep", "Project Aurora · Gate"]
+        assert registry.open(path).document.manifest.description == "Edited"
+    finally:
+        registry.close_all()
+    path.rename(tmp_path / "removed.narrative")
+    assert [p.name for p in launch()] == ["Project Aurora · Gate"]
+
+
+def test_keep_respects_manual_imports_and_occupied_paths(tmp_path, monkeypatch):
+    from services.runtime.scripts.build_desktop_runtime import KEEP
+
+    monkeypatch.setattr(desktop_example, "KEEP", KEEP)
+    target = tmp_path / "The Sunken Keep.narrative"
+    target.mkdir()
+    assert desktop_example.install_keep(tmp_path, False) is None
+    assert not list(target.iterdir())
+    target.rmdir()
+    assert desktop_example.install_keep(tmp_path, False) is None
+    assert not target.exists()
+    other = tmp_path / "other"
+    other.mkdir()
+    assert desktop_example.install_keep(other, True) is None
+    assert desktop_example.install_keep(other, False) is None
+    assert not (other / target.name).exists()

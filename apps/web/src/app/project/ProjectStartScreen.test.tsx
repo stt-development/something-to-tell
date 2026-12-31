@@ -28,6 +28,23 @@ describe("startup action subscriptions", () => {
     vi.unstubAllGlobals();
   });
 
+  it("compares project types without changing the selection or submitting Create", async () => {
+    renderStartup();
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Create"));
+    const narrative = button("About this project type: Narrative");
+    const tabletop = button("About this project type: Tabletop RPG");
+    fireEvent.click(narrative);
+    expect(screen.getByText(/Write scenes/)).toBeVisible();
+    fireEvent.click(tabletop);
+    expect(narrative).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/Includes all narrative tools/)).toBeVisible();
+    expect(button("Narrative")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(tabletop, { key: "Escape" });
+    expect(tabletop).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(screen.getByLabelText("Parent directory")).toHaveValue("/home/author/.narrative"));
+  });
+
   it("ignores graph, transport, session, selection and diagnostic publications", async () => {
     const commits = renderStartup();
     fireEvent.click(screen.getByRole("button", { name: "Open" }));

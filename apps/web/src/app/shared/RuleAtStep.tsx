@@ -1,12 +1,13 @@
+import { StepCheckEditor } from "../game-system/StepCheckEditor";
+import type { CheckScope } from "../game-system/checkAuthoring";
 import { BoundRuleEditor } from "./BoundRuleEditor";
 import { createContext, useContext, useState } from "react";
-import type { NarrativeEffectOwnerRef } from "@something-to-tell/contracts/narrative-state";
+import type { RuleTarget as Target } from "../../narrative-state/contracts";
 import { Link2, Pencil, Unlink, Copy } from "lucide-react";
 import { tr } from "../../localization/i18n";
 import type { Rule } from "../../narrative-state/ruleContracts";
 
 type Kind = Rule["kind"];
-export type Target = {flowId:string; owner:NarrativeEffectOwnerRef};
 type Shared = {id:string; name:string; kind:Kind; usages:string[]; rule?:Rule};
 type Slot = { id:string; kind:Kind } & ({definitionId:string} | {local:Rule});
 export type Action =
@@ -18,11 +19,13 @@ export interface RuleReview {
   revision:number;
   flowName:string;
   allowsGuard:boolean;
+  check?:CheckScope;
   slots:Slot[];
   definitions:Shared[];
 }
 
 export interface RuleAuthoring {
+  routeChecks?: Map<string,string>;
   // Availability and labels come from one revision, not guesses about the selected graph node.
   usages?: (definitionId:string)=>string[];
   inspect: (target:Target)=>RuleReview | null;
@@ -40,6 +43,7 @@ export function RuleAtStep({flowId,owner}:Target) {
   if (!review) return <p className="text-xs text-slate-600">{tr("rules.noSlot")}</p>;
   return <section className="space-y-2 border-t pt-2 text-sm">
     <strong>{review.flowName}</strong>
+    {review.check && <StepCheckEditor key={JSON.stringify([review.check.identity,review.revision])} scope={review.check}/>}
     {(["Condition","Consequence"] as const).map(kind=>
       <RuleRow key={JSON.stringify([flowId,owner.owner_kind,owner.context_node_id,owner.owner_id,kind,review.revision])}
         kind={kind} review={review} commit={action=>authoring.perform(target,review.revision,action)}/>)}

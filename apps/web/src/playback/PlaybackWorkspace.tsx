@@ -1,3 +1,5 @@
+import { CheckPrompt, CheckResult } from "./CheckPrompt";
+import type { RollInput } from "./contracts";
 import { RuleNames, RuleSource } from "./RuleSource";
 import type { Node } from "@xyflow/react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
@@ -55,8 +57,8 @@ export type PlaybackSourceTarget =
   | { fact: PlaybackFact; kind: "fact" };
 
 export type PlaybackSelection =
-  | { id: string; kind: "transition" }
-  | { id: string; kind: "dialogue" };
+  | { id: string; kind: "transition"; check?:RollInput }
+  | { id: string; kind: "dialogue"; check?:RollInput };
 
 interface PlaybackWorkspaceProps {
   artwork?: ReactNode;
@@ -252,6 +254,7 @@ export function PlaybackWorkspace({
               nodeLabels={nodeLabels}
               stepKind={currentStep.node_kind}
             />
+            <CheckResult report={session.trace.at(-1)?.check_result}/>
             {latestChanges.length ? <StateChangeSummary itemIcon={itemIcon} changes={latestChanges} /> : null}
             {session.status === "ended" ? (
               <div className="playback-ending" role="status">
@@ -287,7 +290,7 @@ export function PlaybackWorkspace({
                 })}
               </strong>
             </div>
-            {currentStep.dialogue && !currentStep.dialogue.complete ? (
+            {session.pending_check ? <CheckResult blocked report={session.pending_check}/> : currentStep.dialogue && !currentStep.dialogue.complete ? (
               <div className="playback-choice-list">
                 {currentStep.dialogue.options.map((option) => (
                   <PlaybackDialogueOptionButton
@@ -495,6 +498,8 @@ function PlaybackChoiceButton({
   choice: PlaybackChoice;
   onChoose: (selection: PlaybackSelection) => void;
 }) {
+  if (choice.check) return <CheckPrompt key={choice.check.token} offer={choice.check} disabled={busy || !choice.eligible}
+    label={choice.label || tr("stepCheck.continue")} submit={check=>onChoose({id:choice.transition_id,kind:"transition",check})}/>;
   const reasonId = `playback-choice-reason-${choice.transition_id}`;
   return (
     <div className={`playback-choice ${choice.eligible ? "" : "playback-choice-disabled"}`}>
@@ -522,6 +527,8 @@ function PlaybackDialogueOptionButton({
   onChoose: (selection: PlaybackSelection) => void;
   option: PlaybackDialogueOption;
 }) {
+  if (option.check) return <CheckPrompt key={option.check.token} offer={option.check} disabled={busy || !option.eligible}
+    label={option.text} submit={check=>onChoose({id:option.option_id,kind:"dialogue",check})}/>;
   const reasonId = `playback-dialogue-reason-${option.option_id}`;
   return (
     <div className={`playback-choice playback-dialogue-choice ${option.eligible ? "" : "playback-choice-disabled"}`}>
@@ -632,6 +639,7 @@ function PlaybackDiagnostics({
                             : "Entry"}
                       </small>
                     </button>
+                    <CheckResult report={entry.check_result}/>
                     <div className="playback-trace-source-actions">
                       <PlaybackSourceActions
                         compact
@@ -735,7 +743,8 @@ function PlaybackStateInspector({
         empty={tr("playback.noCustody")}
         items={custodyEntries.map(([itemId, holder]) => ({
           label: nodeLabels[itemId] ?? itemId,
-          value: holder.node_id ? `${tr(`playback.holder.${holder.kind}`)}: ${nodeLabels[holder.node_id] ?? holder.node_id}` : tr(`playback.holder.${holder.kind}`)
+          value: holder.equipped ? tr("gear.equipped", { name: nodeLabels[holder.node_id] ?? holder.node_id })
+            : holder.node_id ? `${tr(`playback.holder.${holder.kind}`)}: ${nodeLabels[holder.node_id] ?? holder.node_id}` : tr(`playback.holder.${holder.kind}`)
         }))}
         title={tr("playback.custody")}
       />

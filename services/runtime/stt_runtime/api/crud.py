@@ -4,6 +4,8 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from ..images.commands import unlink_removed_owners
+from ..schemas.game_system import ACTORS_KEY, TABLETOP_KEY
+from ..tabletop.actors import remove_sheet, store_sheet
 from ..schemas.narrative_rules import RULE_KEY
 from ..schemas.rule_bindings import BINDINGS_KEY, RuleBindings
 from ..schemas.image_library import LIBRARY_KEY
@@ -57,6 +59,8 @@ def require_project(uow: UnitOfWork, project_id: str) -> ProjectEntity:
 
 
 def create_project(uow: UnitOfWork, payload: ProjectCreate) -> ProjectResponse:
+    if {ACTORS_KEY, TABLETOP_KEY} & payload.metadata.keys():
+        raise api_error(409, "tabletop_invalid", "Use tabletop commands.")
     if BINDINGS_KEY in payload.metadata:
         raise api_error(409, "rule_bindings_reserved", "Use rule commands.")
     if LIBRARY_KEY in payload.metadata:
@@ -76,6 +80,11 @@ def get_project(uow: UnitOfWork, project_id: str) -> ProjectResponse:
 
 def update_project(uow: UnitOfWork, project_id: str, payload: ProjectUpdate) -> ProjectResponse:
     existing = require_project(uow, project_id)
+    for key in (ACTORS_KEY, TABLETOP_KEY):
+        if key in payload.metadata and (key not in existing.metadata or payload.metadata[key] != existing.metadata[key]):
+            raise api_error(409, "tabletop_invalid", "Use tabletop commands.")
+        if key in existing.metadata:
+            payload = payload.model_copy(update={"metadata": {**payload.metadata, key: existing.metadata[key]}})
     # Older metadata clients omit the extension; they cannot delete or forge it.
     if BINDINGS_KEY in payload.metadata and (
         BINDINGS_KEY not in existing.metadata or payload.metadata[BINDINGS_KEY] != existing.metadata[BINDINGS_KEY]
@@ -133,9 +142,12 @@ def get_node(uow: UnitOfWork, node_id: str) -> NodeResponse:
 
 def update_node(uow: UnitOfWork, node_id: str, payload: NodeUpdate) -> NodeResponse:
     existing = _require_node(uow, node_id)
-    require_project(uow, payload.project_id)
+    project = require_project(uow, payload.project_id)
+    if payload.actor or node_id in project.metadata.get(ACTORS_KEY, {}):
+        if payload.project_id != existing.project_id or payload.type != "Character":
+            raise api_error(409, "actor.invalid", "Character sheet owner changed.")
     # Ordinary node forms replace metadata and may not know about the definition.
-    values = payload.model_dump()
+    values = payload.model_dump(exclude={"actor"})
     if RULE_KEY in values["metadata"] and values["metadata"][RULE_KEY] is None:
         if RuleBindings.read(require_project(uow, existing.project_id).metadata).usages(node_id):
             raise api_error(409, "rule_in_use", "Unlink or detach all uses before clearing this rule.")
@@ -144,6 +156,11 @@ def update_node(uow: UnitOfWork, node_id: str, payload: NodeUpdate) -> NodeRespo
         if existing.type != payload.type or existing.project_id != payload.project_id:
             raise api_error(status.HTTP_409_CONFLICT, "rule_owner_changed", "Remove the rule before changing its owner.")
         values["metadata"].setdefault(RULE_KEY, existing.metadata[RULE_KEY])
+    if payload.actor:
+        try:
+            store_sheet(uow, project, node_id, payload.actor)
+        except ValueError as exc:
+            raise api_error(409, "actor.invalid", "Invalid character values or stale rules.") from exc
     node = uow.nodes.update(NodeEntity(id=node_id, created_at=existing.created_at,
                                        updated_at=existing.updated_at, **values))
     uow.commit()
@@ -198,6 +215,7 @@ def delete_node(uow: UnitOfWork, node_id: str) -> None:
         if owner_removed_with_node(binding.owner, node_id):
             uow.engine_tag_bindings.delete(binding.id)
     unlink_removed_owners(uow, node)
+    remove_sheet(uow, node)
     uow.nodes.delete(node_id)
     uow.commit()
 

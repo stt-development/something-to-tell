@@ -338,6 +338,15 @@ wheels = [
 ]
 
 [[package]]
+name = "icepool"
+version = "2.2.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/a8/0c717b8876f03c3ad4faddfe0c746cf30fd398c540e279265ee5b95a4d1b/icepool-2.2.2.tar.gz", hash = "sha256:6a93de43584cde02c3a7642b8cefeb50e60a4e6482aa5aabb28a8765bc7664ea", size = 115530, upload-time = "2026-07-20T01:42:44.386Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/58/79/d7988f7798bb16e104d86f15ff6c4762dc258b5366a2cbc272edcf6a3fc2/icepool-2.2.2-py3-none-any.whl", hash = "sha256:0b6e789b6c16b24ad6ea8c9c124c6a5e077b2a5420e61958041def02cb076304", size = 141406, upload-time = "2026-07-20T01:42:43.108Z" },
+]
+
+[[package]]
 name = "idna"
 version = "3.16"
 source = { registry = "https://pypi.org/simple" }
@@ -810,12 +819,13 @@ wheels = [
 
 [[package]]
 name = "somethingtotell"
-version = "0.3.1"
+version = "0.4.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "icepool" },
     { name = "lark" },
     { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
@@ -843,6 +853,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=45.0.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
+    { name = "icepool", specifier = "==2.2.2" },
     { name = "lark", specifier = ">=1.2.2,<2" },
     { name = "pillow", specifier = ">=13.0.0,<14" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },

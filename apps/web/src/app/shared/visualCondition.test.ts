@@ -57,3 +57,19 @@ it("changes holder without leaving stale node ids or modifying a previous test s
   expect(temporaryState(initial).item_holders.key).toMatchObject({kind:"character",node_id:"mara"});
   expect(temporaryState(next).item_holders.key).toEqual({holder_version:1,kind:"player"});
 });
+
+it("round-trips an equipped character and clears equipment on transfer", () => {
+  const choices = ruleChoices([{ id:"lyra", position:{x:0,y:0}, data:{
+    title:"Lyra", kind:"Character", summary:"", label:"Lyra", tags:[]
+  }}],new Map(),[],true);
+  const key = "holder:equipped:lyra";
+  expect(choices.holders.get(key)).toContain("Lyra");
+  const condition = visualRule("items","signet",key);
+  expect(expressionFor(condition)).toBe('items.signet.holder.equipped_by == "lyra"');
+  expect(visualParts(condition)?.check).toBe(key);
+  const worn = withTestHolder(new Map(),choices,"signet",key);
+  expect(testHolder(worn,"signet")).toBe(key);
+  expect(temporaryState(worn).item_holders.signet).toMatchObject({node_id:"lyra", equipped:true});
+  const party = withTestHolder(worn,choices,"signet","holder:party");
+  expect(temporaryState(party).item_holders.signet).toEqual({holder_version:1,kind:"party"});
+});

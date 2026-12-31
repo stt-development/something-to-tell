@@ -300,6 +300,7 @@ export interface ExportStoryFlowsV1 {
 }
 
 export interface ExportStateHolderV1 {
+  equipped?: boolean;
   holder_version: 1;
   kind: "character" | "location" | "faction" | "player" | "party" | "unowned";
   node_id: string | null;

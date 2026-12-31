@@ -349,9 +349,12 @@ class LarkConditionEvaluator:
             value = holder.kind in {"player", "party"} if holder is not None else parts[1] in state.inventory_node_ids
         elif namespace == "items" and len(parts) == 4 and parts[2] == "holder":
             holder = state.item_holders.get(parts[1])
-            if holder is None:
+            if parts[3] == "equipped_by":
+                # Missing custody cannot be inferred from an authored relationship.
+                value = holder.node_id if holder and holder.equipped else None
+            elif holder is None:
                 return _unknown_path(expression)
-            if parts[3] == "kind":
+            elif parts[3] == "kind":
                 value = holder.kind
             elif parts[3] == "node_id":
                 value = holder.node_id

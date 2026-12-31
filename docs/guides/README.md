@@ -13,6 +13,7 @@ Tell. Выберите английский или русский язык ин�
 | Getting started | Начало работы | First story, projects, updates / Первая история, проекты, обновления |
 | Graph and elements | Граф и элементы | Canvas, node types / Канвас, типы нод |
 | Stories and playback | Истории и прохождение | Dialogue, Quests, Flows, state, Playback / Диалоги, квесты, потоки, состояние, прохождение |
+| Tabletop RPG | Настольные ролевые игры | Rules, checks, templates and characters / Правила, проверки, шаблоны и персонажи |
 | Checks and AI assistance | Проверки и помощь ИИ | Canon, Impact, solutions, providers, Style, memory / Канон, влияние, решения, провайдеры, стиль, память |
 | Export | Экспорт | Export Identifiers, formats / Идентификаторы экспорта, форматы |
 | Storage and recovery | Хранение и восстановление | Local/remote storage, connection recovery / Локальное и удалённое хранение, восстановление соединения |
@@ -37,6 +38,11 @@ Tell. Выберите английский или русский язык ин�
 - [Story order and flows](story-flows.en.md) / [Порядок истории и потоки](story-flows.ru.md)
 - [Conditions and effects](narrative-state.en.md) / [Условия и эффекты](narrative-state.ru.md)
 - [Try your story](playback.en.md) / [Прохождение истории](playback.ru.md)
+
+### Tabletop RPG / Настольные ролевые игры
+
+- [Build and test a game system](game-system.en.md) / [Создание и проверка игровой системы](game-system.ru.md)
+- [Share rules and update a project](game-templates.en.md) / [Обмен правилами и обновление проекта](game-templates.ru.md)
 
 ### Checks and AI assistance / Проверки и помощь ИИ
 

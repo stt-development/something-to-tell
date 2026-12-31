@@ -599,11 +599,14 @@ class ExportStoryFlowsV1(ExportContractModel):
 
 class ExportStateHolderV1(ExportContractModel):
     holder_version: Literal[1] = 1
+    equipped: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
     kind: Literal["character", "location", "faction", "player", "party", "unowned"]
     node_id: str | None = None
 
     @model_validator(mode="after")
     def validate_holder_shape(self) -> "ExportStateHolderV1":
+        if self.equipped and self.kind != "character":
+            raise _contract_error("export_contract_invalid")
         needs_node = self.kind in {"character", "location", "faction"}
         if needs_node != (self.node_id is not None):
             raise _contract_error("export_contract_invalid")

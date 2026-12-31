@@ -47,9 +47,16 @@ export function projectSessionToGraphSnapshot(response: RuntimeProjectSessionRes
     manifest: document.manifest,
     edges: document.edges.map(runtimeEdgeToFlowEdge),
     issues: document.issues.map(runtimeIssueToNarrativeIssue),
-    nodes: applyRuntimeComposition(runtimeNodes.map(runtimeNodeToFlowNode), composition),
+    nodes: applyRuntimeComposition(runtimeNodes.map(node => {
+      const flow = runtimeNodeToFlowNode(node);
+      const sheet = document.project_metadata.stt_actors?.[node.id];
+      const rules = document.project_metadata.stt_tabletop;
+      if (sheet && rules) flow.data.actor = { revision_id: rules.system.revision_id, sheet };
+      return flow;
+    }), composition),
     playbackEffectsByFlow: projectDocumentPlaybackEffects(document.engine_tags),
     projects: [{
+        tabletop: document.project_metadata.stt_tabletop,
         id: session.project_id,
         name: document.manifest.name,
         description: document.manifest.description,
@@ -158,6 +165,10 @@ export function runtimeNodeToFlowNode(node: RuntimeNode): Node<NarrativeNodeData
     data: {
       kind,
       label: stringMetadata(node.metadata.label, node.title),
+      ...(kind === "Event" && node.metadata.stt_table ? {rollTable:node.metadata.stt_table as NarrativeNodeData["rollTable"]} : {}),
+      ...(kind === "Event" && node.metadata.stt_trap ? {trap:node.metadata.stt_trap as NarrativeNodeData["trap"]} : {}),
+      ...(kind === "Event" && node.metadata.stt_encounter ?
+        { encounter:node.metadata.stt_encounter as NarrativeNodeData["encounter"] } : {}),
       summary: node.summary || node.body,
       tags,
       title: node.title,
@@ -169,7 +180,8 @@ export function runtimeNodeToFlowNode(node: RuntimeNode): Node<NarrativeNodeData
       ...(requirement ? { requirement } : {}),
       ...(outcome ? { outcome } : {}),
       ...(kind === "Character" ? { characterRole: stringMetadata(node.metadata.character_role, "") } : {}),
-      ...(kind === "Item" ? { itemPurpose: stringMetadata(node.metadata.item_purpose, "") } : {}),
+      ...(kind === "Item" ? { itemPurpose: stringMetadata(node.metadata.item_purpose, ""),
+        itemDetails: recordMetadata(node.metadata.stt_item) ?? undefined } : {}),
       ...(isFrame ? { isFrame: true } : {}),
       ...(rootPlacementId ? { rootPlacementId } : {})
     }
@@ -317,7 +329,11 @@ export function flowNodeToRuntimePayload(projectId: string, node: Node<Narrative
       ...(node.data.kind === "Condition" && node.data.requirement ? { requirement: node.data.requirement } : {}),
       ...(node.data.kind === "Consequence" && node.data.outcome ? { outcome: node.data.outcome } : {}),
       ...(node.data.kind === "Character" ? { character_role: node.data.characterRole ?? "" } : {}),
-      ...(node.data.kind === "Item" ? { item_purpose: node.data.itemPurpose ?? "" } : {})
+      ...(node.data.kind === "Event" && node.data.rollTable ? {stt_table:node.data.rollTable} : {}),
+      ...(node.data.kind === "Event" && node.data.trap ? {stt_trap:node.data.trap} : {}),
+      ...(node.data.kind === "Event" && node.data.encounter ? {stt_encounter:node.data.encounter} : {}),
+      ...(node.data.kind === "Item" ? { item_purpose: node.data.itemPurpose ?? "",
+        ...(node.data.itemDetails && { stt_item: node.data.itemDetails }) } : {})
     },
     project_id: projectId,
     status: "canon",

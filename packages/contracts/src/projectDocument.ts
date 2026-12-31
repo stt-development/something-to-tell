@@ -152,7 +152,7 @@ export interface ProjectFlowInitialStateRecord extends ProjectOwnedRecord {
   item_custody: Array<{
     custody_version: 1;
     item_node_id: string;
-    holder: { holder_version: 1; kind: string; node_id?: string };
+    holder: { holder_version: 1; kind: string; node_id?: string; equipped?: boolean };
   }>;
   quest_statuses: Record<string, "inactive" | "active" | "completed" | "failed">;
 }
@@ -185,7 +185,10 @@ export interface ProjectDocument<TDialogueDocument, TQuestDocument> {
   document_version: typeof PROJECT_DOCUMENT_VERSION;
   checksum: string;
   manifest: ProjectManifestV2;
-  project_metadata: Record<string, unknown>;
+  project_metadata: Record<string, unknown> & {
+    stt_tabletop?: import("./gameSystem").ProjectTabletop;
+    stt_actors?: Record<string, import("./gameSystem").ActorSheet>;
+  };
   nodes: ProjectNodeRecord[];
   edges: ProjectEdgeRecord[];
   issues: ProjectIssueRecord[];

@@ -16,6 +16,8 @@ from ..schemas.project_document import (
     ProjectIssueRecord,
     ProjectPlacementRecord,
 )
+from ..schemas.check_binding import ItemTest
+from ..schemas.rule_bindings import RuleBindings
 from ..schemas.rule_usage import owner_parts, parent_ids, usages
 from .builders import (
     dependency as _dependency,
@@ -369,10 +371,28 @@ def _issue_evidence(
 def _rule_dependencies(doc: ProjectDocument):
     """Fan out shared edits; a detached input connects directly to its owner."""
     sources = list(usages(doc))
-    if not sources:
+    checks = RuleBindings.read(doc.project_metadata).checks
+    if not sources and not checks:
         return
     parents = parent_ids(doc)
     nodes = {node.id for node in doc.nodes}
+    for index, check in enumerate(checks):
+        kind, key, parent, context = owner_parts(check, parents, impact=True)
+        owner = _ref(kind, key, context=_ref(parent, context) if parent else None)
+        inputs = {check.actor_id, *(r.item_id for r in check.requires if isinstance(r, ItemTest))}
+        refs = [_ref("node", node) for node in inputs & nodes]
+        for dest in (check.success, check.failure):
+            if dest.kind == "node" and dest.id in nodes:
+                refs.append(_ref("node", dest.id))
+            elif dest.kind == "route":
+                refs.append(_ref("flow_transition", dest.id, context=_ref("flow", check.flow_id)))
+            elif dest.kind == "element":
+                refs.append(_ref("dialogue_element", dest.id, context=_ref("node", check.context_node_id)))
+        for ref in _unique_refs(refs):
+            yield _dependency(ref, owner, domain="temporal", kind="rule.input",
+                              propagation="required", message_key="impact.dependency.checkInput",
+                              evidence=evidence_ref(owner, field_path=f"narrative_rule_bindings.checks.{index}",
+                                                    message_key="impact.dependency.checkInput"))
     message = "impact.dependency.ruleBinding"
     for source in sources:
         root = _ref("node", source.definition) if source.definition else None

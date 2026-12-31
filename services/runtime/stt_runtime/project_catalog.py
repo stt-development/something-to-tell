@@ -89,6 +89,12 @@ def discover_project_catalog(
         for candidate in candidates
         if (entry := _catalog_entry(candidate)) is not None
     ]
+    if requested_default and getattr(sys, "frozen", False):
+        from .desktop_example import install_keep
+
+        installed = install_keep(resolved, any(p.project_id == "the-sunken-keep" for p in projects))
+        if installed and (entry := _catalog_entry(installed)):
+            projects.append(entry)
     projects.sort(key=lambda project: (project.updated_at, project.name.casefold()), reverse=True)
     return ProjectCatalogResponse(
         directory=str(resolved),

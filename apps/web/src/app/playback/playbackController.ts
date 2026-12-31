@@ -158,6 +158,7 @@ export function createPlaybackController(context: PlaybackControllerContext) {
       const nextSession = await runtimePersistence.choosePlayback(playbackSession.id, {
             command_version: 1,
             source_revision: playbackSession.source_revision,
+            ...(selection.check ? {check:selection.check} : {}),
             transition_id: selection.kind === "transition" ? selection.id : null,
             dialogue_option_id: selection.kind === "dialogue" ? selection.id : null,
             allow_visit_threshold: false

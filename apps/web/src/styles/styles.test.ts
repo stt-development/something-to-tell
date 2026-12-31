@@ -27,6 +27,11 @@ const orderedModules = [
 const ownedModules = orderedModules.map((fileName) => [fileName, readStyle(fileName)] as const);
 
 describe("frontend style ownership", () => {
+  it("reserves space for inset arrows without replacing native list boxes", () => {
+    expect(stylesheetIndex).toContain("@media (forced-colors: none)");
+    expect(stylesheetIndex).toMatch(/select:not\(\[multiple\]\):is\(:not\(\[size\]\).*\{[^}]*padding-right: 28px;[^}]*background-position: right 7px center;/);
+  });
+
   it("declares the stable cascade order before importing owned modules", () => {
     expect(stylesheetIndex).toContain(
       "@layer tailwind-base, tailwind-components, tailwind-utilities, stt-app;"

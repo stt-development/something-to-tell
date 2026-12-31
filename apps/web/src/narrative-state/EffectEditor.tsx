@@ -2,7 +2,8 @@ import { projectFlags } from "./projectFlags";
 import type { NarrativeEffectDefinition, NarrativeEffectOwnerRef, StateHolderRef } from "@something-to-tell/contracts/narrative-state";
 import type { Node } from "@xyflow/react";
 import { ArrowDown, ArrowUp, ChevronDown, GitCompareArrows, Pencil, Plus, Save, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { TabletopMode } from "./TabletopMode";
 import { CanonDiagnosticMarker, canonFocusMatches, type CanonDiagnosticFocus } from "../canon/CanonDiagnosticMarker";
 import { localizeRuntimeError, tr } from "../localization/i18n";
 import type { StoryFlowSnapshot } from "../story-flow/contracts";
@@ -302,6 +303,11 @@ export function EffectDraftFields({ draft, nodes, onChange, snapshot }: { draft:
     { id: "unowned", label: tr("narrativeState.unowned") },
     ...nodes.filter((node) => ["Character", "Location", "Faction"].includes(node.data.kind)).map((node) => ({ id: `${node.data.kind.toLocaleLowerCase()}:${canonicalId(node)}`, label: node.data.title, detail: node.data.kind }))
   ];
+  if (useContext(TabletopMode)) {
+    for (const actor of options("Character")) {
+      holderOptions.push({ ...actor, id: "equipped:" + actor.id, label: tr("gear.equipped", { name: actor.label }) });
+    }
+  }
   const flags = projectFlags(snapshot);
   const itemAction = ["give_item", "take_item", "move_item"].includes(draft.action);
 
@@ -369,7 +375,17 @@ export function validDraft(draft: DomainEffectDraft): boolean {
 }
 
 function canonicalId(node: Node<NarrativeNodeData> | undefined): string { return node ? node.data.canonicalNodeId ?? node.id : ""; }
-function encodeHolder(holder: StateHolderRef): string { return holder.kind === "character" || holder.kind === "location" || holder.kind === "faction" ? `${holder.kind}:${holder.node_id}` : holder.kind; }
-function decodeHolder(value: string): StateHolderRef { const [kind, nodeId] = value.split(":"); return nodeId ? { holder_version: 1, kind: kind as "character" | "location" | "faction", node_id: nodeId } : { holder_version: 1, kind: kind as "player" | "party" | "unowned" }; }
+function encodeHolder(holder: StateHolderRef): string {
+  if (holder.equipped) return "equipped:" + holder.node_id;
+  return holder.node_id ? holder.kind + ":" + holder.node_id : holder.kind;
+}
+
+function decodeHolder(value: string): StateHolderRef {
+  const [kind, ...parts] = value.split(":");
+  const node_id = parts.join(":");
+  if (kind === "equipped") return { holder_version: 1, kind: "character", node_id, equipped: true };
+  return node_id ? { holder_version: 1, kind: kind as "character" | "location" | "faction", node_id }
+    : { holder_version: 1, kind: kind as "player" | "party" | "unowned" };
+}
 function effectTitle(effect: NarrativeEffectDefinition, nodes: Node<NarrativeNodeData>[]): string { const title = (id: string) => nodes.find((node) => canonicalId(node) === id)?.data.title ?? id; switch (effect.operation) { case "transfer_item": return `${tr("narrativeState.moveItem")}: ${title(effect.payload.item_node_id)}`; case "set_flag": return `${tr("narrativeState.setFlag")}: ${effect.payload.flag}`; case "clear_flag": return `${tr("narrativeState.clearFlag")}: ${effect.payload.flag}`; case "set_quest_status": return `${tr("narrativeState.updateQuest")}: ${title(effect.payload.quest_node_id)}`; case "record_dialogue_choice": return `${tr("narrativeState.recordChoice")}: ${effect.payload.choice_id}`; } }
 export function questStatusLabel(status: DomainEffectDraft["questStatus"]): string { const labels = { inactive: "narrativeState.quest.inactive", active: "narrativeState.quest.active", completed: "narrativeState.quest.completed", failed: "narrativeState.quest.failed" } as const; return tr(labels[status]); }

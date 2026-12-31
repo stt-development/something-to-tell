@@ -8,6 +8,32 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 EXAMPLE = Path(__file__).with_name("aurora-gate.json")
+KEEP = Path(__file__).with_name("the-sunken-keep.v1.json")
+
+
+def install_keep(directory: Path, already_present: bool) -> Path | None:
+    """Seed an editable adventure once, independently of Gate and its upgrades."""
+    marker = directory / ".sunken-keep-installed"
+    target = directory / "The Sunken Keep.narrative"
+    try:
+        if marker.exists() or marker.is_symlink():
+            return None
+        # Respect manual imports under other names as well as occupied paths.
+        if already_present or target.exists() or target.is_symlink():
+            marker.touch(exist_ok=False)
+            return None
+        from .project_fixture import import_project_fixture
+
+        with TemporaryDirectory(dir=directory, prefix=".keep-") as staging:
+            project = Path(staging) / target.name
+            import_project_fixture(KEEP, project)
+            project.rename(target)
+        marker.touch(exist_ok=False)
+        return target
+    except Exception as error:
+        # Missing media or interrupted installation must not block other projects.
+        logging.getLogger(__name__).warning("Keep example unavailable: %s", type(error).__name__)
+        return None
 
 
 def _legacy_gate(target: Path) -> bool:

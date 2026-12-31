@@ -68,6 +68,16 @@ def test_create_project_manifest_uses_portable_defaults() -> None:
     assert manifest.created_at == manifest.updated_at == NOW
 
 
+def test_optional_project_mode_round_trips_without_rewriting_narrative_defaults() -> None:
+    assert "project_mode" not in ProjectSettings().model_dump(mode="json")
+    for mode in ("narrative", "tabletop"):
+        settings = ProjectSettings.model_validate({"project_mode": mode})
+        restored = ProjectSettings.model_validate_json(settings.model_dump_json())
+        assert restored.model_dump()["project_mode"] == mode
+    with pytest.raises(ValidationError, match="unsupported project mode"):
+        ProjectSettings.model_validate({"project_mode": "unknown"})
+
+
 def test_direct_legacy_canon_settings_project_into_shared_provider_namespace() -> None:
     settings = ProjectSettings.model_validate({
         "canon_check": {

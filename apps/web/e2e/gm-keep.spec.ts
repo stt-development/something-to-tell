@@ -1,0 +1,55 @@
+import { openKeepFixture } from "./projectFixture";
+import { expect, test } from "./temporaryProject";
+
+test("the two Keep parties isolate clues, cancelled checks and a lost roll response", async ({page}) => {
+  await openKeepFixture(page,"en");
+  const modal = page.locator("dialog.gm");
+  const click = (name:string) => modal.getByRole("button",{name,exact:true}).click();
+  const enter = () => page.getByRole("button",{name:"GM mode",exact:true}).click();
+  const resume = (name:RegExp) => modal.getByRole("button",{name}).click();
+  await enter();
+  await resume(/^Bell Wardens/);
+  await click("Private notes");
+  await expect(modal.locator(".gm-improv")).toContainText("For Torren alone");
+  await page.keyboard.press("Escape");
+  await click("Approach the knight");
+  await resume(/Defend the village/);
+  await click("Cancel");
+  await expect(modal.locator(".gm-log section")).toHaveCount(1);
+  await resume(/Defend the village/);
+  await click("Manual");
+  await modal.getByLabel("Die 1").fill("10");
+  await click("Calculate");
+  await click("Open the brass hatch");
+  await expect(modal.locator(".gm-log")).toContainText("Open the brass hatch");
+  const table = modal.locator("details").filter({hasText:"Roll table"});
+  await table.locator("summary").click();
+  // Let the server commit, but lose only its first reply. Retry must use the exact same envelope.
+  const path = "**/campaigns/*/table";
+  const ids:string[] = [];
+  await page.route(path, async route => {
+    ids.push(route.request().postDataJSON().command_id);
+    if (ids.length>1) return route.continue();
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("failed");
+  });
+  await table.getByRole("button",{name:"Roll",exact:true}).click();
+  await click("Retry");
+  await expect(table.locator(".gm-change")).toBeVisible();
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toBeTruthy();
+  expect(ids[1]).toBe(ids[0]);
+  await expect(modal.locator(".gm-log .gm-change")).toHaveCount(1);
+  await click("Close GM mode");
+  await enter();
+  await resume(/^Lantern Guard/);
+  await expect(modal.getByRole("heading",{name:"The Drowned Chapel"})).toBeVisible();
+  await click("Private notes");
+  await expect(modal.locator(".gm-improv")).not.toContainText("For Torren alone");
+  await page.keyboard.press("Escape");
+  await click("Close GM mode");
+  await page.getByRole("button",{name:"Play The Sunken Keep"}).click();
+  await expect(page.getByRole("button",{name:"Approach the knight"})).toBeEnabled();
+  await expect(page.getByText(/For Torren alone/)).toHaveCount(0);
+});

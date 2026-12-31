@@ -207,7 +207,21 @@ export interface PlaybackEffectApplication {
   facts: PlaybackFact[];
 }
 
+/** The session owns the token, actor values, checks and all outcomes. */
+export type CheckActor = { id:string; name:string; modifier:number; target:number };
+export type CheckOffer = {
+  token:string; name:string; actors:CheckActor[]; comparison:string; select_actor:boolean;
+  count:number; sides:number; mode:"sum"|"highest"|"lowest"|""; bonus:number; manual:boolean;
+};
+export type RollInput = { token:string; actor_id:string; source?:"manual"|"virtual"; faces?:number[] };
+export type CheckReport = {
+  name:string; actor:CheckActor; comparison:string; destination:string|null;
+  outcome:import("@something-to-tell/contracts/game-system").CheckOutcome;
+  changes:{name:string;before:number;after:number}[];
+};
+
 export interface PlaybackChoice {
+  check?: CheckOffer;
   choice_version: 1;
   transition_id: string;
   source_node_id: string;
@@ -242,6 +256,7 @@ export interface PlaybackDialogueSelection {
 export type PlaybackDialogueTurn = PlaybackDialogueLine | PlaybackDialogueSelection;
 
 export interface PlaybackDialogueOption {
+  check?: CheckOffer;
   option_version: 1;
   choice_element_id: string;
   option_id: string;
@@ -271,6 +286,7 @@ export interface PlaybackDialoguePath {
 export interface PlaybackStep {
   quest_stage_id?: string | null;
   quest_branches?: {
+    check?: CheckOffer;
     branch_id: string; label: string; target_stage_id: string | null;
     condition_result: PlaybackConditionResult | null; eligible: boolean;
   }[];
@@ -285,6 +301,7 @@ export interface PlaybackStep {
 }
 
 export interface PlaybackTraceEntry {
+  check_result?: CheckReport;
   quest_stage_before?: string | null;
   quest_branch_id?: string | null;
   trace_version: 1;
@@ -360,6 +377,7 @@ export interface PlaybackPreparation {
 }
 
 export interface PlaybackSession {
+  pending_check?: CheckReport;
   session_version: 1;
   id: string;
   project_id: string;
@@ -405,6 +423,7 @@ export interface PlaybackRevisionCommand {
 }
 
 export interface PlaybackChooseCommand extends PlaybackRevisionCommand {
+  check?: RollInput;
   quest_branch_id?: string;
   transition_id?: string | null;
   dialogue_option_id?: string | null;

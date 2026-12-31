@@ -7,6 +7,7 @@ import type { ConditionPreview, EditableCondition, PlaybackConditionResult } fro
 import { tr } from "../../localization/i18n";
 import { ruleChoices, testHolder, withTestHolder, type Choices } from "./ruleChoices";
 import { UnmetChecks } from "./UnmetChecks";
+import { TabletopMode } from "../../narrative-state/TabletopMode";
 import { VisualOperand } from "./VisualOperand";
 import { canRepresent, checks, complete, statuses, types } from "./visualCondition";
 import { SelectionDetails } from "./SelectionDetails";
@@ -128,8 +129,9 @@ export function ConditionBuilder({ value, onChange, previous, applyRule, require
   const [raw, setRaw] = useState(false);
   const [source, setSource] = useState(value);
   const list = useId();
-  const suggestions = useMemo(() => suggestOperands(nodes), [nodes]);
-  const choices = useMemo(() => ruleChoices(nodes,suggestions,flags),[nodes,suggestions,flags]);
+  const tabletop = useContext(TabletopMode);
+  const suggestions = useMemo(() => suggestOperands(nodes, tabletop), [nodes, tabletop]);
+  const choices = useMemo(() => ruleChoices(nodes,suggestions,flags,tabletop),[nodes,suggestions,flags,tabletop]);
   const [values, setValues] = useState(new Map<string, string>());
   const [edited, edit] = useState<EditableCondition | null>(null);
   const [response, setResponse] = useState<ConditionPreview | null>(null);
@@ -192,8 +194,8 @@ export function ConditionBuilder({ value, onChange, previous, applyRule, require
       <legend className="text-sm font-semibold">{tr("rules.test")}</legend>
       {[...paths].map(path=>{
         const [scope,id=""]=path.split(".");
-        if(!raw && scope==="items"){
-          if(path.endsWith(".node_id"))return null;
+        if((!raw || tabletop) && scope==="items"){
+          if(!path.endsWith(".kind"))return null;
           return <label key={path} className="block text-sm">{choices.items.get(id)??id}
             <select className={control} value={testHolder(values,id)}
               onChange={event=>setValues(withTestHolder(values,choices,id,event.target.value))}>

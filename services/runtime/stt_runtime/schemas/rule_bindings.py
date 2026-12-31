@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .check_binding import CheckBinding
 from .narrative_rules import ConditionRule, ConsequenceRule, LocalId
 from .narrative_state import NarrativeEffectOwnerRef
 
@@ -41,6 +42,7 @@ class RuleBindings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: Literal[1]
     bindings: list[RuleBinding]
+    checks: list[CheckBinding] = Field(default_factory=list, exclude_if=lambda rows: not rows)
 
     @classmethod
     def read(cls, metadata: dict) -> "RuleBindings":
@@ -53,6 +55,11 @@ class RuleBindings(BaseModel):
 
     def validate_owners(self, definitions: dict[str, str], slots: dict[RuleSlot, bool]) -> None:
         """Only explicit temporal slots are legal. Never resolve a reference by title."""
+        # A missing destination or actor may be repaired, but never lose the source editor.
+        if len({check.slot for check in self.checks}) != len(self.checks) or any(
+            check.slot not in slots for check in self.checks
+        ):
+            raise ValueError("Duplicate or unknown check owner")
         used, ids = set(), set()
         dependencies = TopologicalSorter()
         for use in self.bindings:

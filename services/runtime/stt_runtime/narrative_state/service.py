@@ -65,8 +65,9 @@ class NarrativeStateAuthoringService:
 
     def snapshot(self, uow: UnitOfWork, project_id: str) -> NarrativeStateSnapshot:
         project = self._require_project(uow, project_id)
+        rules = RuleBindings.read(project.metadata)
         return NarrativeStateSnapshot(
-            rule_bindings=RuleBindings.read(project.metadata).bindings,
+            rule_bindings=rules.bindings, check_bindings=rules.checks,
             project_id=project_id,
             initial_states=[
                 self._initial_state(item)

@@ -6,7 +6,7 @@
   "source_head_commit": "cc79331242be5b98609ee6aaff026f180a7dacb1",
   "build_merge_commit": "bb699791809b0f921faa312760c1c918d80ee44d",
   "receipts_sha256": "a74dc3d0f30a22a5bd5f859f6028c6ffbf8e2544004fdb4176dff4c81f72e5b0",
-  "lock_lf_sha256": "663a658e9d121844387a8b68837a1bb55a44e26ac15b7f4aca1debd4d65d63ff",
+  "lock_lf_sha256": "ad0711f1ce6d70a49308df89f7ac904f1a8d7d1d20461bf8f7ad4cc65bbef1cf",
   "report_inputs": [
     {
       "platform": "Darwin",

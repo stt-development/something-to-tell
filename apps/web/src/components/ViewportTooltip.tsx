@@ -73,7 +73,7 @@ export function ViewportTooltip() {
     };
   }, [updatePosition]);
 
-  if (!active) return null;
+  if (!active?.target.isConnected) return null;
   return createPortal(
     <div
       className="viewport-tooltip"
@@ -84,7 +84,8 @@ export function ViewportTooltip() {
     >
       {active.text}
     </div>,
-    document.body
+    // Native modal dialogs occupy the browser's top layer, above body portals.
+    active.target.closest("dialog[open]") ?? document.body
   );
 }
 

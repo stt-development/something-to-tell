@@ -22,13 +22,14 @@ from ..schemas.canon_check import (
     canon_issue_fingerprint,
 )
 from ..schemas.narrative_rules import ConditionRule
+from ..schemas.rule_bindings import RuleBindings
+from ..schemas.check_binding import InvalidOutcome, MissingActor, validate_check
 from ..schemas.rule_usage import owner_parts, parent_ids, usages
 from ..schemas.playback import PlaybackState
 from ..schemas.project_document import (
     ProjectDocument,
     ProjectEdgeRecord,
     ProjectFlowExitRecord,
-    ProjectFlowInitialStateRecord,
     ProjectFlowTransitionRecord,
 )
 from .diagnostics import normalize_integrity_fact
@@ -141,6 +142,7 @@ def initial_canon_rule_pack() -> CanonRulePack:
     """Build the complete offline v1 pack in descriptor-id order."""
 
     rules = (
+        _rule("rule.invalid-check", "conditions", "critical", ("temporal",), _check_findings),
         _rule("rule.invalid-reference", "conditions", "critical", ("temporal",), _invalid_rule_refs),
         _rule("rule.contradiction", "conditions", "warning", ("temporal",), _rule_contradictions),
         _rule(
@@ -479,7 +481,7 @@ def _unresolved_condition_findings(
     del facts
     document = check_input.document
     state_by_flow = {
-        state.flow_id: _playback_state(state) for state in document.flow_initial_states
+        state.flow_id: PlaybackState.from_initial(state) for state in document.flow_initial_states
     }
     all_states = tuple(state_by_flow.values()) or (PlaybackState(),)
     evaluator = LarkConditionEvaluator()
@@ -547,23 +549,6 @@ def _condition_sources(
                         branch.condition.strip(),
                         None,
                     )
-
-
-def _playback_state(state: ProjectFlowInitialStateRecord) -> PlaybackState:
-    item_holders = {
-        custody.item_node_id: custody.holder.model_dump(mode="json")
-        for custody in state.item_custody
-    }
-    return PlaybackState(
-        flags=dict(state.flags),
-        inventory_node_ids=sorted(
-            item_id
-            for item_id, holder in item_holders.items()
-            if holder["kind"] in {"party", "player"}
-        ),
-        item_holders=item_holders,
-        quest_states=dict(state.quest_statuses),
-    )
 
 
 def _is_specialized_edge(edge: ProjectEdgeRecord) -> bool:
@@ -760,3 +745,25 @@ def _rule_findings(doc: ProjectDocument, *, invalid: bool):
             evidence.append(_evidence(scope, f"{source.path}.{field}.{part}"))
     for key, (targets, evidence) in groups.items():
         yield _Finding(targets[key], tuple(targets[k] for k in sorted(targets)), tuple(evidence), {}, {})
+
+
+def _check_findings(check_input, facts):
+    """Use the authoring validator without executing dice or resource changes."""
+    doc = check_input.document
+    checks = RuleBindings.read(doc.project_metadata).checks
+    parents = parent_ids(doc) if checks else {}
+    for index, check in enumerate(checks):
+        try:
+            validate_check(doc, check)
+            continue
+        except MissingActor:
+            field = "actor"
+        except InvalidOutcome:
+            field = "outcome"
+        except ValueError:
+            field = "definition"
+        kind, key, parent, context = owner_parts(check, parents, impact=False)
+        owner = _owner(kind, key, context=_owner(parent, context) if parent else None)
+        prefix = f"canon.issue.rule.invalid-check.{field}"
+        yield _Finding(owner, (owner,), (_evidence(owner, f"narrative_rule_bindings.checks.{index}"),),
+                       {}, {}, message_key=f"{prefix}.message", recommendation_key=f"{prefix}.recommendation")

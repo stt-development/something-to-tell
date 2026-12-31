@@ -52,6 +52,7 @@ export const SCENE_ANALYSIS_PATCH_OPERATIONS = ["create_node", "update_node", "c
 export type SceneAnalysisPatchOperationKind = (typeof SCENE_ANALYSIS_PATCH_OPERATIONS)[number];
 
 export interface NarrativeProject {
+  tabletop?: import("@something-to-tell/contracts/game-system").ProjectTabletop;
   id: string;
   name: string;
   description: string;
@@ -102,8 +103,13 @@ export interface NarrativeNodeData extends Record<string, unknown> {
   outcome?: { effect: string; targetNodeIds: string[] };
   /** Character narrative role is authored independently from free-form tags. */
   characterRole?: string;
+  actor?: import("@something-to-tell/contracts/game-system").ActorEdit;
   /** Item purpose describes narrative use without assigning semantics to tag order. */
   itemPurpose?: string;
+  rollTable?: import("./campaign/tableEvents").RollTable;
+  trap?: import("./campaign/tableEvents").Trap;
+  encounter?: import("./campaign/encounter").Template;
+  itemDetails?: import("@something-to-tell/contracts/game-system").ItemDetails;
   /** Selected Canon target presentation is transient and never persisted. */
   canonTarget?: boolean;
   canonIssuePreview?: string;
@@ -211,6 +217,7 @@ export function createCanvasSelection(nodeIds: string[] = [], edgeIds: string[] 
 }
 
 export interface ProjectDraft {
+  tabletop?: import("@something-to-tell/contracts/game-system").ProjectTabletop;
   name: string;
   description: string;
   path?: string;
@@ -226,7 +233,12 @@ export interface NodeDraft {
   requirement?: NarrativeNodeData["requirement"];
   outcome?: NarrativeNodeData["outcome"];
   characterRole?: string;
+  actor?: import("@something-to-tell/contracts/game-system").ActorEdit;
   itemPurpose?: string;
+  rollTable?: import("./campaign/tableEvents").RollTable;
+  trap?: import("./campaign/tableEvents").Trap;
+  encounter?: import("./campaign/encounter").Template;
+  itemDetails?: import("@something-to-tell/contracts/game-system").ItemDetails;
 }
 
 export interface FrameDraft extends NodeDraft {

@@ -1065,7 +1065,13 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         ...(kind === "Condition" && draft.requirement ? { requirement: draft.requirement } : {}),
         ...(kind === "Consequence" && draft.outcome ? { outcome: draft.outcome } : {}),
         ...(kind === "Character" ? { characterRole: draft.characterRole ?? "" } : {}),
-        ...(kind === "Item" ? { itemPurpose: draft.itemPurpose ?? "" } : {})
+        ...(kind === "Character" && draft.actor ? { actor: draft.actor } : {}),
+        ...(kind !== "Event" ? {rollTable:undefined,trap:undefined} : {
+          ...("rollTable" in draft && {rollTable:draft.rollTable}), ...("trap" in draft && {trap:draft.trap})
+        }),
+        ...(kind !== "Event" ? {encounter:undefined} : "encounter" in draft ? {encounter:draft.encounter} : {}),
+        ...(kind === "Item" ? { itemPurpose: draft.itemPurpose ?? "",
+          ...("itemDetails" in draft && { itemDetails: draft.itemDetails }) } : {})
       };
       updatedNode = {
         ...(graph.nodes.find((node) => node.id === canonicalNodeId) ?? existing),

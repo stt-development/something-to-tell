@@ -1,0 +1,17 @@
+[
+  ["schema_version", 2, "gameSystem.version"],
+  ["semantics_version", true, "gameSystem.version"],
+  ["parent_revision_id", "rev-2", "gameSystem.lineage"],
+  ["definitions.1.id", "a", "gameSystem.duplicateId"],
+  ["definitions.1.formula.field_id", "missing", "gameSystem.reference"],
+  ["definitions.1.formula.field_id", "c", "gameSystem.reference"],
+  ["definitions.1.formula.field_id", "b", "gameSystem.cycle"],
+  ["definitions.3.dice_id", "a", "gameSystem.reference"],
+  ["definitions.3.target", {"kind": "field", "field_id": "x"}, "gameSystem.reference"],
+  ["definitions.3.success_faces", [21], "gameSystem.faces"],
+  ["definitions.0.default", 21, "gameSystem.bounds"],
+  ["definitions.0.default", true, "gameSystem.invalid"],
+  ["definitions.0.name.en", " ", "gameSystem.invalid"],
+  ["definitions.1.formula.kind", "eval", "gameSystem.invalid"],
+  ["script", "run()", "gameSystem.invalid"]
+]

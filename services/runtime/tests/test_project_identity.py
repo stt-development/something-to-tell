@@ -35,7 +35,7 @@ from services.runtime.stt_runtime.schemas.export import ExportOptionsV1
 
 MODES = ["sqlite"] + (["postgresql"] if os.getenv("STT_TEST_POSTGRES_URL") else [])
 OLD = "20260919_0009"
-HEAD = "20261220_0013"
+HEAD = "20261230_0014"
 
 
 @pytest.fixture(params=MODES)
@@ -68,7 +68,7 @@ def snapshot(engine):
 
 
 # Operational leases are not canonical authoring records and may appear on upgrade.
-OPERATIONAL_TABLES = {"project_image_originals", "remote_storage_control", "project_storage_heads",
+OPERATIONAL_TABLES = {"project_campaign_records", "project_image_originals", "remote_storage_control", "project_storage_heads",
                       "remote_command_receipts", "remote_saved_checkpoints"}
 
 

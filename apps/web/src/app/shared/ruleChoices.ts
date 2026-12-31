@@ -10,7 +10,7 @@ export type Choices = Record<Kind, Map<string,string>> & {
 };
 
 /** Store stable IDs, not translated names or user-authored text, in expressions. */
-export function ruleChoices(nodes: Node<NarrativeNodeData>[], paths:Map<string,string>, flags:string[]): Choices {
+export function ruleChoices(nodes: Node<NarrativeNodeData>[], paths:Map<string,string>, flags:string[], tabletop=false): Choices {
   const holders = new Map<Check,string>([
     ["holder:player",tr("narrativeState.player")], ["holder:party",tr("narrativeState.party")],
     ["holder:unowned",tr("narrativeState.unowned")]
@@ -22,6 +22,7 @@ export function ruleChoices(nodes: Node<NarrativeNodeData>[], paths:Map<string,s
     const key=data.canonicalNodeId??id;
     if(["Character","Location","Faction"].includes(data.kind)){
       holders.set(`holder:node:${key}`,data.title);
+      if(tabletop && data.kind==="Character")holders.set(`holder:equipped:${key}`,tr("gear.equipped",{name:data.title}));
       holderKinds.set(key,data.kind.toLowerCase());
     }
     if(data.dialogueDocument){
@@ -51,13 +52,17 @@ export function testHolder(values:Map<string,string>, id:string): Check | "" {
   const prefix="items."+id+".holder.";
   const kind=values.get(prefix+"kind");
   const node=values.get(prefix+"node_id");
+  if(node && values.get(prefix+"equipped_by")===node)return `holder:equipped:${node}`;
   return node ? `holder:node:${node}` : kind ? `holder:${kind}` : "";
 }
 
 export function withTestHolder(values: Map<string,string>, choices:Choices, id:string, option:string) {
   const next=new Map(values);
   const prefix="items."+id+".holder.";
-  const node=option.startsWith("holder:node:")?option.slice(12):"";
+  const equipped=option.startsWith("holder:equipped:")?option.slice(16):"";
+  const node=option.startsWith("holder:node:")?option.slice(12):equipped;
+  if(equipped)next.set(prefix+"equipped_by",equipped);
+  else next.delete(prefix+"equipped_by");
   next.set(prefix+"node_id",node);
   next.set(prefix+"kind",node ? choices.holderKinds.get(node)??"" : option.slice(7));
   return next;
