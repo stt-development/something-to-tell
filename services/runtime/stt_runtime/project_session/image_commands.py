@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from ..images.storage import LocalOriginals
 from ..images.commands import ImageEdit, apply_edit
 from ..schemas.image_library import LIBRARY_KEY
 from .errors import ProjectSessionError
@@ -37,21 +38,33 @@ def edit_images(registry, session_id: str, command: ImageEdit, data: bytes | Non
             metadata.pop(LIBRARY_KEY, None)
         uow.projects.update(replace(project, metadata=metadata))
         uow.commit()
-        return updated
+    sync_image_names(active, updated, library)
+    return updated
+
+
+def sync_image_names(active, library, previous=None):
+    """Names are a recoverable projection. A locked file must not invalidate committed edits."""
+    if active.manifest.settings.storage.mode != "local_sqlite":
+        return
+    protected = {active.path / relative for relative in active.manifest.asset_paths}
+    try:
+        LocalOriginals(active.path, active.manifest.project_id).sync_names(library, previous, protected)
+    except (OSError, ValueError):
+        # Retry on next open. Reads always use the digest, including after interrupted renames.
+        return
 
 
 def collect_after_save(active, document) -> None:
     """Optional maintenance must never undo a published save or guess recovery roots."""
     import sqlite3
 
-    from ..images.storage import LocalOriginals
     from ..schemas.image_library import ImageLibrary
     from .checkpoints import recovery_marker_path
     from .image_transfer import archived_libraries
 
     store = LocalOriginals(active.path, active.manifest.project_id)
     try:
-        if active.manifest.settings.storage.mode != "local_sqlite" or not store.path.is_file():
+        if active.manifest.settings.storage.mode != "local_sqlite" or not store.path.is_dir():
             return
         if recovery_marker_path(active.path).exists():
             return
@@ -62,7 +75,8 @@ def collect_after_save(active, document) -> None:
                 retained.update(a.content.sha256 for a in library.assets)
         for library in archived_libraries(active.path):
             retained.update(a.content.sha256 for a in library.assets)
-        store.collect(retained)
+        # Explicit user files must survive even if their names resemble a digest.
+        store.collect(retained, {active.path / relative for relative in active.manifest.asset_paths})
     except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError):
         # Bad or incomplete recovery data: leak space rather than delete an original.
         return

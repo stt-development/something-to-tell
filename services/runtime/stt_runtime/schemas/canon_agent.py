@@ -11,7 +11,7 @@ from .canon_check import CanonEvidenceRef, CanonFact, CanonOwnerRef
 from .project_patch import ProjectPatch
 
 CanonProvider = Literal["openai", "google_gemini", "anthropic"]
-AgentModelCapability = Literal["text_generation", "structured_output"]
+AgentModelCapability = Literal["text_generation", "structured_output", "image_generation"]
 
 
 class CanonAgentContract(BaseModel):
@@ -82,7 +82,7 @@ class CanonProviderModel(CanonAgentContract):
     def normalize_capabilities(
         cls, values: tuple[AgentModelCapability, ...]
     ) -> tuple[AgentModelCapability, ...]:
-        order = ("text_generation", "structured_output")
+        order = ("text_generation", "structured_output", "image_generation")
         selected = set(values)
         return tuple(item for item in order if item in selected)
 

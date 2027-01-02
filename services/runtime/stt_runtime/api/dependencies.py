@@ -171,6 +171,7 @@ DIRECT_HISTORY_COMMANDS: dict[str, tuple[str, str]] = {
 # Every mutating route outside authoring history must declare its ownership.
 # The global inventory test compares this list with FastAPI's live route table.
 HISTORY_EXCLUDED_MUTATIONS: dict[str, str] = {
+    "generate_image_preview": "Transient provider preview; only accepting it imports an asset.",
     "create_export_plan": "read-only process-local export preview lifecycle",
     "write_export_artifact": "external artifact installation without project mutation",
     "preview_engine_tag_registry": "read-only checksum-bound engine compatibility projection",

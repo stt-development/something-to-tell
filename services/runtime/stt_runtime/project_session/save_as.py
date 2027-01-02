@@ -3,6 +3,7 @@ import shutil
 from typing import Callable, Iterable
 from uuid import uuid4
 
+from ..images.storage import LocalOriginals
 from ..project_document.service import ProjectDocumentService
 from ..project_format.manifest import ProjectManifestV2
 from ..project_format.service import (
@@ -50,8 +51,11 @@ def validate_portable_assets(
                 path=relative_path,
             )
     for directory in ("assets", "exports", "snapshots", "styles"):
-        for candidate in (project_path / directory).rglob("*"):
-            if candidate.is_symlink():
+        root = project_path / directory
+        if root.is_symlink() or root.is_junction():
+            raise ProjectSessionError("project_save_as_symlink_unsupported", path=directory)
+        for candidate in root.rglob("*"):
+            if candidate.is_symlink() or candidate.is_junction():
                 raise ProjectSessionError(
                     "project_save_as_symlink_unsupported",
                     path=str(candidate.relative_to(project_path)),
@@ -75,7 +79,7 @@ def install_save_as_copy(
     )
     backup: Path | None = None
     try:
-        build_portable_copy(source_path, staging, destination, manifest, document)
+        build_portable_copy(source_path, staging, destination, manifest, document, source_state.project_id)
         copy_images(staging)
         if destination.exists():
             if not replace_existing:
@@ -116,6 +120,7 @@ def build_portable_copy(
     destination: Path,
     manifest: ProjectManifestV2,
     document: ProjectDocument,
+    source_id: str,
 ) -> None:
     """Materialize one local SQLite authority without copying runtime secrets."""
 
@@ -125,8 +130,22 @@ def build_portable_copy(
         description=manifest.description,
         settings=manifest.settings,
     )
+    # The verified transfer rekeys only reachable originals under the destination ID.
+    # Never blindly copy old local blobs into a Save As from PostgreSQL.
+    managed = LocalOriginals(source, source_id)
+    declared = {source / relative for relative in manifest.asset_paths}
+
+    def skip_originals(directory, names):
+        if Path(directory) != managed.path:
+            return set()
+        return {name for name in names if managed.path / name not in declared
+                and managed.managed_digest(managed.path / name)}
+
     for directory in ("assets", "exports", "styles"):
-        shutil.copytree(source / directory, staging / directory, dirs_exist_ok=True)
+        shutil.copytree(source / directory, staging / directory, dirs_exist_ok=True, ignore=skip_originals)
+    old_folder = staging / managed.path.relative_to(source)
+    if old_folder.is_dir() and not any(old_folder.iterdir()):
+        old_folder.rmdir()
     source_snapshots = source / "snapshots"
     if any(source_snapshots.iterdir()):
         history = staging / "snapshots" / (

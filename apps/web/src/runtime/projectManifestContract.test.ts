@@ -25,7 +25,7 @@ describe("shared project manifest contract", () => {
   it("exposes the runtime-owned v2 constants and defaults", () => {
     expect(PROJECT_FORMAT_VERSION).toBe(2);
     expect(PROJECT_SETTINGS_VERSION).toBe(5);
-    expect(AGENT_IDS).toEqual(["canon_checker", "impact_resolver", "style_rewriter"]);
+    expect(AGENT_IDS).toEqual(["canon_checker", "impact_resolver", "style_rewriter", "image_generator"]);
     expect(SUPPORTED_PROJECT_LOCALES).toEqual(["en", "ru"]);
     expect(STORAGE_MODES).toEqual(["local_sqlite", "postgresql"]);
     expect(createDefaultProjectSettings()).toEqual({

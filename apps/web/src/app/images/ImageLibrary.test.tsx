@@ -20,7 +20,7 @@ it("filters by title, usage and file format without changing the catalog", () =>
 
 it("shows both owners before a replacement and refuses deletion", async () => {
   const change = vi.fn().mockResolvedValue(catalog);
-  const api = {loadImages:vi.fn().mockResolvedValue(catalog), editImages:change, readImage:vi.fn().mockRejectedValue(new Error())};
+  const api = {generateImage:vi.fn(), loadImages:vi.fn().mockResolvedValue(catalog), editImages:change, readImage:vi.fn().mockRejectedValue(new Error())};
   const {container} = render(<ImageLibrary api={api} onClose={vi.fn()} locate={vi.fn()} ownerName={b=>b.node_id}/>);
   await screen.findByText("Northern Gate");
   expect(screen.getByText("scene")).toBeVisible();

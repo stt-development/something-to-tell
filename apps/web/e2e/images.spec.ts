@@ -1,5 +1,6 @@
+import { openAuroraFixture } from "./projectFixture";
 import type { Locator } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "./temporaryProject";
 
@@ -52,6 +53,9 @@ test("imports a project image, changes credits and confirms removal", async ({pa
   await library.getByLabel("Name", {exact:true}).fill("Night sky");
   await library.getByRole("button", {name:"Save", exact:true}).click();
   await expect(library.getByText("Night sky")).toBeVisible();
+  const images = readdirSync(projectDirectory, {recursive: true, encoding: "utf8"})
+    .filter(path => /[\\/]assets[\\/]images-[^\\/]+[\\/].+\.png$/.test(path));
+  expect(images).toEqual([expect.stringMatching(/Night sky-[0-9a-f]{8}\.png$/)]);
   await library.getByLabel("Unused only").check();
   await library.getByRole("button",{name:"Delete"}).click();
   await library.getByRole("alert").getByRole("button",{name:"Delete"}).click();
@@ -74,7 +78,18 @@ test("cancels, attaches, crops and inspects an image: "+title, async ({page, pro
   const upload = () => panel.locator("input[type=file]").setInputFiles(fileURLToPath(new URL("../public/app-icon.png",import.meta.url)));
   await expect(launch.locator("svg.lucide-image-off")).toBeVisible();
   await launch.click();
+  const cancelPicker = async () => {
+    const picker = page.waitForEvent("filechooser");
+    await panel.getByRole("button", {name: "Import image"}).click();
+    // Playwright intercepts the system picker, so reproduce its native cancel event.
+    await (await picker).element().dispatchEvent("cancel", {bubbles: true, cancelable: false});
+    await expect(panel).toBeVisible({timeout: 2000});
+  };
+  await cancelPicker();
+  await expect(panel.getByText("Assigned images (0)")).toBeVisible();
   await upload();
+  await expect(panel.getByText("app-icon.png")).toBeVisible();
+  await cancelPicker();
   await expect(panel.getByText("app-icon.png")).toBeVisible();
   await panel.getByRole("button",{name:"Cancel"}).click();
   await launch.click();
@@ -131,4 +146,89 @@ test("cancels, attaches, crops and inspects an image: "+title, async ({page, pro
   await expect(art).toHaveCount(0);
   await story.getByTitle("Show illustrations").click();
   await expect(art).toBeVisible();
+});
+
+test("refines a generated scene cover before importing it", async ({page, projectDirectory}) => {
+  // Intercept the paid boundary only. The gallery and image store are real.
+  const png = readFileSync(new URL("../public/app-icon.png", import.meta.url));
+  const requests: unknown[] = [];
+  await page.route("**/images/generate", route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ contentType: "image/png", body: png });
+  });
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const dialog = page.getByRole("heading", { name: "Create project" }).locator("../..");
+  await dialog.getByLabel("Parent directory").fill(projectDirectory);
+  await dialog.getByLabel("Name").fill("Illustration");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create first scene" }).click();
+  await page.getByRole("button", { name: "Graph", exact: true }).click();
+  await page.getByTestId(/rf__node-/).filter({ hasText: "Opening Scene" }).first().dblclick();
+  const launch = page.getByRole("button", { name: "Images: Opening Scene" });
+  await launch.click();
+  const gallery = page.getByRole("dialog", { name: "Edit images" });
+  await gallery.getByRole("button", { name: "Generate" }).click();
+  const generator = page.getByRole("dialog", { name: "Image generator" });
+  await generator.getByRole("textbox").fill("Castle");
+  await generator.getByRole("button", { name: "Generate" }).click();
+  await expect(generator.getByRole("img", {name: "Generated image preview"})).toBeVisible();
+  await generator.getByRole("textbox").fill("At dusk");
+  await generator.getByRole("button", { name: "Apply changes" }).click();
+  await expect(generator.getByRole("textbox")).toHaveValue("");
+  expect(requests).toEqual([{ prompt: "Castle" }, { prompt: "At dusk", previous: png.toString("base64") }]);
+  await generator.getByRole("button", { name: "Use image" }).click();
+  await expect(gallery.getByText("Assigned images (1)")).toBeVisible();
+  await gallery.getByRole("button", { name: "Save", exact: true }).click();
+  await expectContained(launch);
+});
+
+test("saves an image model and restores it when settings reopen", async ({page}) => {
+  const profile = { profile_id: "art", provider: "openai", label: "Art" };
+  const models = [{ id: "gpt-image-1", label: "GPT Image", capabilities: ["image_generation"] }];
+  await page.route("**/canon-provider-profiles**", route => route.fulfill({
+    json: route.request().url().includes("/models") ? { profile, models } : { profiles: [profile] }
+  }));
+  await openAuroraFixture(page);
+  const button = (name: string) => page.getByRole("button", {name, exact: true});
+  await button("Project settings").click();
+  await expect(page.getByRole("heading", {name: "Image generator"})).toBeVisible();
+  await expect(page.getByLabel("Image provider profile")).toBeVisible();
+  const model = page.getByLabel("Image model");
+  await expect(model).toBeVisible();
+  await page.getByLabel("Default provider profile").selectOption("art");
+  await model.selectOption("gpt-image-1");
+  // A gallery write can finish before the workspace receives its new undo revision.
+  let conflict = true;
+  await page.route("**/project-sessions/*/settings", async route => {
+    if (conflict) {
+      conflict = false;
+      const url = new URL(route.request().url());
+      const session = url.pathname.split("/").at(-2)!;
+      const imported = await page.request.post(new URL("/api/images/commands", url).href, {
+        headers: {"X-Project-Session-Id": session},
+        data: {command: {action: "import", revision: route.request().postDataJSON().expected_history_revision,
+          credits: {name: "New illustration"}},
+          data: readFileSync(new URL("../public/app-icon.png", import.meta.url)).toString("base64")}
+      });
+      expect(imported.ok()).toBe(true);
+    }
+    await route.continue();
+  });
+  await button("Save settings").click();
+  await expect(page.getByRole("heading", {name: "Project settings"})).toHaveCount(0);
+  expect(conflict).toBe(false);
+  await button("Project settings").click();
+  await expect(model).toBeVisible();
+  await expect(model).toHaveValue("gpt-image-1");
+  // A real failure must remain visible in the form without discarding the draft.
+  await page.route("**/project-sessions/*/settings", route => route.fulfill({
+    status: 409, json: {detail: {code: "project_settings_save_failed"}}
+  }), {times: 1});
+  await model.selectOption("");
+  await button("Save settings").click();
+  await expect(page.getByText("Project settings could not be saved.", {exact: true})).toBeVisible();
+  await expect(model).toHaveValue("");
+  await button("Save settings").click();
+  await expect(page.getByRole("heading", {name: "Project settings"})).toHaveCount(0);
 });

@@ -107,3 +107,55 @@ def test_node_deletion_unlinks_in_one_command_and_legacy_updates_preserve_librar
         delete_node(uow, "sam")
     assert registry.inspect(sid).document.image_library == library
     assert registry.undo_history(sid, expected_history_revision=3).project.document.image_library == linked
+
+
+def test_names_follow_credits_history_and_discard(project, monkeypatch):
+    registry, sid, store = project
+
+    def revision():
+        return registry.inspect_history(sid).history_revision
+
+    asset = edit_images(registry, sid, ImportImage(action="import", revision=revision(),
+        credits=Credits(name="Portrait.PNG")), picture()).assets[0]
+    content = asset.content
+    original = store.path / f"Portrait-{content.sha256[:8]}.png"
+    assert original.read_bytes() == picture()
+    registry.save(sid, expected_revision=0, reason="manual")
+
+    def rename(name):
+        edit_images(registry, sid, EditCredits(action="credits", revision=revision(),
+            asset_id=asset.id, credits=Credits(name=name)))
+
+    rename("Илья Восс")
+    new = store.path / f"Илья Восс-{content.sha256[:8]}.png"
+    assert new.read_bytes() == picture() and not original.exists()
+    registry.undo_history(sid, expected_history_revision=revision())
+    assert original.exists() and not new.exists()
+    registry.redo_history(sid, expected_history_revision=revision())
+    assert new.exists() and not original.exists()
+    registry.discard(sid)
+    assert original.exists() and not new.exists()
+    # Do not read every original when reopening a library with correct filenames.
+    registry.close(sid)
+    with monkeypatch.context() as patch:
+        patch.setattr(LocalOriginals, "managed_digest", lambda *_: pytest.fail("unnecessary hash"))
+        patch.setattr(LocalOriginals, "_read", lambda *_: pytest.fail("unnecessary image read"))
+        registry.open(store.path.parent.parent)
+    assert store.get(content) == picture()
+
+
+def test_collision_and_unsafe_title_never_overwrite_another_file(project):
+    registry, sid, store = project
+    asset = edit_images(registry, sid, ImportImage(action="import", revision=0,
+        credits=Credits(name="Old")), picture("WEBP")).assets[0]
+    digest = asset.content.sha256
+    other = store.path / f"New title-{digest[:8]}.webp"
+    other.write_bytes(b"personal")
+    edit_images(registry, sid, EditCredits(action="credits",
+        revision=registry.inspect_history(sid).history_revision, asset_id=asset.id,
+        credits=Credits(name="../New:title.jpg")))
+    expected = store.path / f"New title-{digest[:12]}.webp"
+    assert expected.read_bytes() == store.get(asset.content) == picture("WEBP")
+    assert other.read_bytes() == b"personal"
+    store.collect(set())
+    assert not expected.exists() and other.read_bytes() == b"personal"

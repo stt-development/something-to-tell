@@ -350,6 +350,21 @@ export function ProjectSettingsFields({
             : tr("style.remoteDisabledPolicy")}
         </p>
       </div>
+      {agentPersistence && (
+        <div className="space-y-3 border-t border-slate-200 pt-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-700">{tr("agents.image_generator.name")}</h3>
+            <p className="mt-1 text-xs text-slate-500">{tr("images.configure")}</p>
+          </div>
+          <AgentProviderSettings
+            activeSessionId={activeSessionId}
+            agentId="image_generator"
+            onChange={onChange}
+            persistence={agentPersistence}
+            settings={settings}
+          />
+        </div>
+      )}
     </fieldset>
   );
 }

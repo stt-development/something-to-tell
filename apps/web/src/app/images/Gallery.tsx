@@ -1,3 +1,4 @@
+import { GenerateImage } from "./GenerateImage";
 import { useOwnerGallery } from "./WorkspaceImages";
 import { Thumbnail } from "./ImageViewer";
 import { ArrowDown, ArrowUp, Crop as CropIcon, ImageOff, RotateCcw, Star, Unlink, Upload, X } from "lucide-react";
@@ -101,7 +102,13 @@ function GalleryDialog({api, node, stage, kind, title, close}: Owner & {api:Imag
     asset.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
   return <dialog ref={ref} aria-label={tr("images.gallery")}
     className="m-auto max-h-[90vh] w-[740px] max-w-[95vw] overflow-auto rounded-md border bg-white p-5 text-slate-900 backdrop:bg-slate-950/25"
-    onCancel={event=>{event.preventDefault();if(!busy)close();}}
+    onCancel={event => {
+      // The file picker's cancel bubbles; only the gallery itself can dismiss its draft.
+      event.stopPropagation();
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      if (!busy) close();
+    }}
     onKeyDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}
     onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();event.stopPropagation();void accept(event.dataTransfer.files[0]);}}
     onPaste={event=>{const file=event.clipboardData.files[0];if(file){ event.preventDefault();event.stopPropagation();void accept(file); }}}>
@@ -110,10 +117,11 @@ function GalleryDialog({api, node, stage, kind, title, close}: Owner & {api:Imag
     </header>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     <fieldset disabled={busy || !catalog} className="min-w-0 space-y-3">
-      <div className="flex items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-600">
-        <span>{tr("images.drop")}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-600">
+        <span className="flex-1">{tr("images.drop")}</span>
         <input ref={picker} type="file" accept={imageTypes} hidden onChange={event=>{void accept(event.target.files?.[0]);event.target.value="";}}/>
         <button className={button} onClick={()=>picker.current?.click()}><Upload size={15}/>{tr("images.import")}</button>
+        <GenerateImage api={api} button={button} accept={accept}/>
       </div>
       <h3 className="text-sm font-semibold">{tr("images.assigned")} ({items.length})</h3>
       {items.map((item,index)=>{
