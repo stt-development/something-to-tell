@@ -4,11 +4,12 @@ from contextlib import closing
 from hashlib import sha256
 import os
 from pathlib import Path
-import re
+import unicodedata
 from tempfile import NamedTemporaryFile
 import sqlite3
 
-from ..schemas.image_library import ImageContent, MAX_IMAGE_BYTES, ThumbnailCrop
+from ..schemas.image_library import ImageContent, ImageLibrary, MAX_IMAGE_BYTES, ThumbnailCrop
+from .filenames import EXTENSIONS, LEGACY, NAMED, candidates, filenames
 from .codec import THUMB_BYTES, inspect_original, thumbnail
 
 
@@ -31,16 +32,12 @@ def verify_original(content: ImageContent, data: bytes) -> bytes:
     return data
 
 
-_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
-_MANAGED = re.compile(r"([a-f0-9]{64})\.(?:png|jpg|webp)")
-
-
 def _linked(path: Path) -> bool:
     return path.is_symlink() or path.is_junction()
 
 
 class LocalOriginals:
-    """Immutable files under the project lease. Never use titles or source paths as filenames."""
+    """Immutable files under the project lease. Only the digest identifies an original."""
 
     def __init__(self, project: Path, project_id: str):
         namespace = sha256(project_id.encode()).hexdigest()[:16]
@@ -53,18 +50,66 @@ class LocalOriginals:
             if _linked(directory) or (directory.exists() and not directory.is_dir()):
                 raise ImageStoreError("image_store_invalid")
 
-    def file_for(self, content: ImageContent) -> Path:
-        return self.path / f"{content.sha256}.{_EXTENSIONS[content.mime]}"
+    def file_for(self, content: ImageContent, *, verify_single: bool = False) -> Path:
+        self._check_directory()
+        legacy = self.path / f"{content.sha256}.{EXTENSIONS[content.mime]}"
+        if legacy.exists() or _linked(legacy):
+            return legacy
+        # Reads verify bytes themselves. Opening an already named library only needs a listing.
+        matches = list(candidates(self.path, content))
+        if len(matches) == 1 and not verify_single:
+            return matches[0]
+        for path in matches:
+            if self.managed_digest(path) == content.sha256:
+                return path
+        return legacy
 
     @staticmethod
-    def managed(name: str) -> bool:
-        return bool(_MANAGED.fullmatch(name))
+    def managed_digest(path: Path) -> str | None:
+        match = LEGACY.fullmatch(path.name) or NAMED.fullmatch(path.name)
+        if not match or _linked(path) or not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            data = stream.read(MAX_IMAGE_BYTES + 1)
+        if len(data) <= MAX_IMAGE_BYTES:
+            digest = sha256(data).hexdigest()
+            if digest.startswith(match[1]):
+                return digest
+        return None
+
+    def sync_names(self, library: ImageLibrary, previous: ImageLibrary | None = None, protected=()) -> None:
+        """One physical file per digest. The first current library entry owns its title."""
+        def owners(items):
+            result = {}
+            for asset in items:
+                result.setdefault(asset.content.sha256, asset)
+            return result
+
+        before = owners(previous.assets) if previous else {}
+        for digest, asset in owners(library.assets).items():
+            if digest in before and before[digest].name == asset.name:
+                continue
+            current = self.file_for(asset.content)
+            if current in protected or not current.is_file() or _linked(current):
+                continue
+            for name in filenames(asset.name, asset.content):
+                if unicodedata.normalize("NFC", current.name) == name:
+                    break
+                target = self.path / name
+                if _linked(target) or target in protected:
+                    continue
+                if target.exists() and not (current.name.casefold() == name.casefold()
+                                            and target.samefile(current)):
+                    continue
+                self._read(current, asset.content)
+                current.rename(target)
+                break
 
     def put(self, data: bytes) -> ImageContent:
         content = inspect_original(data)
         self._check_directory()
         self.path.mkdir(parents=True, exist_ok=True)
-        target = self.file_for(content)
+        target = self.file_for(content, verify_single=True)
         if _linked(target) or target.exists():
             self._read(target, content)
             return content
@@ -87,22 +132,20 @@ class LocalOriginals:
         with path.open("rb") as stream:
             return verify_original(content, stream.read(content.byte_length + 1))
 
-    def collect(self, retained: set[str]) -> None:
-        """Delete only intact, unpinned originals in this project's namespace."""
+    def collect(self, retained: set[str], protected=()) -> None:
+        """Never unlink a user file based on a short suffix alone."""
         self._check_directory()
         if not self.path.is_dir():
             return
+        prefixes = {digest[:8] for digest in retained}
         for path in self.path.iterdir():
-            match = _MANAGED.fullmatch(path.name)
-            if not match or match[1] in retained or _linked(path) or not path.is_file():
+            match = LEGACY.fullmatch(path.name) or NAMED.fullmatch(path.name)
+            if not match or match[1][:8] in prefixes or path in protected:
                 continue
-            with path.open("rb") as stream:
-                data = stream.read(MAX_IMAGE_BYTES + 1)
-            if len(data) <= MAX_IMAGE_BYTES and sha256(data).hexdigest() == match[1]:
+            if self.managed_digest(path):
                 path.unlink()
 
     def get(self, content: ImageContent) -> bytes:
-        self._check_directory()
         target = self.file_for(content)
         if target.exists() or _linked(target):
             return self._read(target, content)

@@ -1,6 +1,6 @@
 import { openAuroraFixture } from "./projectFixture";
 import type { Locator } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "./temporaryProject";
 
@@ -53,6 +53,9 @@ test("imports a project image, changes credits and confirms removal", async ({pa
   await library.getByLabel("Name", {exact:true}).fill("Night sky");
   await library.getByRole("button", {name:"Save", exact:true}).click();
   await expect(library.getByText("Night sky")).toBeVisible();
+  const images = readdirSync(projectDirectory, {recursive: true, encoding: "utf8"})
+    .filter(path => /[\\/]assets[\\/]images-[^\\/]+[\\/].+\.png$/.test(path));
+  expect(images).toEqual([expect.stringMatching(/Night sky-[0-9a-f]{8}\.png$/)]);
   await library.getByLabel("Unused only").check();
   await library.getByRole("button",{name:"Delete"}).click();
   await library.getByRole("alert").getByRole("button",{name:"Delete"}).click();

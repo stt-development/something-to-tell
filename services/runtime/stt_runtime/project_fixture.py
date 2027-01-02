@@ -108,7 +108,10 @@ def import_project_fixture(fixture_path: Path, destination: Path, *, gate_art: b
 
         library = install_art(destination, fixture.manifest.project_id)
     if library is not None:
+        from .images.storage import LocalOriginals
         from .schemas.image_library import LIBRARY_KEY
+
+        LocalOriginals(destination, fixture.manifest.project_id).sync_names(library)
 
         fixture = fixture.model_copy(update={"project_metadata": {
             **fixture.project_metadata, LIBRARY_KEY: library.model_dump(mode="json"),

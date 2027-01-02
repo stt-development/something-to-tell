@@ -75,5 +75,9 @@ def transfer_images(active, document, destination):
                     if destination.put(source.get(content)) != content:
                         raise ImageStoreError("image_metadata_mismatch")
                     seen[content.sha256] = content
+            if isinstance(destination, LocalOriginals):
+                destination.sync_names(document.image_library, protected={
+                    destination.path.parent.parent / relative for relative in document.manifest.asset_paths
+                })
     except (ValueError, sqlite3.Error, OSError) as exc:
         raise ProjectSessionError("project_image_transfer_failed") from exc

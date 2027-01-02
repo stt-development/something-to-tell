@@ -30,8 +30,10 @@ OpenAI receives your prompt and, for corrections, the current preview. Node text
 ## Find the original files
 
 For a local project, open the `.narrative` folder, then **assets** and the folder
-starting with **images-**. You can copy pictures out. Use the image library to
-replace or delete them: renaming or editing files in place can break links.
+starting with **images-**. You can copy pictures out. Change **Name** in the image
+library and select **Save** to rename the local file, for example `Glass Harbor-7b21e493.jpg`.
+The suffix keeps pictures with the same title distinct. Use the library to replace
+or delete pictures: renaming or editing files in place can break links.
 Older projects move their pictures here automatically on open. Back up the entire
 project folder. With PostgreSQL, originals stay on the server. Use **Save As**
 to make a local copy with pictures.

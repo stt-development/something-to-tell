@@ -138,8 +138,8 @@ def build_portable_copy(
     def skip_originals(directory, names):
         if Path(directory) != managed.path:
             return set()
-        return {name for name in names if managed.managed(name)
-                and managed.path / name not in declared and (managed.path / name).is_file()}
+        return {name for name in names if managed.path / name not in declared
+                and managed.managed_digest(managed.path / name)}
 
     for directory in ("assets", "exports", "styles"):
         shutil.copytree(source / directory, staging / directory, dirs_exist_ok=True, ignore=skip_originals)

@@ -64,7 +64,9 @@ def test_save_as_carries_history_and_rejects_missing_original(tmp_path):
         assert restored.document.image_library.project_id == copy.project_id
         originals = LocalOriginals(destination, copy.project_id)
         assert originals.get(first.document.image_library.assets[0].content) == picture()
-        assert originals.get(restored.document.image_library.assets[0].content) == picture("JPEG")
+        restored_content = restored.document.image_library.assets[0].content
+        assert originals.get(restored_content) == picture("JPEG")
+        assert originals.file_for(restored_content).name == f"Cover-{restored_content.sha256[:8]}.jpg"
         assert not list(tmp_path.glob(".*save-as*"))
     finally:
         registry.close_all()
@@ -155,7 +157,9 @@ def test_open_migrates_local_legacy_library_including_history(tmp_path):
         assert opened.document.checksum == second.document.checksum
         assert (path / "media.sqlite.bak").is_file() and not store.legacy.exists()
         assert store.get(first.document.image_library.assets[0].content) == picture()
-        assert store.get(second.document.image_library.assets[0].content) == picture("JPEG")
+        current = second.document.image_library.assets[0].content
+        assert store.get(current) == picture("JPEG")
+        assert store.file_for(current).name == f"Cover-{current.sha256[:8]}.jpg"
         assert _copy(registry, opened.session, tmp_path / "copy.narrative")
         assert not (tmp_path / "copy.narrative" / "media.sqlite.bak").exists()
     finally:

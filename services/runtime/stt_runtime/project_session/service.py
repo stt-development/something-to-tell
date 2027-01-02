@@ -113,7 +113,7 @@ from .history_integration import (
 from ..images.storage import LocalOriginals
 from ..images.remote import RemoteOriginals
 from .image_transfer import transfer_images
-from .image_commands import collect_after_save
+from .image_commands import collect_after_save, sync_image_names
 from .save_as import (
     install_save_as_copy,
     validate_portable_assets,
@@ -840,6 +840,7 @@ class ProjectSessionRegistry:
                     current=current,
                 ),
             )
+            sync_image_names(active, document.image_library, current.image_library)
             self._notify_authoring_committed(active)
             return ProjectHistoryMutationResponse(
                 project=ProjectSessionResponse(session=active.state, document=document),
@@ -1372,6 +1373,7 @@ class ProjectSessionRegistry:
             document = self._load_document(active)
             active.saved_checksum = document.checksum
             active.history.clear()
+            sync_image_names(active, document.image_library)
             self._notify_authoring_committed(active)
             return ProjectSessionResponse(session=active.state, document=document)
 
