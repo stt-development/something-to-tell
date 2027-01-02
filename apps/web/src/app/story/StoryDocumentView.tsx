@@ -484,6 +484,10 @@ export function temporalValueLabel(value: TemporalStateValue, effect: TemporalEf
   if (value.kind === "quest_status") return value.value ? tr(({ inactive: "narrativeState.quest.inactive", active: "narrativeState.quest.active", completed: "narrativeState.quest.completed", failed: "narrativeState.quest.failed" } as const)[value.value]) : tr("narrativeState.notSpecified");
   if (value.kind === "dialogue_choice") return value.value ?? tr("narrativeState.notRecorded");
   const holder = value.holder;
+  if (holder.equipped) return tr("gear.equipped", {
+    name: nodes.find(n => (n.data.canonicalNodeId ?? n.id) === holder.node_id)?.data.title
+      ?? effect.affectedNodeTitles[holder.node_id] ?? holder.node_id
+  });
   if (holder.kind === "character" || holder.kind === "location" || holder.kind === "faction") return nodes.find((node) => (node.data.canonicalNodeId ?? node.id) === holder.node_id)?.data.title ?? effect.affectedNodeTitles[holder.node_id] ?? holder.node_id;
   return tr(({ player: "narrativeState.player", party: "narrativeState.party", unowned: "narrativeState.unowned" } as const)[holder.kind]);
 }

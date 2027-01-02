@@ -91,6 +91,12 @@ class ExecutableProjectionService:
     def build(self, projection: ExportProjectionV1) -> ExecutableNarrativeProjectionV1:
         diagnostics = list(projection.diagnostics)
         projection = lower_rules(projection, diagnostics)
+        # The current Ink/Yarn host transfer signature cannot convey equipment.
+        for state in projection.narrative_state.initial_states:
+            for item in state.item_custody:
+                if item.holder.equipped:
+                    self._diagnose(diagnostics, "invalid-condition", "node", item.item_node_id,
+                                   {"reason": "unsupported initial equipment"})
         symbols = _SymbolTable()
         nodes = {item.id: item for item in projection.nodes}
         flows = {item.id: item for item in projection.story_flows.definitions}
@@ -529,6 +535,9 @@ class ExecutableProjectionService:
                 )
                 continue
             host = effect.operation == "transfer_item"
+            if host and (effect.payload.from_holder.equipped or effect.payload.to_holder.equipped):
+                self._diagnose(diagnostics, "invalid-condition", "narrative_effect", effect.id,
+                               {"reason": "unsupported equipment transfer"})
             operation = ExecutableOperationV1(
                 id=binding.id,
                 symbol=symbols.get(
@@ -587,7 +596,7 @@ class ExecutableProjectionService:
         if kind == "path":
             parts = [str(item) for item in node.children]
             path = ".".join(parts)
-            if not is_supported_playback_state_path(path):
+            if not is_supported_playback_state_path(path) or (parts[0] == "items" and parts[-1] == "equipped_by"):
                 raise _ConditionLoweringError(f"unsupported state path: {path}")
             return ExecutableConditionStateV1(kind="state", path=parts)
         if kind in {"true_literal", "false_literal", "null_literal"}:

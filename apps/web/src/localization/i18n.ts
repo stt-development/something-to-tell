@@ -2,6 +2,7 @@ import i18next, { type TOptions } from "i18next";
 import { initReactI18next } from "react-i18next";
 import type { ProjectLocale } from "@something-to-tell/contracts/project-manifest";
 import { enCatalog, ruCatalog } from "./catalogs";
+import { enGameSystems } from "./gameSystemCatalogs";
 
 export const BOOT_LOCALE_KEY = "stt.ui_locale.v1";
 
@@ -87,6 +88,10 @@ export function localizeRuntimeError(
 ): string {
   if (!error || typeof error !== "object" || !("code" in error)) {
     return error instanceof Error ? error.message : tr(fallback);
+  }
+  // System diagnostics already use catalog keys. Only accept the declared vocabulary.
+  if (typeof error.code === "string" && Object.hasOwn(enGameSystems, error.code)) {
+    return tr(error.code as keyof typeof enGameSystems);
   }
   const keys: Record<string, keyof typeof enCatalog> = {
     project_directory_invalid: "errors.projectDirectoryInvalid",

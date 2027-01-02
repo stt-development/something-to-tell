@@ -65,6 +65,9 @@ async def remote_request_middleware(request: Request, call_next):
                 body_errors = errors
             from pydantic_core import to_jsonable_python
             payload = to_jsonable_python(payload, inf_nan_mode="constants")
+            if route.name in {"campaign_improv", "preview_campaign_improv"} and not errors:
+                # The remote intent needs only the meeting identity, never GM free text.
+                payload = {"session_id": payload.get("session_id")}
             if route.name == "change_project_images" and not errors and payload.get("data") is not None:
                 # Bind remote receipts to the upload without copying it into command history.
                 from hashlib import sha256
@@ -104,8 +107,11 @@ async def remote_request_middleware(request: Request, call_next):
         selected = request.headers.get("x-project-session-id")
         declared = [target.get("session_id"), request.query_params.get("session_id"),
                     payload.get("session_id") if isinstance(payload, dict) else None]
-        if request.url.path.startswith("/api/playback/"):
-            declared = []  # Playback session identities are not project session identities.
+        if request.url.path.startswith("/api/playback/") or route.name in {
+            "campaign_decision", "campaign_meeting", "campaign_dice", "campaign_party", "preview_campaign_party",
+            "preview_campaign_improv", "campaign_improv", "campaign_correction", "campaign_encounter", "campaign_table"
+        }:
+            declared = []  # Playback and meeting identities are not project session identities.
         if selected and any(value is not None and value != selected for value in declared):
             raise ProjectSessionError("remote_project_scope_mismatch")
         if (request.method in {"POST", "PUT", "PATCH", "DELETE"} and route.name in REMOTE_MUTATIONS

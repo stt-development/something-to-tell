@@ -135,7 +135,10 @@ export function createGraphRuntimeClient(transport: RuntimeTransport): RuntimeGr
       await deleteResource(`/compositions/entities/${encodeURIComponent(canonicalNodeId)}`);
     },
     async updateNode(projectId: string, node: Node<NarrativeNodeData>): Promise<Node<NarrativeNodeData>> {
-      const runtimeNode = await sendJson<RuntimeNode>("PUT", `/nodes/${encodeURIComponent(node.id)}`, flowNodeToRuntimePayload(projectId, node));
+      const runtimeNode = await sendJson<RuntimeNode>("PUT", `/nodes/${encodeURIComponent(node.id)}`, {
+        ...flowNodeToRuntimePayload(projectId, node),
+        ...(node.data.kind === "Character" && node.data.actor ? { actor: node.data.actor } : {})
+      });
       return runtimeNodeToFlowNode(runtimeNode);
     },
     async deleteNode(nodeId: string): Promise<void> {

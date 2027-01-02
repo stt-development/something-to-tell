@@ -22,6 +22,7 @@ class RuntimeSettings(BaseSettings):
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=8719)
     reload: bool = Field(default=False)
+    game_library_file: Path = Path("~/.narrative/game-systems.sqlite3")
     storage_profiles_file: Path = Field(
         default=Path("~/.narrative/storage-profiles.json")
     )

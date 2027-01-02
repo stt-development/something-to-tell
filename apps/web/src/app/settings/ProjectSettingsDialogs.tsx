@@ -25,6 +25,9 @@ tr
 import { createRuntimeApiClient,type RuntimeAgentMemoryPersistence,type RuntimeCanonPersistence,type RuntimeStylePersistence } from "../../runtime/apiClient";
 
 import { DialogShell,LabeledInput } from "../shared/DialogShell";
+import { ProjectModeFields } from "../game-system/ProjectModeFields";
+import type { ProjectTabletop, RulesApproval } from "@something-to-tell/contracts/game-system";
+import { RulesMigration } from "../game-system/RulesMigration";
 import { CANON_RULE_IDS } from "../workspaceShared";
 import { StorageProfileDialog } from "./StorageProfileDialog";
 import { SchemaAdministrationDialog } from "./SchemaAdministrationDialog";
@@ -353,6 +356,7 @@ export function ProjectSettingsFields({
 
 /** Keeps manifest drafts isolated until the runtime confirms publication. */
 export function ProjectSettingsDialog({
+  assigned,
   activeSessionId,
   initialAgentMemoryDraft,
   manifest,
@@ -367,13 +371,17 @@ export function ProjectSettingsDialog({
   manifest: ProjectManifestV2;
   onClose: () => void;
   onRequestStorageMigration: () => void;
-  onSave: (name: string, description: string, settings: ProjectSettings) => Promise<void>;
+  assigned?: ProjectTabletop;
+  onSave: (name: string, description: string, settings: ProjectSettings, tabletop?: ProjectTabletop,
+    migration?: RulesApproval) => Promise<void>;
   projectPath: string;
   persistence: RuntimeCanonPersistence & RuntimeStylePersistence & RuntimeAgentMemoryPersistence;
 }) {
   const [name, setName] = useState(manifest.name);
   const [description, setDescription] = useState(manifest.description);
   const [settings, setSettings] = useState<ProjectSettings>(() => normalizeProjectSettings(manifest.settings));
+  const [pendingRules, assign] = useState<ProjectTabletop>();
+  const [approval, approve] = useState<RulesApproval | null>();
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -384,14 +392,19 @@ export function ProjectSettingsDialog({
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!name.trim() || busy) return;
+          if (!name.trim() || busy || approval === null) return;
           setBusy(true);
           setError(null);
-          void onSave(name.trim(), description.trim(), settings)
+          void onSave(name.trim(), description.trim(), settings,
+            settings.project_mode === "tabletop" ? pendingRules : undefined, approval)
             .catch((caught) => setError(localizeRuntimeError(caught, "projects.settingsFailed")))
             .finally(() => setBusy(false));
         }}
       >
+        <ProjectModeFields settings={settings} onChange={setSettings} assigned={assigned}
+          assign={draft => { if (assigned) approve(null); assign(draft); }} />
+        {assigned && activeSessionId && <RulesMigration sessionId={activeSessionId} assigned={assigned}
+          draft={pendingRules} approve={approve} />}
         <LabeledInput label={tr("common.name")} onChange={setName} value={name} />
         <label className="block text-sm font-semibold text-slate-700">
           {tr("common.description")}
@@ -439,7 +452,7 @@ export function ProjectSettingsDialog({
           <dd className="truncate text-slate-700" title={projectPath}>{projectPath}</dd>
         </dl>
         <div className="flex items-center justify-end gap-3">
-          <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy || !name.trim()} type="submit">
+          <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy || !name.trim() || approval === null} type="submit">
             {busy ? tr("common.saving") : tr("projects.saveSettings")}
           </button>
         </div>

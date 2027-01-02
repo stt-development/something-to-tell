@@ -1093,6 +1093,7 @@ def _initial_state_specs(
             f"items.{custody.item_node_id}.holder.kind",
             f"items.{custody.item_node_id}.holder.node_id",
             f"inventory.{custody.item_node_id}",
+            f"items.{custody.item_node_id}.holder.equipped_by",
         ):
             specs.append(
                 _StateValueSpec(
@@ -1128,6 +1129,7 @@ def _effect_specs(effect: ProjectNarrativeEffectRecord) -> tuple[_StateValueSpec
                     f"items.{item_id}.holder.kind",
                     f"items.{item_id}.holder.node_id",
                     f"inventory.{item_id}",
+                    f"items.{item_id}.holder.equipped_by",
                 )
             )
         )

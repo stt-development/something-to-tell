@@ -11,6 +11,8 @@ from .agent_memory import AgentMemoryCatalogV1, AgentMemoryEntryV1
 from .narrative_rules import RULE_KEY, read_rule
 from .rule_bindings import BINDINGS_KEY, RuleBindings, RuleSlot
 from .image_library import LIBRARY_KEY, ImageLibrary
+from .game_system import ACTORS_KEY, TABLETOP_KEY, ActorSheet, ProjectTabletop, validate_tabletop_metadata
+from ..tabletop.actors import validate_sheet
 from .engine_tags import EngineTagBindingV1, EngineTagDefinitionV1, LegacyEngineTagRecordV1
 from .composable_story_flow import (
     ComposableFlowGraph,
@@ -71,6 +73,7 @@ class ProjectNodeRecord(ProjectOwnedRecord):
     @model_validator(mode="after")
     def reject_duplicate_specialized_documents(self) -> "ProjectNodeRecord":
         read_rule(self.project_id, self.type, self.metadata)
+        validate_tabletop_metadata(self.type, self.metadata)
         reserved = {DIALOGUE_METADATA_KEY, QUEST_METADATA_KEY}.intersection(self.metadata)
         if reserved:
             raise ValueError(
@@ -308,9 +311,16 @@ class ProjectDocument(BaseModel):
         return ImageLibrary.model_validate(self.project_metadata[LIBRARY_KEY])
 
     @property
+    def tabletop(self) -> ProjectTabletop | None:
+        if TABLETOP_KEY not in self.project_metadata:
+            return None
+        return ProjectTabletop.model_validate(self.project_metadata[TABLETOP_KEY])
+
+    @property
     def narrative_metadata(self) -> dict[str, Any]:
         """Keep image credits and presentation state out of text projections."""
-        return {key: value for key, value in self.project_metadata.items() if key != LIBRARY_KEY}
+        return {key: value for key, value in self.project_metadata.items()
+                if key not in (LIBRARY_KEY, TABLETOP_KEY, ACTORS_KEY)}
 
     document_version: Literal[5] = PROJECT_DOCUMENT_VERSION
     checksum: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -395,6 +405,17 @@ class ProjectDocument(BaseModel):
         flow_ids = {flow.id for flow in self.story_flows}
         self._validate_graph_references(node_by_id, edge_ids)
         self._validate_specialized_documents(node_by_id)
+        tabletop = self.tabletop
+        if tabletop is not None and getattr(self.manifest.settings, "project_mode", None) != "tabletop":
+            raise ValueError("tabletop definition requires tabletop mode")
+        if ACTORS_KEY in self.project_metadata:
+            sheets = self.project_metadata[ACTORS_KEY]
+            if not tabletop or not isinstance(sheets, dict):
+                raise ValueError("actor sheets require project rules")
+            for key, sheet in sheets.items():
+                if key not in node_by_id or node_by_id[key].type != "Character":
+                    raise ValueError("invalid actor owner")
+                validate_sheet(tabletop.system, ActorSheet.model_validate(sheet))
         if LIBRARY_KEY in self.project_metadata:
             self.image_library.check_owners(
                 project_id, {key: node.type for key, node in node_by_id.items()},
@@ -416,6 +437,8 @@ class ProjectDocument(BaseModel):
     def validate_rule_bindings(self, references: RuleBindings) -> None:
         """Resolve local IDs only after validating the underlying flow aggregates."""
         definitions = {node.id: node.type for node in self.nodes if RULE_KEY in node.metadata}
+        if references.checks and self.tabletop is None:
+            raise ValueError("Checks require a tabletop project")
         references.validate_owners(definitions, _rule_slots(self))
 
     def _validate_styles(self, node_by_id: dict[str, ProjectNodeRecord]) -> None:

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "semantics_version": 1,
+  "system_id": "stt-basic-d20",
+  "revision_id": "v1",
+  "name": {
+    "en": "Basic d20",
+    "ru": "Базовая d20"
+  },
+  "edition": "1",
+  "credits": [],
+  "definitions": [
+    {"kind":"attribute","id":"might","name":{"en":"Might","ru":"Мощь"},"abbreviation":"MIGHT","minimum":1,"maximum":20,"default":12},
+    {"kind":"attribute","id":"agi","name":{"en":"Agility","ru":"Ловкость"},"abbreviation":"AGI","minimum":1,"maximum":20,"default":14},
+    {"kind":"attribute","id":"focus","name":{"en":"Focus","ru":"Сосредоточенность"},"abbreviation":"FOCUS","minimum":1,"maximum":20,"default":10},
+    {"kind":"skill","id":"climb","name":{"en":"Climb","ru":"Лазание"},"formula":{"kind":"unary","op":"floor","operand":{"kind":"binary","op":"divide","left":{"kind":"binary","op":"subtract","left":{"kind":"field","field_id":"might"},"right":{"kind":"constant","value":10}},"right":{"kind":"constant","value":2}}},"bonuses":[]},
+    {"kind":"skill","id":"balance","name":{"en":"Balance","ru":"Равновесие"},"formula":{"kind":"unary","op":"floor","operand":{"kind":"binary","op":"divide","left":{"kind":"binary","op":"subtract","left":{"kind":"field","field_id":"agi"},"right":{"kind":"constant","value":10}},"right":{"kind":"constant","value":2}}},"bonuses":[]},
+    {"kind":"skill","id":"observe","name":{"en":"Observe","ru":"Наблюдательность"},"formula":{"kind":"unary","op":"floor","operand":{"kind":"binary","op":"divide","left":{"kind":"binary","op":"subtract","left":{"kind":"field","field_id":"focus"},"right":{"kind":"constant","value":10}},"right":{"kind":"constant","value":2}}},"bonuses":[]},
+    {"kind":"dice","id":"d20","name":{"en":"Standard","ru":"Обычный"},"count":1,"sides":20,"mode":"sum","manual_allowed":true,"bonus":0},
+    {"kind":"dice","id":"adv","name":{"en":"Advantage","ru":"Преимущество"},"count":2,"sides":20,"mode":"highest","manual_allowed":true,"bonus":0},
+    {"kind":"dice","id":"dis","name":{"en":"Disadvantage","ru":"Помеха"},"count":2,"sides":20,"mode":"lowest","manual_allowed":true,"bonus":0},
+    {"kind":"check","id":"check-climb","name":{"en":"Climb","ru":"Лазание"},"value":{"kind":"field","field_id":"climb"},"dice_id":"d20","comparison":">=","target":"caller","success_faces":[],"failure_faces":[]},
+    {"kind":"check","id":"check-balance","name":{"en":"Balance","ru":"Равновесие"},"value":{"kind":"field","field_id":"balance"},"dice_id":"d20","comparison":">=","target":"caller","success_faces":[],"failure_faces":[]},
+    {"kind":"check","id":"check-observe","name":{"en":"Observe","ru":"Наблюдательность"},"value":{"kind":"field","field_id":"observe"},"dice_id":"d20","comparison":">=","target":"caller","success_faces":[],"failure_faces":[]}
+  ]
+}

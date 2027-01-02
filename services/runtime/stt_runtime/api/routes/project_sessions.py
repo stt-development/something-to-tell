@@ -12,6 +12,8 @@ from ...project_catalog import (
 )
 from ...project_session.service import ProjectSessionError, ProjectSessionRegistry
 from ...project_history.service import ProjectHistoryError
+from ...project_session.tabletop import preview_migration
+from ...schemas.project_session import RulesPreview
 from ...schemas.project_history import (
     ProjectHistoryMutation,
     ProjectHistoryMutationResponse,
@@ -67,6 +69,7 @@ def create_project_session(
             payload.name,
             payload.description,
             payload.settings,
+            tabletop=payload.tabletop,
         )
     )
 
@@ -211,6 +214,11 @@ def redo_project_history(
     )
 
 
+@router.post("/{session_id}/rules-preview")
+def preview_rules_migration(session_id: str, payload: RulesPreview, registry: RegistryDep):
+    return _call(lambda: preview_migration(registry, session_id, payload))
+
+
 @router.put("/{session_id}/settings", response_model=ProjectSessionResponse)
 def update_project_settings(
     session_id: str,
@@ -225,6 +233,8 @@ def update_project_settings(
             name=payload.name,
             description=payload.description,
             settings=payload.settings,
+            tabletop=payload.tabletop,
+            migration=payload.migration,
             expected_history_revision=payload.expected_history_revision,
         )
     )

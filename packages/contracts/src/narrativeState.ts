@@ -33,8 +33,9 @@ export interface NarrativeStateFlowRef {
 
 /** Canonical holder kinds require a node; intrinsic holders explicitly forbid one. */
 export type StateHolderRef =
-  | { holder_version: 1; kind: "character" | "location" | "faction"; node_id: string }
-  | { holder_version: 1; kind: "player" | "party" | "unowned"; node_id?: never };
+  | { holder_version: 1; kind: "character"; node_id: string; equipped?: boolean }
+  | { holder_version: 1; kind: "location" | "faction"; node_id: string; equipped?: never }
+  | { holder_version: 1; kind: "player" | "party" | "unowned"; node_id?: never; equipped?: never };
 
 export interface ItemCustody {
   custody_version: 1;
@@ -231,6 +232,7 @@ function validateHolder(
   recordId: string,
   issues: NarrativeStateValidationIssue[]
 ) {
+  if (holder.equipped && holder.kind !== "character") add(issues, "invalid_holder", recordId);
   if (holder.kind in HOLDER_NODE_TYPES) {
     const nodeHolder = holder as Extract<StateHolderRef, { node_id: string }>;
     requireNodeType(nodeHolder.node_id, HOLDER_NODE_TYPES[nodeHolder.kind], nodes, recordId, issues);
@@ -289,6 +291,7 @@ function validateOwnedIds(
 }
 
 function holderKey(holder: StateHolderRef): string {
+  if (holder.equipped) return "equipped:" + holder.node_id;
   return `${holder.kind}\u0000${"node_id" in holder ? holder.node_id ?? "" : ""}`;
 }
 

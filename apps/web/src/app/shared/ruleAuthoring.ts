@@ -1,14 +1,19 @@
+import type { CheckBinding, ProjectTabletop } from "@something-to-tell/contracts/game-system";
+import { checkAuthoring, checkSummary } from "../game-system/checkAuthoring";
 import type { Node } from "@xyflow/react";
 import type { NarrativeNodeData } from "../../types";
-import type { RuleBinding, RuntimeNarrativeStatePersistence } from "../../narrative-state/contracts";
+import type { RuleBinding, RuleTarget as Target, RuntimeNarrativeStatePersistence } from "../../narrative-state/contracts";
 import type { Rule } from "../../narrative-state/ruleContracts";
 import type { StoryFlowSnapshot } from "../../story-flow/contracts";
-import type { RuleAuthoring, RuleReview, Target } from "./RuleAtStep";
+import type { RuleAuthoring, RuleReview } from "./RuleAtStep";
 
 type Inputs = {
   nodes: Node<NarrativeNodeData>[];
   flows: StoryFlowSnapshot[];
   bindings: RuleBinding[];
+  checks?: CheckBinding[];
+  tabletop?: ProjectTabletop;
+  publishChecks?: (checks:CheckBinding[])=>void;
   revision: number;
   edit: NonNullable<RuntimeNarrativeStatePersistence["editRuleBinding"]>;
   project: string;
@@ -20,8 +25,14 @@ function key({flowId,owner}:Target) {
 }
 
 /** One index per loaded revision; Story occurrences never enumerate all bindings. */
-export function ruleAuthoring({nodes,flows,bindings,revision,edit,project,publish}:Inputs):RuleAuthoring {
+export function ruleAuthoring({nodes,flows,bindings,revision,edit,project,publish,checks,tabletop,publishChecks}:Inputs):RuleAuthoring {
   const canonical = new Map(nodes.map(node=>[node.data.canonicalNodeId ?? node.id,node.data]));
+  const inspectCheck = tabletop && publishChecks ? checkAuthoring(tabletop,canonical,flows,checks ?? [],
+    async (binding,remove)=>{
+      const result=await edit(project,{action:remove?"removeCheck":"setCheck",revision,binding});
+      publishChecks(result.checks ?? []);
+    }) : undefined;
+  const routeChecks = checks?.length && inspectCheck ? new Map<string,string>() : undefined;
   const slots = new Map<string,{name:string;label:string;allowsGuard:boolean}>();
   const uses = new Map<string,string[]>();
   const attached = new Map<string,RuleBinding[]>();
@@ -38,6 +49,13 @@ export function ruleAuthoring({nodes,flows,bindings,revision,edit,project,publis
       const quest = canonical.get(route.source_node_id)?.questDocument;
       const stage = quest?.stages.find(s=>s.id===route.metadata.quest_stage_id);
       const branch = stage?.branches.find(b=>b.id===route.metadata.quest_branch_id);
+      // The quest branch and its outgoing edge represent one roll.
+      if (routeChecks && inspectCheck) {
+        const scope=inspectCheck({flowId:flow.id,owner:branch
+          ? {owner_version:1,owner_kind:"quest_branch",owner_id:branch.id,context_node_id:route.source_node_id}
+          : {owner_version:1,owner_kind:"flow_transition",owner_id:route.id}});
+        if (scope?.saved) routeChecks.set(route.id,checkSummary(scope,scope.saved));
+      }
       if (stage && branch) {
         const name = title(route.source_node_id)+" · "+stage.title+" · "+branch.label;
         add("quest_branch",branch.id,name,!route.is_default,route.source_node_id);
@@ -72,12 +90,13 @@ export function ruleAuthoring({nodes,flows,bindings,revision,edit,project,publis
     if (rule) definitions.push({id,name:data.title,kind:rule.kind,rule,usages:uses.get(id) ?? []});
   }
   return {
+    routeChecks,
     usages: id=>uses.get(id) ?? [],
     inspect(target) {
       const slot = slots.get(key(target));
       if (!slot) return null;
       const rows = attached.get(key(target)) ?? [];
-      return {revision,flowName:slot.name,allowsGuard:slot.allowsGuard,
+      return {revision,check:inspectCheck?.(target),flowName:slot.name,allowsGuard:slot.allowsGuard,
         definitions:definitions.filter(d=>target.owner.owner_kind!=="node_entry" || d.id!==target.owner.owner_id),
         slots:rows.map(b=>b.definition_id ? {id:b.id,kind:b.kind,definitionId:b.definition_id}
           : {id:b.id,kind:b.kind,local:b.local_rule!})};

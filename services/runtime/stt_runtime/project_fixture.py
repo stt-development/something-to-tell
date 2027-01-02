@@ -41,7 +41,12 @@ def load_project_fixture(path: Path) -> ProjectFixtureEnvelope:
     _validate_expected_counts(fixture)
     # Building the canonical document applies ownership, references, ordering,
     # specialized-document, and checksum validation in one schema boundary.
-    _fixture_document(fixture)
+    doc = _fixture_document(fixture)
+    if fixture.gm_parties:
+        from .tabletop.campaign import Party, start_run
+        # Reject invalid rosters and flow references before creating a project.
+        for seed in fixture.gm_parties:
+            start_run(doc, Party.create(seed.name, tuple(seed.members)), seed.flow_id)
     return fixture
 
 
@@ -64,10 +69,13 @@ def write_project_fixture(path: Path, fixture: ProjectFixtureEnvelope) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def import_project_fixture(fixture_path: Path, destination: Path, *, gate_art: bool = False) -> ImportedProjectFixture:
+def import_project_fixture(fixture_path: Path, destination: Path, *, gate_art: bool = False, include_parties: bool = True) -> ImportedProjectFixture:
     """Create a disposable .narrative project and transactionally import a fixture."""
 
     fixture = load_project_fixture(fixture_path)
+    # Resolve bundled media before creating the destination, never from authored paths.
+    cover_bytes = (fixture_path.with_name("the-sunken-keep.png").read_bytes()
+                   if fixture.slug == "the-sunken-keep" else None)
     # Bootstrap with no default reference because the empty database does not
     # own fixture profiles until the first complete-document reconcile.
     bootstrap_settings = fixture.manifest.settings.model_copy(
@@ -83,11 +91,25 @@ def import_project_fixture(fixture_path: Path, destination: Path, *, gate_art: b
         description=fixture.manifest.description,
         settings=bootstrap_settings,
     )
-    if gate_art:
+    library = None
+    if cover_bytes is not None:
+        # The original travels beside the portable fixture, never in the JSON document.
+        from .images.storage import LocalOriginals
+        from .schemas.image_library import ImageAsset, ImageBinding, ImageLibrary
+
+        store = LocalOriginals(destination, fixture.manifest.project_id)
+        cover = ImageAsset(id="chapel-cover", name="The Drowned Chapel",
+                           creator="stt-development", source="The Sunken Keep", license="GPL-3.0-or-later",
+                           content=store.put(cover_bytes))
+        library = ImageLibrary(project_id=fixture.manifest.project_id, assets=[cover], bindings=[
+            ImageBinding(node_id="chapel", role="cover", asset_id=cover.id, primary=True, order=0)])
+    elif gate_art:
         from .images.gate_art import install_art
-        from .schemas.image_library import LIBRARY_KEY
 
         library = install_art(destination, fixture.manifest.project_id)
+    if library is not None:
+        from .schemas.image_library import LIBRARY_KEY
+
         fixture = fixture.model_copy(update={"project_metadata": {
             **fixture.project_metadata, LIBRARY_KEY: library.model_dump(mode="json"),
         }})
@@ -119,9 +141,28 @@ def import_project_fixture(fixture_path: Path, destination: Path, *, gate_art: b
     verified = registry.open(destination)
     try:
         document = verified.document
+        if include_parties and fixture.gm_parties:
+            _start_parties(registry, verified.session.session_id, document, fixture.gm_parties)
     finally:
         registry.close(verified.session.session_id)
     return ImportedProjectFixture(path=destination.resolve(), document=document)
+
+
+def _start_parties(registry, sid, document, seeds):
+    """Only on fresh import, never on reopen. Use the same private journal as GM mode."""
+    from uuid import uuid4
+    from .playback.improvisation import ImprovCommand
+    from .project_session.campaign_commands import Start, create_run, improvise
+    from .tabletop.campaign import Party
+
+    for seed in seeds:
+        party = Party.create(seed.name, tuple(seed.members))
+        first = create_run(registry, sid, Start(command_id=uuid4(), party=party,
+                           expected_checksum=document.checksum, flow_id=seed.flow_id))
+        if seed.note:
+            command = ImprovCommand(command_id=uuid4(), session_id=first.run.sessions[-1].id,
+                                    expected_revision=first.revision, action="note", text=seed.note)
+            improvise(registry, sid, first.run.id, command, preview=False)
 
 
 def _fixture_document(fixture: ProjectFixtureEnvelope) -> ProjectDocument:

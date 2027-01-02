@@ -1,9 +1,16 @@
+import { TableFields } from "../game-system/TableFields";
+import { invalidPresets } from "../../campaign/tableEvents";
+import { EncounterFields } from "../game-system/EncounterFields";
+import type { StoryFlowSnapshot } from "../../story-flow/contracts";
+import { ItemFields } from "../game-system/ItemFields";
 import { RuleAuthoringSource } from "../shared/RuleAtStep";
 import { ConditionBuilder } from "../shared/ConditionField";
 import { ConsequenceBuilder } from "../../narrative-state/ConsequenceBuilder";
 import { consequence, openSteps } from "../../narrative-state/consequence";
 import { validDraft } from "../../narrative-state/EffectEditor";
 import { EditorThumbnail } from "../images/Gallery";
+import { CharacterSheet, useCharacterSheet } from "../game-system/CharacterSheet";
+import type { ProjectTabletop } from "@something-to-tell/contracts/game-system";
 import {
 type Node
 } from "@xyflow/react";
@@ -35,6 +42,8 @@ import { SceneStyleSelector } from "./SceneStyleSelector";
 import { StyleRecommendationAction, StyleRecommendationRequest, type StyleRecommendationLaunch, type StyleRecommendationRuntimeContext } from "../style/StyleRecommendationRequest";
 
 export function EditNodeDialog({
+  tabletop,
+  flows = [],
   characters,
   context,
   back,
@@ -51,6 +60,8 @@ export function EditNodeDialog({
   engineTagContext
 }: {
   characters: Node<NarrativeNodeData>[];
+  tabletop?: ProjectTabletop;
+  flows?: StoryFlowSnapshot[];
   context?: ReactNode;
   back?: string;
   effects?: ReactNode;
@@ -69,11 +80,14 @@ export function EditNodeDialog({
 }) {
   const [draft, setDraft] = useState<NodeDraft>({
     kind: node.data.kind,
+    ...(node.data.rollTable && {rollTable:node.data.rollTable}),
+    ...(node.data.trap && {trap:node.data.trap}),
+    ...(node.data.encounter && {encounter:node.data.encounter}),
     summary: node.data.summary,
     tags: node.data.tags,
     title: node.data.title,
     ...(node.data.kind === "Character" ? { characterRole: node.data.characterRole ?? "" } : {}),
-    ...(node.data.kind === "Item" ? { itemPurpose: node.data.itemPurpose ?? "" } : {}),
+    ...(node.data.kind === "Item" ? { itemPurpose: node.data.itemPurpose ?? "", itemDetails: node.data.itemDetails } : {}),
     ...(node.data.kind === "Condition"
       ? { requirement: node.data.requirement ?? { subject: node.data.title, predicate: node.data.summary, expression: "" } }
       : {}),
@@ -90,12 +104,14 @@ export function EditNodeDialog({
   const previous = guard?.kind === "Condition" ? guard : null;
   const usages = useContext(RuleAuthoringSource)?.usages?.(node.data.canonicalNodeId ?? node.id) ?? [];
   const clearingBound = usages.length > 0 && (draft.kind === "Condition" ? !previous : !steps.length);
-  const invalid = clearingBound || editingRule || steps.some(step => !validDraft(step.draft));
+  const rules = draft.kind === "Character" ? tabletop : undefined;
+  const sheet = useCharacterSheet(rules, node.data.actor);
+  const invalid = !!(tabletop && draft.kind === "Event" && invalidPresets(draft,tabletop)) || sheet.invalid || clearingBound || editingRule || steps.some(step => !validDraft(step.draft));
   const [memberQuery, setMemberQuery] = useState("");
   const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [styleLaunch, setStyleLaunch] = useState<StyleRecommendationLaunch | null>(null);
   const [original] = useState(draft);
-  const changed = initialSteps !== steps || JSON.stringify(original) !== JSON.stringify(draft);
+  const changed = sheet.changed || initialSteps !== steps || JSON.stringify(original) !== JSON.stringify(draft);
   const memberIds = new Set(members.map((member) => member.data.canonicalNodeId ?? member.id));
   const availableCharacters = characters.filter((character) => {
     const id = character.data.canonicalNodeId ?? character.id;
@@ -131,7 +147,7 @@ export function EditNodeDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (invalid) return;
-          onSave(steps === initialSteps ? draft : {
+          onSave(sheet.actor ? { ...draft, actor: sheet.actor } : steps === initialSteps ? draft : {
             ...draft, narrativeRule: steps.length ? consequence(steps, project) : null
           });
         }}
@@ -145,7 +161,7 @@ export function EditNodeDialog({
         </div>
         <label className="block text-sm font-semibold text-slate-700">
           {tr("common.type")}
-          {node.data.isFrame || node.data.narrativeRule || previous || editingRule || steps.length ? (
+          {node.data.isFrame || node.data.actor || sheet.changed || node.data.narrativeRule || previous || editingRule || steps.length ? (
             <input className="mt-1 w-full rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-500" disabled value={displayNodeKind(draft.kind)} />
           ) : (
             <select className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onChange={(event) => setDraft((current) => ({ ...current, kind: event.target.value as NarrativeNodeData["kind"] }))} value={draft.kind}>
@@ -196,9 +212,20 @@ export function EditNodeDialog({
             <LabeledInput label={tr("authoring.role")} onChange={(value) => setDraft((current) => ({ ...current, characterRole: value }))} value={draft.characterRole ?? ""} />
           </section>
         ) : null}
+        {tabletop && draft.kind === "Event" && <TableFields rules={tabletop} value={draft}
+          change={patch => setDraft(current => ({...current,...patch}))}/>}
+        {tabletop && draft.kind === "Event" && <EncounterFields id={node.data.canonicalNodeId ?? node.id}
+          flows={flows} nodes={projectNodes} value={draft.encounter}
+          change={encounter => setDraft(current => ({...current,encounter}))}/>}
+        {rules && <CharacterSheet rules={rules} state={sheet} />}
+        {rules && sheet.invalid && <p role="status" className="text-sm text-amber-800">
+          {tr(sheet.offline ? "builder.formulaOffline" : !sheet.data ? "rules.checking" : "actor.invalid")}
+        </p>}
         {draft.kind === "Item" ? (
           <section className="semantic-field-editor">
             <LabeledInput label={tr("authoring.purpose")} onChange={(value) => setDraft((current) => ({ ...current, itemPurpose: value }))} value={draft.itemPurpose ?? ""} />
+            {tabletop && <ItemFields details={draft.itemDetails}
+              change={itemDetails => setDraft(current => ({ ...current, itemDetails }))} />}
           </section>
         ) : null}
         {draft.kind === "Condition" ? (

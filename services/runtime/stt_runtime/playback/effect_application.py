@@ -306,10 +306,10 @@ def _apply_effect(
         after = False
     elif isinstance(effect, TransferItemPlaybackEffect):
         path = f"items.{effect.payload.item_node_id}.holder"
-        before = _current_holder(state, effect.payload.item_node_id)
+        before = current_holder(state, effect.payload.item_node_id)
         after = effect.payload.to_holder.model_copy(deep=True)
         state.item_holders[effect.payload.item_node_id] = after
-        _sync_inventory(state, effect.payload.item_node_id, after)
+        sync_inventory(state, effect.payload.item_node_id, after)
     elif isinstance(effect, SetQuestStatusPlaybackEffect):
         path = f"quests.{effect.payload.quest_node_id}.status"
         before = state.quest_states.get(effect.payload.quest_node_id)
@@ -335,14 +335,14 @@ def _apply_effect(
     )
 
 
-def _current_holder(state: PlaybackState, item_node_id: str) -> StateHolderRef:
+def current_holder(state: PlaybackState, item_node_id: str) -> StateHolderRef:
     holder = state.item_holders.get(item_node_id)
     if holder is not None:
         return holder.model_copy(deep=True)
     return StateHolderRef(kind="player" if item_node_id in state.inventory_node_ids else "unowned")
 
 
-def _sync_inventory(state: PlaybackState, item_node_id: str, holder: StateHolderRef) -> None:
+def sync_inventory(state: PlaybackState, item_node_id: str, holder: StateHolderRef) -> None:
     """Keep the v1 inventory projection compatible with authoritative custody."""
 
     carried = holder.kind in {"player", "party"}

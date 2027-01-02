@@ -1065,16 +1065,26 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         ...(kind === "Condition" && draft.requirement ? { requirement: draft.requirement } : {}),
         ...(kind === "Consequence" && draft.outcome ? { outcome: draft.outcome } : {}),
         ...(kind === "Character" ? { characterRole: draft.characterRole ?? "" } : {}),
-        ...(kind === "Item" ? { itemPurpose: draft.itemPurpose ?? "" } : {})
+        ...(kind === "Character" && draft.actor ? { actor: draft.actor } : {}),
+        ...("rollTable" in draft && { rollTable: draft.rollTable }),
+        ...("trap" in draft && { trap: draft.trap }),
+        ...("encounter" in draft && { encounter: draft.encounter }),
+        ...(kind === "Item" ? { itemPurpose: draft.itemPurpose ?? "",
+          ...("itemDetails" in draft && { itemDetails: draft.itemDetails }) } : {})
+      };
+      // Match the runtime projection: cleared or inapplicable presets are absent,
+      // while a text-only edit preserves presets on every linked Event.
+      const mergeData = (data: NarrativeNodeData): NarrativeNodeData => {
+        const next = { ...data, ...canonicalData, canonicalNodeId };
+        for (const key of ["rollTable", "trap", "encounter"] as const) {
+          if (kind !== "Event" || next[key] === undefined) delete next[key];
+        }
+        return next;
       };
       updatedNode = {
         ...(graph.nodes.find((node) => node.id === canonicalNodeId) ?? existing),
         id: canonicalNodeId,
-        data: {
-          ...existing.data,
-          ...canonicalData,
-          canonicalNodeId
-        }
+        data: mergeData(existing.data)
       };
       return {
         graphs: {
@@ -1082,7 +1092,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
           [state.activeProjectId]: {
             ...graph,
             nodes: graph.nodes.map((node) => canonicalId(node) === canonicalNodeId
-              ? { ...node, data: { ...node.data, ...canonicalData, canonicalNodeId } }
+              ? { ...node, data: mergeData(node.data) }
               : node)
           }
         },

@@ -290,6 +290,13 @@ class ExportProjectionService:
 
     def _include_rules(self, document, scope, diagnostics):
         """Collect shared definitions by selected flow, then close over typed inputs."""
+        # The current export contract has no executable check or branching roll.
+        for check in RuleBindings.read(document.project_metadata).checks:
+            if check.flow_id in scope.flow_ids:
+                self._diagnose(diagnostics, "export.record.unsupported", "error",
+                               "export.diagnostic.tabletop-check", check.owner_kind, check.owner_id,
+                               {"record_type": "tabletop_check", "check_id": check.check_id,
+                                "flow_id": check.flow_id}, context_id=check.context_node_id)
         sources = list(usages(document))
         if not sources:
             return
@@ -915,17 +922,18 @@ class ExportProjectionService:
         owner_kind: str,
         owner_id: str,
         parameters: dict[str, Any] | None = None,
+        *, context_id: str | None = None,
     ) -> None:
-        key = (code, owner_kind, owner_id, tuple(sorted((parameters or {}).items())))
+        key = (code, owner_kind, owner_id, context_id, tuple(sorted((parameters or {}).items())))
         existing = {
             (item.code, item.owner.kind if item.owner else "", item.owner.id if item.owner else "",
-             tuple(sorted(item.parameters.items())))
+             item.owner.context_id if item.owner else None, tuple(sorted(item.parameters.items())))
             for item in diagnostics
         }
         if key in existing or len(diagnostics) >= EXPORT_MAX_DIAGNOSTICS:
             return
         try:
-            owner = ExportOwnerV1(kind=owner_kind, id=owner_id)
+            owner = ExportOwnerV1(kind=owner_kind, id=owner_id, context_id=context_id)
         except ValidationError:
             owner = None
         diagnostics.append(ExportDiagnosticV1(

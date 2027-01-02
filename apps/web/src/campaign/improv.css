@@ -1,0 +1,10 @@
+.gm-improv textarea {
+  width: 100%; min-height: 100px; max-height: 35vh; padding: 10px 12px; resize: vertical;
+  font: inherit; font-weight: 400; border-radius: 6px; border: 1px solid #cbd5e1;
+}
+.gm-improv form { display: grid; gap: 12px; margin-bottom: 12px; }
+.gm-improv article { border-top: 1px solid #e2e8f0; padding: 12px 0; white-space: pre-wrap; }
+.gm-improv dt { margin-top: 12px; font-weight: 600; }
+.gm-improv dl { margin-bottom: 16px; }
+.gm-improv dd { color: #475569; }
+.gm-strip .gm-improv strong { max-width: none; white-space: normal; }

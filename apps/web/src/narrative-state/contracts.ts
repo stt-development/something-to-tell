@@ -1,3 +1,4 @@
+import type { CheckBinding } from "@something-to-tell/contracts/game-system";
 import type {
   FlowInitialState,
   NarrativeEffectBinding,
@@ -28,6 +29,7 @@ export interface NarrativeStateIntegrityFact {
 
 /** Complete project-scoped authoring snapshot consumed by domain editors. */
 export interface NarrativeStateSnapshot {
+  check_bindings?: CheckBinding[];
   rule_bindings?: RuleBinding[];
   project_id: string;
   initial_states: FlowInitialStateRecord[];
@@ -77,7 +79,8 @@ export interface RuntimeNarrativeStatePersistence {
     binding: RuleBinding;
     revision: number;
     replacement?: import("./ruleContracts").Rule;
-  }): Promise<{ bindings: RuleBinding[] }>;
+  } | { action: "setCheck" | "removeCheck"; revision: number; binding: CheckBinding }
+  ): Promise<{ bindings: RuleBinding[]; checks?: CheckBinding[] }>;
   getNarrativeStateSnapshot(projectId: string): Promise<NarrativeStateSnapshot>;
   createNarrativeEffect(projectId: string, effect: NarrativeEffectDefinition): Promise<NarrativeEffectDefinition>;
   updateNarrativeEffect(projectId: string, effect: NarrativeEffectDefinition): Promise<NarrativeEffectDefinition>;
@@ -89,3 +92,6 @@ export interface RuntimeNarrativeStatePersistence {
   previewRelationshipInitialState(projectId: string, edgeId: string, flowId: string): Promise<RelationshipInitialStatePreview>;
   applyRelationshipInitialState(projectId: string, edgeId: string, flowId: string): Promise<RelationshipInitialStateApplyResponse>;
 }
+
+/** Match a canonical step in one flow, not a visual placement. */
+export type RuleTarget = { flowId: string; owner: NarrativeEffectOwnerRef };

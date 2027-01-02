@@ -5,7 +5,7 @@ import type { NarrativeStateSnapshot } from "../narrative-state/contracts";
 import type { RuntimePlaybackPersistence } from "../runtime/apiTypes";
 import type { StoryFlowSnapshot } from "../story-flow/contracts";
 import type { NarrativeNodeData } from "../types";
-import type { PlaybackDefinition, PlaybackSession } from "./contracts";
+import type { PlaybackDefinition, PlaybackSession, RollInput } from "./contracts";
 import { buildPlaybackPrepareCommand, playbackSourceRevision } from "./prepare";
 
 export type PlayableDraft = DialogueDocument | QuestDocument;
@@ -88,14 +88,14 @@ export class DraftPlayback {
     return this.session = session;
   }
 
-  async action(action: "restart" | "back" | "answer" | "branch", id?: string, override = false) {
+  async action(action: "restart" | "back" | "answer" | "branch", id?: string, override = false, check?: RollInput) {
     if (this.closed || !this.session || !this.definition) return;
     const revision = { command_version: 1 as const, source_revision: this.session.source_revision };
     const key = this.session.id;
     const session = action === "restart"
       ? await this.api.restartPlayback(key, { command_version: 1, definition: this.definition, initial_state: null, visit_threshold: 3 })
       : action === "back" ? await this.api.backPlayback(key, revision)
-      : await this.api.choosePlayback(key, { ...revision, allow_visit_threshold: override,
+      : await this.api.choosePlayback(key, { ...revision, allow_visit_threshold: override, ...(check ? {check} : {}),
         ...(action === "branch" ? { quest_branch_id: id } : { dialogue_option_id: id }) });
     if (this.closed) return;
     return this.session = session;

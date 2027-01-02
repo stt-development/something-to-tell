@@ -111,7 +111,7 @@ def choose_playback_transition(
         return sessions.choose(
             session_id,
             payload.transition_id,
-            quest_branch_id=payload.quest_branch_id,
+            quest_branch_id=payload.quest_branch_id, check=payload.check,
             dialogue_option_id=payload.dialogue_option_id,
             source_revision=payload.source_revision,
             allow_visit_threshold=payload.allow_visit_threshold,

@@ -43,7 +43,10 @@ export function verifyCandidate(candidate, manifest, source = ROOT) {
   }
   walk(root);
   if (actual.length !== declared.size || actual.some(path => !declared.has(path))) throw new Error("runtime_bundle_extra_files");
-  const expectedSources = new Set(["pyproject.toml", "uv.lock", "services/runtime/desktop_entry.py", "services/runtime/alembic.ini", "services/runtime/scripts/build_desktop_runtime.py"]);
+  // Match the freezer's exact sample inputs without admitting arbitrary project files.
+  const expectedSources = new Set(["pyproject.toml", "uv.lock", "services/runtime/desktop_entry.py",
+    "services/runtime/alembic.ini", "services/runtime/scripts/build_desktop_runtime.py",
+    "fixtures/projects/the-sunken-keep.v1.json", "fixtures/projects/the-sunken-keep.png"]);
   function sourceFiles(directory) {
     for (const entry of readdirSync(resolve(source, directory), { withFileTypes: true })) {
       const path = directory + "/" + entry.name;

@@ -145,6 +145,26 @@ describe("graph store", () => {
     expect(nextGraph.issues.some((issue) => issue.nodeId === node.id)).toBe(false);
   });
 
+  it("preserves omitted Event presets and removes cleared or inapplicable keys", () => {
+    const store = useGraphStore.getState();
+    const id = "node-mara-runs-blockade";
+    const data = () => useGraphStore.getState().getActiveGraph().nodes.find(n => n.id === id)!.data;
+    const draft = { kind: "Event" as const, title: "Blockade", summary: "", tags: [] };
+    const presets = {
+      encounter: { mode: "combat" as const, participants: ["node-hero"], outcomes: {} },
+      rollTable: { sides: 6, rows: [{ low: 1, high: 6, text: "Storm" }] },
+      trap: { resource: "hp", loss: 1, detect: { check: "notice" }, disarm: { check: "tools" } }
+    };
+    store.updateNode(id, { ...draft, ...presets });
+    store.updateNode(id, { ...draft, summary: "Updated" });
+    expect(data()).toMatchObject(presets);
+    store.updateNode(id, { ...draft, trap: undefined });
+    expect(data()).not.toHaveProperty("trap");
+    expect(data().encounter).toEqual(presets.encounter);
+    store.updateNode(id, { ...draft, ...presets, kind: "Lore" });
+    for (const key of Object.keys(presets)) expect(data()).not.toHaveProperty(key);
+  });
+
   it("preserves a frame kind while updating its editable fields", () => {
     const store = useGraphStore.getState();
 

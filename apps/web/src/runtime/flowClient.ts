@@ -124,7 +124,7 @@ export function createFlowRuntimeClient(transport: RuntimeTransport, projectRevi
       return getJson<NarrativeStateSnapshot>(`/narrative-state/projects/${encodeURIComponent(projectId)}`);
     },
     async editRuleBinding(projectId, command) {
-      return sendJson<{ bindings: import("../narrative-state/contracts").RuleBinding[] }>(
+      return sendJson<{ bindings: import("../narrative-state/contracts").RuleBinding[]; checks?: import("@something-to-tell/contracts/game-system").CheckBinding[] }>(
         "POST", `/narrative-state/projects/${encodeURIComponent(projectId)}/rules`, command);
     },
     async createNarrativeEffect(projectId: string, effect: NarrativeEffectDefinition): Promise<NarrativeEffectDefinition> {

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -12,6 +12,49 @@ const AURORA_FIXTURE = resolve(REPOSITORY_ROOT, "fixtures/projects/project-auror
 /** Imports Aurora through the schema loader and opens it through the public UI. */
 export async function openAuroraFixture(page: Page): Promise<FixtureRecord> {
   return importAndOpenFixture(page, AURORA_FIXTURE);
+}
+
+/** Exercise the real adventure with localized UI but unchanged English content. */
+export function openKeepFixture(page: Page, locale: "en" | "ru") {
+  const directory = `/tmp/stt-e2e-fixtures/${randomUUID()}`;
+  mkdirSync(directory, { recursive: true });
+  const base = resolve(REPOSITORY_ROOT, "fixtures/projects/the-sunken-keep");
+  const data = JSON.parse(readFileSync(base + ".v1.json", "utf8"));
+  data.manifest.settings.ui_locale = locale;
+  copyFileSync(base + ".png", directory + "/the-sunken-keep.png");
+  const path = directory + "/keep.json";
+  writeFileSync(path, JSON.stringify(data));
+  return importAndOpenFixture(page, path, directory);
+}
+
+/** Keep the bundled narrative sample untouched while exercising a deliberate tabletop route. */
+export function openCheckedFixture(page: Page, checked:false | 'route' | 'draft'=false) {
+  const directory = `/tmp/stt-e2e-fixtures/${randomUUID()}`;
+  mkdirSync(directory, { recursive: true });
+  const fixture = directory + "/tabletop.json";
+  const data = JSON.parse(readFileSync(AURORA_FIXTURE, "utf8"));
+  const file = resolve(REPOSITORY_ROOT, "services/runtime/stt_runtime/tabletop/presets/5e-2024.sttrules");
+  data.manifest.settings.project_mode = "tabletop";
+  data.project_metadata.stt_tabletop = {
+    version: 1, system: JSON.parse(readFileSync(file, "utf8")), language: "en", bilingual: false
+  };
+  data.flow_transitions.find((route:{id:string})=>route.id==="flow-transition-inspection-route").kind="optional";
+  if (checked==='route') data.project_metadata.narrative_rule_bindings={
+    version:1,bindings:[],checks:[{version:1,flow_id:"flow-main-story",owner_kind:"flow_transition",
+      owner_id:"flow-transition-inspection-route",actor_id:"node-hero",check_id:"check-persuasion",target:15,
+      success:{kind:"node",id:"node-route-consequence"},failure:{kind:"end"}}]
+  };
+  if (checked==='draft') {
+    const common={version:1,actor_id:"node-hero",check_id:"check-persuasion",target:15,failure:{kind:"end"}};
+    data.project_metadata.narrative_rule_bindings={version:1,bindings:[],checks:[
+      {...common,flow_id:"flow-main-story",owner_kind:"dialogue_option",context_node_id:"node-dock-dialogue",
+        owner_id:"answer-show-ledger",success:{kind:"element",id:"line-ilya-concedes"}},
+      {...common,flow_id:"flow-smuggler-route",owner_kind:"quest_branch",context_node_id:"node-smuggler-route",
+        owner_id:"branch-blockade-route",success:{kind:"route",id:"flow-transition-quest-blockade"}}
+    ]};
+  }
+  writeFileSync(fixture,JSON.stringify(data));
+  return importAndOpenFixture(page, fixture, directory);
 }
 
 /** Use a new gate fixture per test so manual sessions never share its lock. */
@@ -182,8 +225,8 @@ async function importAndOpenFixture(page: Page, fixture: string, preparedDirecto
   );
   // The previous catalog can still contain both Aurora and Gate during refresh.
   // Match the isolated path even when macOS resolves /tmp through /private.
-  await dialog.getByRole("button", { name: /Project Aurora/ }).filter({ hasText: destination }).click();
   const manifest = fixturePayload.manifest as FixtureRecord;
+  await dialog.getByRole("button", { name: String(manifest.name) }).filter({ hasText: destination }).click();
   await page.getByRole("heading", { name: String(manifest.name), exact: true }).waitFor();
   const loadedState = await stateResponse;
   if (!loadedState.ok()) throw new Error(`Narrative state fixture loading failed: ${loadedState.status()} ${await loadedState.text()}`);

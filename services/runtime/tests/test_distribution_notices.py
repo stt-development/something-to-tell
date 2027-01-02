@@ -473,7 +473,7 @@ def test_ubuntu_fallback_keeps_the_original_digest_and_trust_boundary(tmp_path, 
     if source == "other":
         url = "https://example.com/pool/package~1.tar.xz"
     mirror = ("https://github.com/stt-development/something-to-tell-dependency-sources/"
-              "releases/download/v0.2.0/SomethingToTellEngine-0.2.0-linux-SOURCE-package-1.tar.xz")
+              "releases/download/v0.3.0/SomethingToTellEngine-0.3.0-linux-SOURCE-package-1.tar.xz")
     monkeypatch.setattr(notices, "__file__", str(tmp_path / "tools/distribution_notices.py"))
     review = tmp_path / "third_party/distribution-review.json"
     review.parent.mkdir()

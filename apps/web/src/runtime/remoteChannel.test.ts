@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { assertRemoteStorageHead, type RemoteStorageHeadV1 } from "@something-to-tell/contracts/remote-storage";
+import { createCampaignClient } from "./campaignClient";
 import { createRuntimeTransport } from "./transport";
 
 const head: RemoteStorageHeadV1 = {
@@ -9,6 +10,34 @@ const head: RemoteStorageHeadV1 = {
 };
 
 describe("remote guarded transport", () => {
+  it("keeps GM retries outside authoring receipts and dirty tracking", async () => {
+    const onMutation = vi.fn();
+    const writes: string[] = [];
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-Project-Session-Id")).toBe("project-session");
+      expect(headers.has("X-Remote-Command-Id")).toBe(false);
+      if (init?.method === "POST") {
+        writes.push(String(init.body));
+        if (writes.length === 1) throw new TypeError("response lost");
+        return Response.json({id:"run"});
+      }
+      if (url.endsWith("/art?asset_id=chapel")) return new Response("png", {headers:{"Content-Type":"image/png"}});
+      return Response.json({revision:2});
+    });
+    const api = createCampaignClient(createRuntimeTransport({fetcher, onMutation,
+      projectSessionId:"project-session", remoteStorage:head}));
+    const attempt = () => api.campaignCommand({path:"/run/decisions",data:{
+      expected_revision:1,session_id:"meeting",kind:"transition",owner_id:"cross"
+    }},"original-id");
+    await expect(attempt()).rejects.toThrow();
+    await expect(attempt()).resolves.toMatchObject({revision:2});
+    expect(writes).toEqual([writes[0],writes[0]]);
+    expect(JSON.parse(writes[0]!)).toMatchObject({command_id:"original-id",session_id:"meeting"});
+    expect((await api.campaignArt("run","chapel",new AbortController().signal)).size).toBe(3);
+    expect(onMutation).not.toHaveBeenCalled();
+  });
+
   it("serializes writes using exact decimal heads and unique command identities", async () => {
     const observed: Headers[] = [];
     const fetcher = vi.fn(async (_: string, init?: RequestInit) => {

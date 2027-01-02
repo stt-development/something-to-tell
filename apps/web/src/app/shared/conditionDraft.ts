@@ -16,7 +16,7 @@ export function pathsFor(rule: EditableCondition): string[] {
   return rule.kind === "operand" ? [rule.path] : rule.children.flatMap(pathsFor);
 }
 
-export function suggestOperands(nodes: Node<NarrativeNodeData>[]) {
+export function suggestOperands(nodes: Node<NarrativeNodeData>[], tabletop = false) {
   const values = new Map<string, string>();
   for (const node of nodes) {
     const { data } = node;
@@ -27,6 +27,7 @@ export function suggestOperands(nodes: Node<NarrativeNodeData>[]) {
       values.set("inventory." + id, data.title);
       values.set("items." + id + ".holder.kind", data.title);
       values.set("items." + id + ".holder.node_id", data.title);
+      if (tabletop) values.set("items." + id + ".holder.equipped_by", data.title);
     }
     if (data.kind === "Dialogue") values.set("dialogue." + id + ".choices", data.title);
     if (data.kind === "Quest") values.set("quests." + id + ".status", data.title);
@@ -66,7 +67,9 @@ export function temporaryState(values: Map<string, string>): PlaybackState {
       const node = values.get("items." + id + ".holder.node_id");
       if (kind === "player" || kind === "party" || kind === "unowned") state.item_holders[id] = { holder_version: 1, kind };
       else if (node && (kind === "character" || kind === "location" || kind === "faction")) {
-        state.item_holders[id] = { holder_version: 1, kind, node_id: node };
+        state.item_holders[id] = kind === "character" && values.get("items." + id + ".holder.equipped_by") === node
+          ? { holder_version: 1, kind, node_id: node, equipped: true }
+          : { holder_version: 1, kind, node_id: node };
       }
     }
   }

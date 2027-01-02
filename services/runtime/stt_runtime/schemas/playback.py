@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
+from .playback_checks import CheckOffer, CheckReport
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .dialogue import DialogueChoiceElement, DialogueDocument
@@ -8,6 +9,9 @@ from .composable_story_flow import ComposableFlowGraph, FlowExitBinding
 from .quest import QuestDocument
 from .narrative_state import StateHolderRef, TransferItemPayload
 from .story_flow import FlowTransitionKind, StoryFlowSnapshot
+
+if TYPE_CHECKING:
+    from .project_document import ProjectFlowInitialStateRecord
 
 PlaybackSessionStatus = Literal["ready", "active", "blocked", "ended"]
 PlaybackConditionStatus = Literal["true", "false", "invalid"]
@@ -277,6 +281,14 @@ class PlaybackState(BaseModel):
     visited_node_ids: list[str] = Field(default_factory=list)
     applied_effect_ids: list[str] = Field(default_factory=list)
 
+    @classmethod
+    def from_initial(cls, state: "ProjectFlowInitialStateRecord") -> "PlaybackState":
+        """Seed a private state without sharing mutable custody records with the template."""
+        holders = {row.item_node_id: row.holder.model_copy(deep=True) for row in state.item_custody}
+        return cls(flags=dict(state.flags), item_holders=holders, quest_states=dict(state.quest_statuses),
+                   inventory_node_ids=sorted(key for key, holder in holders.items()
+                                             if holder.kind in {"party", "player"}))
+
     @model_validator(mode="after")
     def validate_unique_history(self) -> "PlaybackState":
         for values, label in (
@@ -290,6 +302,8 @@ class PlaybackState(BaseModel):
             raise ValueError("playback dialogue choice ids must be unique per dialogue")
         if any(not item_id.strip() for item_id in self.item_holders):
             raise ValueError("playback Item holder ids cannot be empty")
+        if any(holder.equipped and key in self.inventory_node_ids for key, holder in self.item_holders.items()):
+            raise ValueError("Equipped items cannot also be in the party inventory")
         return self
 
 
@@ -349,6 +363,7 @@ class PlaybackChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     choice_version: Literal[1] = 1
+    fallback_ready: bool = Field(default=False, exclude=True)
     transition_id: str = Field(min_length=1)
     source_node_id: str = Field(min_length=1)
     target_node_id: str = Field(min_length=1)
@@ -358,6 +373,7 @@ class PlaybackChoice(BaseModel):
     priority: int = Field(ge=0)
     is_default: bool = False
     eligible: bool
+    check: CheckOffer | None = Field(default=None, exclude_if=lambda value: value is None)
     disabled_reason: str | None = None
     condition_result: PlaybackConditionResult | None = None
     effect_ids: list[str] = Field(default_factory=list)
@@ -401,6 +417,7 @@ class PlaybackDialogueOption(BaseModel):
     text: str = Field(min_length=1)
     condition: str = ""
     eligible: bool
+    check: CheckOffer | None = Field(default=None, exclude_if=lambda value: value is None)
     disabled_reason: str | None = None
     condition_result: PlaybackConditionResult | None = None
 
@@ -427,6 +444,7 @@ class PlaybackDialoguePath(BaseModel):
     path_version: Literal[1] = 1
     dialogue_node_id: str = Field(min_length=1)
     option_ids: list[str] = Field(default_factory=list)
+    continuations: dict[int, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class PlaybackQuestBranch(BaseModel):
@@ -437,6 +455,7 @@ class PlaybackQuestBranch(BaseModel):
     target_stage_id: str | None
     condition_result: PlaybackConditionResult | None
     eligible: bool
+    check: CheckOffer | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PlaybackStep(BaseModel):
@@ -506,6 +525,7 @@ class PlaybackTraceEntry(BaseModel):
     node_id: str = Field(min_length=1)
     transition_id: str | None = Field(default=None, min_length=1)
     dialogue_option_id: str | None = Field(default=None, min_length=1)
+    check_result: CheckReport | None = Field(default=None, exclude_if=lambda value: value is None)
     quest_stage_before: str | None = None
     quest_branch_id: str | None = None
     dialogue_path_before: PlaybackDialoguePath | None = None
@@ -678,6 +698,7 @@ class PlaybackSession(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    pending_check: CheckReport | None = Field(default=None, exclude_if=lambda value: value is None)
     session_version: Literal[1] = 1
     id: str = Field(min_length=1)
     project_id: str = Field(min_length=1)

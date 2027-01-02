@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .narrative_rules import RULE_KEY, read_rule
+from .game_system import ActorEdit, validate_tabletop_metadata
 
 
 class EntityResponse(BaseModel):
@@ -47,8 +48,15 @@ class NodeCreate(BaseModel):
         read_rule(self.project_id, self.type, self.metadata)
         return self
 
+    @model_validator(mode="after")
+    def validate_equipment(self) -> "NodeCreate":
+        validate_tabletop_metadata(self.type, self.metadata)
+        return self
+
 
 class NodeUpdate(NodeCreate):
+    actor: ActorEdit | None = None
+
     @model_validator(mode="after")
     def validate_rule(self) -> "NodeUpdate":
         # Explicit null is a removal request, never a persistable definition.

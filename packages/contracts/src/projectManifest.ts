@@ -87,6 +87,8 @@ export interface ImpactResolverSettings {
 }
 
 export interface ProjectSettings {
+  /** Absent in older projects. Selecting tabletop does not assign a ruleset. */
+  project_mode?: "narrative" | "tabletop";
   ui_locale: ProjectLocale;
   content_locale: ProjectLocale;
   autosave: AutosaveSettings;
@@ -329,4 +331,7 @@ export function assertPortableProjectSettings(value: unknown): asserts value is 
     throw new Error("Project settings must contain style_system");
   }
   assertStyleSystemSettings(value.style_system);
+  if ("project_mode" in value && value.project_mode !== "narrative" && value.project_mode !== "tabletop") {
+    throw new Error("Unsupported project mode");
+  }
 }

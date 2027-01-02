@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from .tabletop.library import TemplateLibrary
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -79,6 +80,7 @@ def create_app(settings: RuntimeSettings | None = None, *, desktop_token: str | 
                            allowed_origins=runtime_settings.allowed_origins)
     # Playback sessions are diagnostic process state and never enter SQLite.
     app.state.playback_sessions = PlaybackSessionService()
+    app.state.game_library = TemplateLibrary(runtime_settings.game_library_file)
     # Review plans and backup acknowledgements are process-local, never project data.
     app.state.schema_plans = SchemaPlanRegistry()
     # Credentials remain in this runtime-owned registry and never enter API
@@ -130,6 +132,7 @@ def create_app(settings: RuntimeSettings | None = None, *, desktop_token: str | 
 
     app.state.project_sessions = ProjectSessionRegistry(
         app.state.storage_profiles,
+        game_library=app.state.game_library,
         on_authoring_committed=invalidate_authoring,
         on_session_closed=clear_session_runs,
     )

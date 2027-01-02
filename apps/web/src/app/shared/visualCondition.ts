@@ -34,6 +34,7 @@ export function visualParts(rule:Operand): {kind:Kind; id:string; check:Check} |
     }
     if(rule.operator!=="==")return null;
     if(rule.path==="items."+id+".holder.node_id")return {kind,id,check:`holder:node:${value}`};
+    if(rule.path==="items."+id+".holder.equipped_by" && value)return {kind,id,check:`holder:equipped:${value}`};
     if(rule.path==="items."+id+".holder.kind" && ["player","party","unowned"].includes(value)){
       return {kind,id,check:`holder:${value}`};
     }
@@ -55,6 +56,8 @@ export function visualRule(kind:Kind,id:string,check:Check=kind==="quests"?"acti
     literal:JSON.stringify(check.startsWith("reply:")?check.slice(6):"")};
   if(kind==="items"){
     const value=check.startsWith("holder:")?check.slice(7):"node:";
+    if(value.startsWith("equipped:"))return {kind:"operand",path:"items."+id+".holder.equipped_by",
+      operator:"==",literal:JSON.stringify(value.slice(9))};
     const node=value.startsWith("node:");
     return {kind:"operand",path:"items."+id+".holder."+(node?"node_id":"kind"),
       operator:"==",literal:JSON.stringify(node?value.slice(5):value)};

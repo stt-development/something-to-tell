@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from ..schemas.narrative_rules import RULE_KEY, ConditionRule, ConsequenceRule, read_rule
 
+from ..schemas.check_binding import CheckBinding, validate_check
 from ..schemas.rule_bindings import BINDINGS_KEY, RuleBinding, RuleBindings
 from .errors import ProjectSessionError
 
@@ -56,17 +57,43 @@ def edit_rule_binding(registry, session_id: str, *, project_id: str, revision: i
                 uses.append(RuleBinding.model_validate({**binding.model_dump(), "local_rule": replacement}))
         else:
             uses.append(binding)
-        result = RuleBindings(version=1, bindings=sorted(uses, key=lambda use: use.id))
-        document.validate_rule_bindings(result)
-        project = uow.projects.get(project_id)
-        metadata = dict(project.metadata)
-        if result.bindings:
-            metadata[BINDINGS_KEY] = result.model_dump(mode="json", exclude_none=True)
-        else:
-            metadata.pop(BINDINGS_KEY, None)
-        uow.projects.update(replace(project, metadata=metadata))
-        uow.commit()
-        return result
+        result = RuleBindings(version=1, checks=current.checks, bindings=sorted(uses, key=lambda use: use.id))
+        return _store_bindings(document, result, uow, project_id)
+
+
+def _store_bindings(document, result, uow, project_id):
+    """Both authoring paths replace only their own rows within the reserved envelope."""
+    document.validate_rule_bindings(result)
+    project = uow.projects.get(project_id)
+    metadata = dict(project.metadata)
+    if result.bindings or result.checks:
+        metadata[BINDINGS_KEY] = result.model_dump(mode="json", exclude_none=True)
+    else:
+        metadata.pop(BINDINGS_KEY, None)
+    uow.projects.update(replace(project, metadata=metadata))
+    uow.commit()
+    return result
+
+
+def edit_check(registry, session_id, *, project_id, revision, binding: CheckBinding, remove: bool):
+    """Replace one scoped check in a single undo step, preserving both narrative slots."""
+    with registry.authoring_unit_of_work(
+        session_id, command_kind="unlink_rule" if remove else "bind_rule",
+        label_key="history.command.unlinkRule" if remove else "history.command.bindRule",
+        expected_history_revision=revision,
+    ) as uow:
+        document = registry._load_document(registry._require_session(session_id))
+        if document.manifest.project_id != project_id:
+            raise ProjectSessionError("rule_project_mismatch")
+        result = RuleBindings.read(document.project_metadata)
+        if remove and binding not in result.checks:
+            raise ProjectSessionError("rule_binding_missing")
+        result.checks = [row for row in result.checks if row.slot != binding.slot]
+        if not remove:
+            validate_check(document, binding)
+            result.checks.append(binding)
+            result.checks.sort(key=lambda row: row.slot)
+        return _store_bindings(document, result, uow, project_id)
 
 
 def edit_shared_rule(registry, session_id, *, project_id, revision, binding, replacement):

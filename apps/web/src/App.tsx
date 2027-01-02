@@ -1,5 +1,7 @@
+import { RouteChecks } from "./app/game-system/CheckSummary";
 import { ruleAuthoring } from "./app/shared/ruleAuthoring";
 import { RuleAtStep, RuleAuthoringSource } from "./app/shared/RuleAtStep";
+import { TabletopMode } from "./narrative-state/TabletopMode";
 import { OwnerImage, WorkspaceImages } from "./app/images/WorkspaceImages";
 import { PlaybackImages, transferredItem } from "./app/images/PlaybackImages";
 import type {
@@ -297,6 +299,11 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     const edit = runtimePersistence.editRuleBinding;
     if (!activeSessionId || !projectHistory || !edit || narrativeStateSnapshot?.project_id !== activeProjectId) return null;
     return ruleAuthoring({ project: activeProjectId, revision: projectHistory.history_revision, nodes,
+      tabletop: activeProject?.tabletop, checks: narrativeStateSnapshot.check_bindings,
+      publishChecks(check_bindings) {
+        if (useGraphStore.getState().activeSessionId !== activeSessionId) return;
+        setNarrativeStateSnapshot(current => current && { ...current, check_bindings });
+      },
       bindings: narrativeStateSnapshot.rule_bindings ?? [], flows: projectStoryFlows, edit,
       publish(bindings, shared) {
         if (useGraphStore.getState().activeSessionId !== activeSessionId) return;
@@ -311,7 +318,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
         });
       }
     });
-  }, [activeProjectId,activeSessionId,narrativeStateSnapshot,nodes,projectHistory,projectStoryFlows,runtimePersistence,setNarrativeStateSnapshot]);
+  }, [activeProject?.tabletop,activeProjectId,activeSessionId,narrativeStateSnapshot,nodes,projectHistory,projectStoryFlows,runtimePersistence,setNarrativeStateSnapshot]);
   const fitViewCanvas = useCanvasFitView(NODE_DOM_VIRTUALIZATION_ENABLED && workspaceMode === "relationships");
   useEffect(() => setSelectedTemporalOwner(null), [activeProjectId, workspaceMode]);
   useEffect(() => {
@@ -1463,7 +1470,9 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
   async function saveProjectSettings(
     name: string,
     description: string,
-    settings: ProjectSettings
+    settings: ProjectSettings,
+    tabletop?: import("@something-to-tell/contracts/game-system").ProjectTabletop,
+    migration?: import("@something-to-tell/contracts/game-system").RulesApproval
   ): Promise<void> {
     if (!activeSessionId) throw new Error("No active project session");
     const accepted = await loadRuntimeSnapshot(async () => projectSessionToGraphSnapshot(
@@ -1471,6 +1480,8 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
         name,
         description,
         settings,
+        tabletop,
+        migration,
         expected_history_revision: projectHistory?.history_revision ?? 0
       })
     ));
@@ -1591,7 +1602,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     const configured = await enterProjectSession({ loadSnapshot: loadRuntimeSnapshot,
       acquire: async ({ retain, isCurrent }) => {
         const created = retain(await runtimePersistence.createProjectSession({ description: draft.description, name: draft.name,
-          path: projectFolder(parentDirectory, draft.name), settings: draft.settings }));
+          path: projectFolder(parentDirectory, draft.name), settings: draft.settings, tabletop: draft.tabletop }));
         if (!isCurrent()) return created;
         const stored = retain(await configureNewProjectStorage(runtimePersistence, created, storageProfile));
         if (!isCurrent()) return stored;
@@ -1684,7 +1695,7 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     );
   }
 
-  return <RuleAuthoringSource.Provider value={rules}>{sessionLifecycle}<AppWorkspaceView {...{
+  return <TabletopMode.Provider value={!!activeProject.tabletop}><RuleAuthoringSource.Provider value={rules}><RouteChecks.Provider value={rules?.routeChecks}>{sessionLifecycle}<AppWorkspaceView {...{
     acceptProgressionMigration, activeProject, activeProjectId, activeProjectManifest, activeProjectSession, activeSessionId,
     activeStoryFlow, addFactionMember, addFrameAt, addLinkedInstance, addNodeAt, alternatePanGestureRef, applyStyleRewriteApproval,
     analysisHeaderButtonRef, analyzeScene, archiveStoryFlow, beginFlowConnection, boundarySceneId, cancelCanonCheck,
@@ -1730,5 +1741,5 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     totalNodeCount, undoButtonRef, updateDialogueDocument, updateEdge, updateNode, updateQuestDocument,
     updateStoryTransition, updateWorkspacePreference, verifyApprovedImpactResolution, verifyApprovedImpactResolutionCanon, visibleNodes, visibleStoryFlows,
     workspaceMode, sceneTextImportEnabled
-  }} /></RuleAuthoringSource.Provider>;
+  }} /></RouteChecks.Provider></RuleAuthoringSource.Provider></TabletopMode.Provider>;
 }

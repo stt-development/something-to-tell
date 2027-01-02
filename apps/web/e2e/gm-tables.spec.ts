@@ -1,0 +1,56 @@
+import { openKeepFixture } from "./projectFixture";
+import { expect, test } from "./temporaryProject";
+
+test("author a reusable die table and resolve a trap once on its Event", async ({page}) => {
+  await openKeepFixture(page,"en");
+  const button = (name:string) => page.getByRole("button",{name,exact:true});
+  await button("Event: The Lowered Bridge").click();
+  await page.getByTestId("rf__node-bridge").locator(".narrative-node-title").dblclick();
+  const editor = page.getByRole("heading",{name:"Edit node",exact:true}).locator("../..");
+  await editor.getByRole("checkbox",{name:"Roll table"}).check();
+  await editor.getByLabel("Result 1").fill("Quiet");
+  await editor.getByLabel("Result 2").fill("Storm");
+  await editor.getByLabel("From 2").fill("3");
+  const save = editor.getByRole("button",{name:"Save",exact:true});
+  await expect(save).toBeDisabled();
+  await editor.getByLabel("From 2").fill("4");
+  await editor.getByRole("checkbox",{name:"Trap",exact:true}).check();
+  await editor.getByLabel("Loss",{exact:true}).fill("4");
+  const updated = page.waitForResponse(r=>r.url().endsWith("/nodes/bridge") && r.request().method()==="PUT");
+  await save.click();
+  expect((await updated).ok()).toBe(true);
+  const saved = page.waitForResponse(r=>r.url().endsWith("/save"));
+  await button("Save project").click();
+  expect((await saved).ok()).toBe(true);
+  await button("GM mode").click();
+  const modal = page.locator("dialog.gm");
+  await modal.getByLabel("Party name").fill("Scouts");
+  await modal.getByRole("checkbox",{name:/Lyra/}).check();
+  await button("Start session").click();
+  const table = modal.locator("details").filter({hasText:"Roll table"});
+  await table.locator("summary").click();
+  await table.getByRole("combobox").selectOption("bridge");
+  await table.getByLabel("Manual").check();
+  await table.getByLabel("Face 1").fill("4");
+  await table.getByRole("button",{name:"Roll",exact:true}).click();
+  await expect(table).toContainText("Storm");
+  await button("Improvise").click();
+  await button("Jump").click();
+  const panel = modal.locator(".gm-improv");
+  await panel.getByRole("combobox").selectOption("bridge");
+  await panel.getByRole("textbox").fill("Secret stairs");
+  await panel.getByRole("button",{name:/Preview/}).click();
+  await button("Confirm").click();
+  const trap = modal.getByRole("region",{name:"Trap"});
+  for (const [label,face] of [["Detect","20"],["Disarm","1"]] as const) {
+    await expect(trap.getByRole("button",{name:label})).toBeEnabled();
+    await trap.getByLabel("Manual").check();
+    await trap.getByLabel("Face 1").fill(face);
+    await button(label).click();
+  }
+  await expect(trap).toContainText("10 → 6");
+  await modal.getByRole("button",{name:/Undo party/}).click();
+  await expect(button("Disarm")).toBeEnabled();
+  await modal.getByRole("button",{name:/Redo party/}).click();
+  await expect(trap).toContainText("10 → 6");
+});

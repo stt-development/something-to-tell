@@ -7,11 +7,13 @@ def test_runtime_routers_are_separated_by_resource_tag() -> None:
     assert tags == {
         "analysis",
         "agent-memory",
+        "campaigns",
         "canon-checks",
         "canon-providers",
         "compositions",
         "dialogues",
         "dialogue-transitions",
+        "game-systems",
         "health",
         "images",
         "impact-analysis",

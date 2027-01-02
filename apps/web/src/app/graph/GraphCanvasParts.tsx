@@ -1,3 +1,5 @@
+import { RouteChecks } from "../game-system/CheckSummary";
+import { useContext } from "react";
 import { TransitionCondition } from "../shared/ConditionField";
 import {
 BaseEdge,
@@ -17,6 +19,7 @@ ArrowRight,
 ArrowUp,
 BookOpen,
 CircleHelp,
+Dices,
 GitBranch,
 Hand,
 LocateFixed,
@@ -272,6 +275,8 @@ export function StoryFlowEdge({
         targetY
       });
   const transition = data?.flowTransition;
+  const checks = useContext(RouteChecks);
+  const check = transition && checks?.get(transition.transitionId);
   const invocation = data?.flowInvocation;
   const labelOffset = data?.flowRouteLabelOffset ?? 0;
   const shiftedLabel = shiftedFlowLabelPosition(
@@ -296,13 +301,15 @@ export function StoryFlowEdge({
       {data?.impactHighlight ? <ImpactEdgeHoverPath highlight={data.impactHighlight} path={path} /> : null}
       <EdgeLabelRenderer>
         <div
-          aria-label={accessible}
+          aria-label={check ? accessible + ": " + check : accessible}
           data-narrative-edge-label={id}
           className={`story-flow-edge-label ${invocation ? `story-flow-invocation${invocation.invalid ? " story-flow-invocation-invalid" : ""}` : `story-flow-edge-${transition?.kind ?? "next"}`}`}
           style={{ transform: `translate(-50%, -50%) translate(${shiftedLabel.x}px, ${shiftedLabel.y + labelOffset}px)` }}
           title={accessible}
         >
-          {invocation ? <ArrowRight size={12} aria-hidden="true" /> : <GitBranch size={12} aria-hidden="true" />}
+          {invocation ? <ArrowRight size={12} aria-hidden="true" /> : check ? (
+            <span className="pointer-events-auto shrink-0" title={check}><Dices size={13} aria-hidden="true"/></span>
+          ) : <GitBranch size={12} aria-hidden="true" />}
           <span>{label}</span>
           {transition?.isDefault || invocation?.isDefault ? <small>{tr("common.default")}</small> : null}
           {invocation?.invalid ? <small>{tr("flow.draft")}</small> : null}

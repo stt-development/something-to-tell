@@ -1,5 +1,6 @@
 from typing import Any, Literal
 
+from .playback_checks import RollInput
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .playback import (
@@ -48,6 +49,7 @@ class PlaybackRevisionCommand(BaseModel):
 
 
 class PlaybackChooseCommand(PlaybackRevisionCommand):
+    check: RollInput | None = None
     transition_id: str | None = Field(default=None, min_length=1)
     dialogue_option_id: str | None = Field(default=None, min_length=1)
     quest_branch_id: str | None = Field(default=None, min_length=1)

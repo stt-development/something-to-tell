@@ -229,6 +229,10 @@ class ProjectSettings(BaseModel):
     def reject_embedded_secrets(cls, value: Any) -> Any:
         # Settings also arrive through the update API without a manifest wrapper.
         _reject_secret_keys(value)
+        # Optional extension: avoid adding a default field to old serialized manifests.
+        if isinstance(value, dict) and "project_mode" in value:
+            if value["project_mode"] not in ("narrative", "tabletop"):
+                raise ValueError("unsupported project mode")
         return _project_canon_compatibility(value)
 
     @model_validator(mode="after")

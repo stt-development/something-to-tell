@@ -22,6 +22,8 @@ from services.runtime.stt_runtime.schemas.playback import (
     ReviewedPlaybackEffectAdapter,
 )
 from services.runtime.stt_runtime.schemas.narrative_state import StateHolderRef
+from services.runtime.stt_runtime.playback.condition_evaluator import evaluate_playback_condition
+from services.runtime.stt_runtime.schemas.playback import PlaybackCondition
 from services.runtime.stt_runtime.schemas.quest import QuestDocument
 from services.runtime.stt_runtime.schemas.story_flow import (
     FlowTransition,
@@ -62,6 +64,7 @@ def _definition(
 ) -> PlaybackDefinition:
     node_ids = [
         ("character-mara", "Character"),
+        ("character-torren", "Character"),
         ("dialogue-gate", "Dialogue"),
         ("item-citadel-key", "Item"),
         ("quest-citadel", "Quest"),
@@ -260,6 +263,41 @@ def test_transfer_batch_applies_ordered_custody_and_inventory_compatibility() ->
         kind="character", node_id="character-mara"
     )
     assert result.state_after.inventory_node_ids == []
+
+
+def test_signet_equipment_tracks_only_current_custody():
+    item = "item-citadel-key"
+    actor = dict(kind="character", node_id="character-mara")
+    equipped = dict(actor, equipped=True)
+    def transfer(key, source, target):
+        return _effect(key, "transfer_item", dict(item_node_id=item, from_holder=source, to_holder=target))
+
+    wear = transfer("wear", actor, equipped)
+    give = transfer("give", equipped, dict(kind="party"))
+    recipient = dict(kind="character", node_id="character-torren")
+    handoff = transfer("handoff", equipped, recipient)
+    definition = _definition([wear, give, handoff])
+    state = PlaybackState(item_holders={item: StateHolderRef(**actor)})
+    guard = PlaybackCondition(expression=f'items.{item}.holder.equipped_by == "character-mara"')
+    assert evaluate_playback_condition(guard, PlaybackState()).value is False
+    assert evaluate_playback_condition(guard, state).value is False
+    assert not apply_playback_effects(definition, state, ["give"]).success
+    worn = apply_playback_effects(definition, state, ["wear"])
+    assert worn.success and evaluate_playback_condition(guard, worn.state_after).value is True
+    handed = apply_playback_effects(definition, worn.state_after, ["handoff"])
+    assert handed.success and evaluate_playback_condition(guard, handed.state_after).value is False
+    assert handed.state_after.item_holders[item] == StateHolderRef(**recipient)
+    assert not apply_playback_effects(definition, handed.state_after, ["give"]).success
+    # An alternative branch receives the same item in shared storage instead.
+    given = apply_playback_effects(definition, worn.state_after, ["give"])
+    assert given.success and given.state_after.inventory_node_ids == [item]
+    assert evaluate_playback_condition(guard, given.state_after).value is False
+    assert "equipped" not in given.state_after.item_holders[item].model_dump()
+    with pytest.raises(ValidationError):
+        PlaybackState(item_holders={item: equipped}, inventory_node_ids=[item])
+    for kind in ["player", "party", "location", "faction", "unowned"]:
+        with pytest.raises(ValidationError):
+            StateHolderRef(kind=kind, equipped=True, node_id="place" if kind in {"location", "faction"} else None)
 
 
 def test_stale_transfer_rejects_the_complete_batch_with_linked_diagnostic() -> None:

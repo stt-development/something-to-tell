@@ -41,11 +41,14 @@ def _probe_error_types(error: Exception) -> list[str]:
 
 async def self_check(progress: Callable[[str], None] | None = None) -> dict:
     """Exercise real package imports/migrations and Save without a socket or user data."""
+    from services.runtime.stt_runtime.tabletop.exchange import builtin_profiles
+
     mark = progress or (lambda stage: None)
     mark("temporary_directory")
     with TemporaryDirectory(prefix="stt-frozen-check-") as temporary:
         root = Path(temporary)
         mark("create_app")
+        builtin_profiles()  # Detect missing or invalid bundled rules before distribution.
         app = create_app(RuntimeSettings(
             _env_file=None, docs_enabled=False,
             storage_profiles_file=root / "storage.json",

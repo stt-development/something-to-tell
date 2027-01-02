@@ -62,6 +62,52 @@ def clean_postgresql_schema(monkeypatch):
         yield
 
 
+def test_tabletop_assignment_across_authorities(tmp_path):
+    """Keep authoring rules through migration, remote edits and portable Save As."""
+    from services.runtime.tests.test_project_tabletop import sample
+
+    settings = RuntimeSettings(storage_profiles_file=_profile_file(tmp_path))
+    with TestClient(create_app(settings)) as client:
+        opened = client.post("/api/project-sessions/create", json={
+            "path": str(tmp_path / "Rules.narrative"), "name": "Rules",
+            "settings": {"project_mode": "tabletop"},
+            "tabletop": sample().model_dump(mode="json", exclude_unset=True),
+        }).json()
+        sid = opened["session"]["session_id"]
+        url = f"/api/project-sessions/{sid}"
+
+        def migrate(project, target, profile):
+            result = client.post("/api/storage-migrations", json={
+                "session_id": sid, "expected_revision": project["session"]["saved_revision"],
+                "target_mode": target, "target_profile_id": profile})
+            assert result.status_code == 200, result.text
+            assert result.json()["project"]["document"]["project_metadata"] == project["document"]["project_metadata"]
+            return result.json()["project"]["document"]
+
+        remote = migrate(opened, "postgresql", "docker-postgres")
+        original = remote["project_metadata"]["stt_tabletop"]
+        draft = {**original, "language": "ru"}
+        review = client.post(url + "/rules-preview", json={"draft": draft})
+        assert review.status_code == 200 and review.json()["fingerprint"]
+        response = client.put(url + "/settings", json={
+            "name": "Rules", "description": "", "settings": remote["manifest"]["settings"],
+            "tabletop": draft, "expected_history_revision": 0,
+            "migration": {"fingerprint": review.json()["fingerprint"]},
+        })
+        assert response.status_code == 200, response.text
+        revision = response.json()["session"]["saved_revision"]
+        saved = client.post(url + "/save", json={"expected_revision": revision, "reason": "manual"}).json()
+        updated = saved["document"]["project_metadata"]["stt_tabletop"]
+        assert updated["system"]["parent_revision_id"] == original["system"]["revision_id"]
+        copy = tmp_path / "Portable.narrative"
+        result = client.post(url + "/save-as", json={"path": str(copy), "identity": "regenerate",
+            "expected_revision": saved["session"]["saved_revision"], "replace_existing": False})
+        assert result.status_code == 200, result.text
+        migrate(saved, "local_sqlite", None)
+        reopened = client.post("/api/project-sessions/open", json={"path": str(copy)}).json()
+        assert reopened["document"]["project_metadata"]["stt_tabletop"] == updated
+
+
 def test_postgresql_profile_migration_restart_and_return_to_local(
     tmp_path: Path,
 ) -> None:

@@ -70,6 +70,7 @@ def is_supported_playback_state_path(path: str) -> bool:
         return len(parts) == 4 and parts[2] == "holder" and parts[3] in {
             "kind",
             "node_id",
+            "equipped_by",
         }
     if parts[0] == "quests":
         return len(parts) == 3 and parts[2] == "status"

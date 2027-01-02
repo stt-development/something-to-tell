@@ -5,6 +5,8 @@ import type {
 ProjectCatalogEntry
 } from "@something-to-tell/contracts/project-session";
 import {
+BookOpen,
+Dice5,
 FolderOpen,
 Plus,
 RotateCcw
@@ -32,6 +34,7 @@ type ProjectDraft
 
 
 import { ProjectSettingsFields,StorageProfileDialog } from "../settings/ProjectSettingsDialogs";
+import { ProjectModeFields } from "../game-system/ProjectModeFields";
 import { emptyStyleProfileDraft, StyleProfileFields, type StyleProfileDraft } from "../settings/StyleProfileManager";
 import { DialogShell,LabeledInput } from "../shared/DialogShell";
 import { DEFAULT_WORKSPACE,projectFolder,type StorageProfileDraft } from "../workspaceShared";
@@ -127,6 +130,8 @@ export function ProjectStartScreen() {
   const [createStyle, setCreateStyle] = useState<StyleProfileDraft | null>(null);
   const [openDirectory, setOpenDirectory] = useState(DEFAULT_WORKSPACE);
   const [catalogProjects, setCatalogProjects] = useState<ProjectCatalogEntry[]>([]);
+  // Browsing another folder must not redirect shortcuts to unrelated projects.
+  const [examples, setExamples] = useState<ProjectCatalogEntry[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [schemaPath, setSchemaPath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -140,6 +145,9 @@ export function ProjectStartScreen() {
       setOpenDirectory(catalog.directory);
       setCatalogProjects(catalog.projects);
       if (!directory) {
+        const gate = catalog.projects.find(p => p.project_id.startsWith("gate-") && p.name === "Project Aurora · Gate");
+        const keep = catalog.projects.find(p => p.project_id === "the-sunken-keep" && p.name === "The Sunken Keep");
+        setExamples([gate, keep].filter((p): p is ProjectCatalogEntry => Boolean(p)));
         setCreateDraft((draft) => ({
           ...draft,
           path: draft.path === DEFAULT_WORKSPACE ? catalog.directory : draft.path
@@ -192,7 +200,8 @@ export function ProjectStartScreen() {
       const response = await enterWorkspace(async ({ retain, isCurrent }) => {
         created = retain(await client.createProjectSession({
           description: createDraft.description.trim(), name: createDraft.name.trim(),
-          path: projectFolder(parentDirectory, createDraft.name), settings: createDraft.settings
+          path: projectFolder(parentDirectory, createDraft.name), settings: createDraft.settings,
+          tabletop: createDraft.settings.project_mode === "tabletop" ? createDraft.tabletop : undefined
         }));
         if (!isCurrent()) return created;
         const stored = retain(await configureNewProjectStorage(client, created, createStorageProfile));
@@ -253,15 +262,16 @@ export function ProjectStartScreen() {
           </select>
         </label>
       </header>
-      <section className="clean-start-stage flex flex-1 items-center justify-center overflow-hidden px-6">
+      <section className="clean-start-stage flex min-h-0 flex-1 items-center justify-center overflow-hidden px-6">
         <DecorativeGraphBackground />
-        <div className="clean-start-content w-full max-w-xl" data-testid="empty-project-start">
+        <div className="clean-start-content max-h-full w-full max-w-xl overflow-y-auto p-2" data-testid="empty-project-start">
           <h2 className="text-2xl font-semibold">{tr("projects.title")}</h2>
           <p className="mt-2 text-sm text-slate-600">{tr("projects.intro")}</p>
           <div className="mt-7 grid grid-cols-2 gap-3">
             <button
               autoFocus
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-slate-900 px-2 py-3 text-sm font-semibold sm:px-5 text-white"
+              disabled={busy}
               onClick={() => { setError(null); setDialog("create"); }}
               type="button"
             >
@@ -270,6 +280,7 @@ export function ProjectStartScreen() {
             </button>
             <button
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-2 py-3 text-sm font-semibold sm:px-5"
+              disabled={busy}
               onClick={() => { setError(null); setDialog("open"); }}
               type="button"
             >
@@ -277,6 +288,23 @@ export function ProjectStartScreen() {
               {tr("common.open")}
             </button>
           </div>
+          {examples.length > 0 && <section className="mt-6">
+            <h3 className="text-sm font-semibold text-slate-600">{tr("projects.examples")}</h3>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              {examples.map(project => {
+                const game = project.project_id === "the-sunken-keep";
+                const Icon = game ? Dice5 : BookOpen;
+                return <button key={project.path} type="button" disabled={busy}
+                  onClick={() => void openProjectSession(project.path)}
+                  className="flex items-center gap-3 rounded-md border border-slate-300 bg-white px-4 py-3 text-left hover:border-slate-500 disabled:opacity-50">
+                  <Icon aria-hidden="true" size={20} className={game ? "text-teal-700" : "text-sky-700"} />
+                  <span className="text-sm font-semibold">{project.name}
+                    <span className="block text-xs font-normal text-slate-600">{tr(game ? "builder.tabletop" : "builder.narrative")}</span>
+                  </span>
+                </button>;
+              })}
+            </div>
+          </section>}
           <HelpLauncher link />
           {error && !dialog ? <p className="mt-4 text-sm text-red-700" role="alert">{error}</p> : null}
         </div>
@@ -289,6 +317,8 @@ export function ProjectStartScreen() {
       {dialog === "create" ? (
         <DialogShell onClose={() => setDialog(null)} title={tr("projects.create")}>
           <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void createProjectSession(); }}>
+            <ProjectModeFields settings={createDraft.settings} onChange={settings => setCreateDraft(current => ({ ...current, settings }))}
+              assign={tabletop => setCreateDraft(current => ({ ...current, tabletop }))} />
             <LabeledInput label={tr("common.name")} onChange={(name) => setCreateDraft((draft) => ({ ...draft, name }))} value={createDraft.name} />
             <label className="block text-sm font-semibold text-slate-700">
               {tr("projects.parentDirectory")}

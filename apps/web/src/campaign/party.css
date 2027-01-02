@@ -1,0 +1,19 @@
+/* Review occupies the same top-layer dialog as the draft. */
+.gm-editor {
+  width: min(520px,94vw); max-height: 90dvh; margin: auto; padding: 18px;
+  overflow: auto; border: 0; border-radius: 8px; background: white; color: #1e293b;
+}
+.gm-editor::backdrop { background: rgb(15 23 42 / 30%); }
+.gm-editor > .gm-tabs:first-child { margin-bottom: 16px; font-size: 16px; }
+.gm-editor fieldset, .gm-editor label:not(.gm-tabs) { display: grid; min-width: 0; gap: 12px; }
+.gm-editor label:not(.gm-tabs) { gap: 4px; font-weight: 600; }
+.gm-editor .gm-btn { flex: 1 1 auto; padding: 7px 10px; }
+.gm-editor select, .gm-editor input[type=number] {
+  min-width: 0; width: 100%; padding: 6px 12px; height: 38px; border: 1px solid #cbd5e1;
+  border-radius: 6px; background-color: white; font-weight: 400;
+}
+.gm-editor select { padding-right: 32px; }
+.gm-adjust { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
+.gm-change { color: #334155; font-variant-numeric: tabular-nums; }
+.gm-change strong { color: #115e59; }
+.gm-editor .gm-change { background: #f0fdfa; padding: 16px; margin-bottom: 16px; border-radius: 6px; font-size: 16px; }

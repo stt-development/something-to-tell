@@ -54,11 +54,14 @@ def resolve_playback(capture, definition, draft_root=None):
         definition = definition.model_copy(update={"composition": None})
         isolated = (root.flow.id, root.flow.entry_node_id)
     flows = {s.flow.id for s in definition.flow_snapshots or [root]}
-    selected = {b.id for b in RuleBindings.read(doc.project_metadata).bindings
+    rules = RuleBindings.read(doc.project_metadata)
+    checked = any(c.flow_id in flows and (not isolated or isolated == (c.flow_id, c.context_node_id))
+                  for c in rules.checks)
+    selected = {b.id for b in rules.bindings
                 if b.flow_id in flows and (not isolated or isolated == (
                     b.flow_id, b.owner.context_node_id or (
                         b.owner.owner_id if b.owner.owner_kind == "node_entry" else None)))}
-    if not selected:
+    if not selected and not checked:
         return definition, None
     targets = {ref.node for source in usages(doc) if any(b.id in selected for b in source.consumers)
                for ref in source.references}

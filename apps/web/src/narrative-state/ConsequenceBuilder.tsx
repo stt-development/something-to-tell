@@ -16,6 +16,7 @@ function label(value: PlaybackStateChangeValue, names: Map<string, string>) {
       ? questStatusLabel(value) : value;
   }
   if (Array.isArray(value)) return tr("rules.answerCount", {count: value.length});
+  if (value.equipped) return tr("gear.equipped", { name: names.get(value.node_id) ?? value.node_id });
   return value.node_id ? names.get(value.node_id) ?? tr("rules.unset") : tr(`playback.holder.${value.kind}`);
 }
 

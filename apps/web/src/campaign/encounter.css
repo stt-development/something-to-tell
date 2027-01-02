@@ -1,0 +1,8 @@
+.gm-encounter { display:grid; gap:10px; padding:14px; background:#f8fafc; border:1px solid #dbe3eb; border-radius:6px; }
+.gm-seat { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:6px; border-left:3px solid transparent; }
+.gm-seat[aria-current=true] { border-color:#0f766e; background:#e2f5f2; }
+.gm-seat strong { flex:1 1 110px; min-width:0; }
+.gm-encounter :is(select,input[type=number]) { padding:6px; border:1px solid #cbd5e1; border-radius:5px; background:white; }
+.gm-encounter select { padding-right:28px; }
+.gm-encounter input[type=number] { width:92px; }
+.gm-encounter .gm-btn { padding:5px 8px; }

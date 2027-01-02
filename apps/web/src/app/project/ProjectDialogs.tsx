@@ -31,6 +31,7 @@ type ProjectDraft
 } from "../../types";
 
 import { ProjectSettingsFields,StorageProfileDialog } from "../settings/ProjectSettingsDialogs";
+import { ProjectModeFields } from "../game-system/ProjectModeFields";
 import { emptyStyleProfileDraft, StyleProfileFields, type StyleProfileDraft } from "../settings/StyleProfileManager";
 import { DialogShell,LabeledInput } from "../shared/DialogShell";
 import { ProjectOpenCards } from "./ProjectOpenCards";
@@ -322,7 +323,8 @@ export function CreateProjectDialog({ onClose, onCreate }: { onClose: () => void
               description: draft.description.trim(),
               name: draft.name.trim(),
               path: draft.path || DEFAULT_WORKSPACE,
-              settings: draft.settings
+              settings: draft.settings,
+              tabletop: draft.settings.project_mode === "tabletop" ? draft.tabletop : undefined
             },
             storageProfile,
             initialStyle
@@ -331,6 +333,8 @@ export function CreateProjectDialog({ onClose, onCreate }: { onClose: () => void
           }).finally(() => setBusy(false));
         }}
       >
+        <ProjectModeFields settings={draft.settings} onChange={settings => setDraft(current => ({ ...current, settings }))}
+          assign={tabletop => setDraft(current => ({ ...current, tabletop }))} />
         <LabeledInput label={tr("common.name")} onChange={(value) => setDraft((current) => ({ ...current, name: value }))} value={draft.name} />
         <label className="block text-sm font-semibold text-slate-700">
           {tr("projects.parentDirectory")}

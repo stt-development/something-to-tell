@@ -80,3 +80,14 @@ image_originals = sa.Table(
     sa.Column("original", sa.LargeBinary, nullable=False),
     sa.CheckConstraint("length(original) BETWEEN 1 AND 20971520", name="ck_original_size"),
 )
+
+
+# Immutable, private campaign records. Local projects use the same columns in a
+# separate SQLite file so restoring authoring checkpoints cannot rewind play.
+campaign_records = sa.Table(
+    "project_campaign_records", Base.metadata,
+    sa.Column("project_id", sa.String(255), sa.ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("id", sa.String(160), primary_key=True),
+    sa.Column("checksum", sa.String(64), nullable=False),
+    sa.Column("payload", sa.LargeBinary, nullable=False),
+)

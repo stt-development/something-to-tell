@@ -20,6 +20,7 @@ export interface ItemInput {
 
 export function holderLabel(holder: StateHolderRef | undefined, nodes: Entity[]) {
   if (!holder) return tr("narrativeState.notSpecified");
+  if (holder.equipped) return tr("gear.equipped", { name: nodes.find(n => n.id === holder.node_id)?.data.title ?? holder.node_id });
   if (holder.node_id !== undefined) return nodes.find(n => n.id === holder.node_id)?.data.title ?? tr("narrativeState.notSpecified");
   return tr(({ player:"narrativeState.player", party:"narrativeState.party", unowned:"narrativeState.unowned" } as const)[holder.kind]);
 }

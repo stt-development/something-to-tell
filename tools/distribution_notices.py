@@ -118,7 +118,7 @@ def fetch_with_companion(url: str, sha: str, fetch) -> bytes:
         if not name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,159}", name):
             raise
         mirror = ("https://github.com/stt-development/something-to-tell-dependency-sources/"
-                  f"releases/download/v0.2.0/SomethingToTellEngine-0.2.0-linux-SOURCE-{name}")
+                  f"releases/download/v0.3.0/SomethingToTellEngine-0.3.0-linux-SOURCE-{name}")
         return fetch(mirror)
 
 

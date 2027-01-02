@@ -8,7 +8,8 @@ from ..dependencies import PROJECT_SESSION_HEADER, get_uow
 from ..crud import api_error
 from ...project_history.service import ProjectHistoryError
 from ...project_session.errors import ProjectSessionError
-from ...project_session.rule_commands import edit_rule_binding, edit_shared_rule
+from ...project_session.rule_commands import edit_check, edit_rule_binding, edit_shared_rule
+from ...schemas.check_binding import CheckBinding
 from ...schemas.rule_bindings import RuleBinding, RuleBindings
 from ...schemas.narrative_rules import ConditionRule, ConsequenceRule
 from ...narrative_state.service import (
@@ -332,15 +333,25 @@ class RuleEdit(BaseModel):
     replacement: ConditionRule | ConsequenceRule | None = None
 
 
+class CheckEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["setCheck", "removeCheck"]
+    revision: int = Field(ge=0)
+    binding: CheckBinding
+
+
 @router.post("/projects/{project_id}/rules", response_model=RuleBindings)
-def edit_rules(project_id: str, payload: RuleEdit, request: Request,
+def edit_rules(project_id: str, payload: RuleEdit | CheckEdit, request: Request,
                session_id: str = Header(alias=PROJECT_SESSION_HEADER)) -> RuleBindings:
-    if ((payload.action in {"editLocal", "editShared"}) != (payload.replacement is not None)
+    if isinstance(payload, RuleEdit) and ((payload.action in {"editLocal", "editShared"}) != (payload.replacement is not None)
             or (payload.action == "link" and not payload.binding.definition_id)):
         raise api_error(422, "invalid_rule_edit", "Invalid rule command")
     try:
         registry = request.app.state.project_sessions
-        if payload.action == "editShared":
+        if isinstance(payload, CheckEdit):
+            result = edit_check(registry, session_id, project_id=project_id, revision=payload.revision,
+                                binding=payload.binding, remove=payload.action == "removeCheck")
+        elif payload.action == "editShared":
             result = edit_shared_rule(registry, session_id, project_id=project_id, revision=payload.revision,
                                       binding=payload.binding, replacement=payload.replacement)
         else:

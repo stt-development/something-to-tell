@@ -22,6 +22,22 @@ Item/holder and confirm. Check that the starting owner is the one you intend.
 For example, a guard agrees to help in Dialogue, then gives the key to the player.
 Put the transfer on that reply/result, not on the opening conversation line.
 
+## Equip the knight's signet
+
+In a project with a game system, double-click the Item to enter its optional
+value, weight, rarity and properties. These do not grant ownership.
+
+1. Confirm Lyra as the initial holder. At the step where she puts on the
+   ring, choose **Move item** from **Lyra** to **Equipped by Lyra**.
+2. In a later condition choose **Item holder**, the signet and **Equipped by Lyra**.
+   Selecting just **Lyra** checks possession, whether worn or not.
+3. To give it away, move it from **Equipped by Lyra** to **Torren**.
+   Torren now carries it but is not wearing it. Select **Equipped by Torren**
+   instead if he puts it on immediately. A party can carry but cannot equip it.
+
+Use the exact starting state for each move. Equipment requires Playback;
+Ink and Yarn Spinner cannot reproduce these equipment checks and transfers.
+
 ## Require an earlier result
 
 Give the later route a condition that checks the state you need. A condition

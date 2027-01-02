@@ -26,6 +26,10 @@ from ..domain.entities import (
 )
 from ..project_document.patch import ProjectPatchError, apply_project_patch
 from ..project_history.service import ProjectHistoryCoordinator, ProjectHistoryError
+from ..schemas.game_system import ProjectTabletop
+from ..schemas.project_session import RulesApproval
+from ..tabletop.library import TemplateLibrary
+from .tabletop import apply_assignment, assigned_metadata
 from ..project_document.service import ProjectDocumentError, ProjectDocumentService
 from ..project_format.manifest import (
     PROJECT_FORMAT_VERSION,
@@ -170,7 +174,9 @@ class ProjectSessionRegistry:
         storage_profiles: StorageProfileRegistry | None = None,
         on_authoring_committed: Callable[[str], None] | None = None,
         on_session_closed: Callable[[str, str], None] | None = None,
+        game_library: TemplateLibrary | None = None,
     ) -> None:
+        self.game_library = game_library
         self._runtime_instance_id = str(uuid4())
         self._storage_profiles = storage_profiles or StorageProfileRegistry()
         self._on_authoring_committed = on_authoring_committed
@@ -192,7 +198,10 @@ class ProjectSessionRegistry:
         name: str,
         description: str = "",
         settings: ProjectSettings | None = None,
+        *,
+        tabletop: ProjectTabletop | None = None,
     ) -> ProjectSessionResponse:
+        metadata = assigned_metadata(settings, tabletop)
         project_path = path.expanduser().resolve()
         with self._guard:
             self._require_path_available(project_path)
@@ -209,6 +218,7 @@ class ProjectSessionRegistry:
                 project_path,
                 recover_stale_lock=False,
                 newly_created=True,
+                initial_metadata=metadata,
             )
 
     def open(
@@ -905,6 +915,8 @@ class ProjectSessionRegistry:
         description: str,
         settings: ProjectSettings,
         expected_history_revision: int | None = None,
+        tabletop: ProjectTabletop | None = None,
+        migration: RulesApproval | None = None,
     ) -> ProjectSessionResponse:
         """Publish checkpoint-backed settings as one reversible authoring command."""
 
@@ -913,7 +925,8 @@ class ProjectSessionRegistry:
         if active.state.storage_mode == "postgresql":
             from .remote_lifecycle import update_settings
             return update_settings(self, active, name=name, description=description, settings=settings,
-                                   expected_history_revision=expected_history_revision)
+                                   expected_history_revision=expected_history_revision, tabletop=tabletop,
+                                   migration=migration)
         with active.write_guard, ownership_guard(active.session_factory):
             if settings.storage != active.manifest.settings.storage:
                 raise ProjectSessionError(
@@ -934,6 +947,10 @@ class ProjectSessionRegistry:
                     history_revision=history_revision,
                 )
             source = self._load_document(active)
+            assigned = apply_assignment(self, active, source, name, description, settings, tabletop,
+                                        expected_revision, migration)
+            if assigned is not None:
+                return assigned
             if (
                 name == active.manifest.name
                 and description == active.manifest.description
@@ -1455,6 +1472,8 @@ class ProjectSessionRegistry:
                         else LocalOriginals(active.path, target_manifest.project_id)
                     )
                     transfer_images(active, source_document, destination_images)
+                    from .campaign_transfer import transfer_campaigns
+                    transfer_campaigns(active, uow._require_session(), target_mode)
                     copied = ProjectDocumentService().reconcile(
                         uow, target_document, commit=False
                     )

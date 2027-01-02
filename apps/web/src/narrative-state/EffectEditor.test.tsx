@@ -3,7 +3,8 @@ import type { Node } from "@xyflow/react";
 import { describe, expect, it, vi } from "vitest";
 import type { NarrativeNodeData } from "../types";
 import type { RuntimeNarrativeStatePersistence } from "./contracts";
-import { NarrativeEffectEditor, RelationshipInitialHolderControl, SearchableEntitySelect } from "./EffectEditor";
+import { NarrativeEffectEditor, RelationshipInitialHolderControl, SearchableEntitySelect, EffectDraftFields, emptyDraft, validDraft } from "./EffectEditor";
+import { TabletopMode } from "./TabletopMode";
 
 const nodes: Node<NarrativeNodeData>[] = [
   { id: "item-ledger", position: { x: 0, y: 0 }, data: { kind: "Item", label: "Ledger", title: "Sealed Ledger", summary: "Evidence", tags: [] } },
@@ -26,6 +27,19 @@ function persistence(): RuntimeNarrativeStatePersistence {
 }
 
 describe("Narrative effect editor", () => {
+  it("allows equipping an already held item without changing its owner", () => {
+    const change = vi.fn();
+    const holder = { holder_version: 1, kind: "character", node_id: "character-mara" } as const;
+    const draft = { ...emptyDraft(nodes), explanation: "Wear the signet", fromHolder: holder, toHolder: holder };
+    expect(validDraft(draft)).toBe(false);
+    render(<TabletopMode.Provider value={true}>
+      <EffectDraftFields nodes={nodes} draft={draft} snapshot={null} onChange={change}/>
+    </TabletopMode.Provider>);
+    fireEvent.click(screen.getAllByRole("button", { name: "Mara" })[1]!);
+    fireEvent.click(screen.getByRole("option", { name: /Equipped by Mara/ }));
+    expect(change.mock.calls[0]![0].toHolder).toEqual({ ...holder, equipped:true });
+    expect(validDraft(change.mock.calls[0]![0])).toBe(true);
+  });
   it("filters selectors with the keyboard and restores trigger focus on Escape", async () => {
     const onChange = vi.fn();
     render(<SearchableEntitySelect label="Item" onChange={onChange} options={[{ id: "ledger", label: "Sealed Ledger" }, { id: "key", label: "Iron Key" }]} value="" />);

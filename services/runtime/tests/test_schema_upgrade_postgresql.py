@@ -254,7 +254,7 @@ def test_parallel_upgrade_attempts_do_not_bypass_busy_and_only_one_plan_executes
         assert upgrade.execute_upgrade(profiles, folder, request_a, first).inspection.schema_status == "current"
         with pytest.raises(ProjectSessionError, match="remote_schema_plan_stale"):
             upgrade.execute_upgrade(profiles, folder, request_b, second)
-        assert calls == ["20261022_0012", "20261220_0013"]
+        assert calls == ["20261022_0012", "20261220_0013", "20261230_0014"]
     finally:
         blocker.dispose()
 

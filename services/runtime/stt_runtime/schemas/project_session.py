@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ..project_format.manifest import ProjectSettings
 from .project_document import ProjectDocument
+from .game_system import DefinitionData, Identifier, Number, Origin, ProjectTabletop
 from .remote_storage import RemoteStorageHeadV1, RemoteSessionState
 
 PROJECT_SESSION_VERSION = 1
@@ -19,6 +20,7 @@ class ProjectSessionCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     description: str = ""
     settings: ProjectSettings = Field(default_factory=ProjectSettings)
+    tabletop: ProjectTabletop | None = None
 
     @field_validator("name")
     @classmethod
@@ -31,6 +33,21 @@ class ProjectSessionCreate(BaseModel):
         return normalized
 
 
+class RulesChoices(DefinitionData):
+    """Only explicit IDs, never a path or a request for the latest definition."""
+    source: Origin | None = None
+    decisions: dict[Identifier, str] = Field(default_factory=dict, max_length=512)
+    actor_values: dict[str, dict[Identifier, Number | None]] = Field(default_factory=dict)
+
+
+class RulesPreview(RulesChoices):
+    draft: ProjectTabletop | None = None
+
+
+class RulesApproval(RulesChoices):
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class ProjectSessionSettingsUpdate(BaseModel):
     """Replaces the mutable, versioned project manifest settings."""
 
@@ -39,6 +56,8 @@ class ProjectSessionSettingsUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     description: str = ""
     settings: ProjectSettings
+    tabletop: ProjectTabletop | None = None
+    migration: RulesApproval | None = None
     expected_history_revision: int | None = Field(default=None, ge=0)
 
     @field_validator("name")

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from .narrative_rules import RULE_KEY, ConditionRule, ConsequenceRule, read_rule
 from .project_document import ProjectDocument
+from .check_binding import CheckBinding
 from .rule_bindings import BINDINGS_KEY, RuleBinding, RuleBindings
 
 
@@ -55,7 +56,7 @@ def parent_ids(doc: ProjectDocument) -> dict[tuple[str, str, str], str]:
     return parents
 
 
-def owner_parts(binding: RuleBinding, parents: dict, *, impact: bool) -> tuple:
+def owner_parts(binding: RuleBinding | CheckBinding, parents: dict, *, impact: bool) -> tuple:
     """Impact indexes flow records in flow context; Canon uses their unique ids."""
     flow, kind, node, key = binding.slot
     if kind == "node_entry":
@@ -100,6 +101,8 @@ def _references(rule, project: str) -> Iterator[Reference]:
             for path, literal in ((left, right), (right, left)):
                 if path.data == "path" and literal.data == "string_literal" and path.children[-2:] == ["holder", "node_id"]:
                     yield Reference(key, json.loads(literal.children[0]), ("Character", "Location", "Faction"))
+                if path.data == "path" and literal.data == "string_literal" and path.children[-2:] == ["holder", "equipped_by"]:
+                    yield Reference(key, json.loads(literal.children[0]), ("Character",))
         for op in ("in_operator", "not_in"):
             for comparison in tree.find_data(op):
                 literal, path = comparison.children[0], comparison.children[-1]

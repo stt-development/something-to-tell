@@ -7,6 +7,7 @@ from typing import Mapping, Sequence
 
 from pydantic import TypeAdapter
 
+from ..schemas.check_binding import CheckBinding
 from ..schemas.narrative_rules import ConditionRule, ConsequenceRule, read_rule
 from ..schemas.playback import (
     PlaybackConditionResult, PlaybackDefinition, PlaybackFact, PlaybackState,
@@ -64,6 +65,10 @@ class RulePlan:
     revision: RuleRevision
     definition: PlaybackDefinition
     slots: Mapping[RuleSlot, SlotPlan]
+    # Internal snapshot only; never put the authoring document on the wire.
+    check_document: ProjectDocument | None = None
+    checks: tuple[CheckBinding, ...] = ()
+    isolated: bool = False
 
     def child_guard(self, key: RuleSlot, state: PlaybackState, inline: PlaybackConditionResult | None):
         """Keep unsaved inline edits; only add named predicates at this exact child."""
@@ -89,8 +94,12 @@ class RulePlan:
         dialogue = self.definition.dialogue_documents.get(entry[3])
         if not dialogue:
             return []
+        return self.dialogue_arrival(entry[0], entry[3], dialogue.entry_element_id)
+
+    def dialogue_arrival(self, flow: str, node: str, current: str | None) -> list[RuleSlot]:
+        """A checked reply may start its line chain at either authored continuation."""
+        dialogue = self.definition.dialogue_documents[node]
         elements = {element.id: element for element in dialogue.elements}
-        current = dialogue.entry_element_id
         seen = set()
         while current and current not in seen:
             seen.add(current)
@@ -98,7 +107,7 @@ class RulePlan:
             if element.kind != "line":
                 break
             if element.next_element_id is None:
-                key = entry[0], "dialogue_element", entry[3], current
+                key = flow, "dialogue_element", node, current
                 return [key] if key in self.slots else []
             current = element.next_element_id
         return []
@@ -171,6 +180,11 @@ class RulePlan:
                                  facts=tuple(batch.facts))
                 current = batch.state_after
                 changes.extend(batch.changes)
+            # Match traversal: record the reply after its effects, before terminal effects.
+            if key[1] == "dialogue_option":
+                recorded = current.dialogue_choice_ids.setdefault(key[2], [])
+                if key[3] not in recorded:
+                    recorded.append(key[3])
         return Trial(current, tuple(checks), tuple(changes))
 
 
@@ -258,4 +272,11 @@ def compile_rules(doc: ProjectDocument, definition: PlaybackDefinition, history:
     resolved = PlaybackDefinition.model_validate({
         **definition.model_dump(), "typed_effect_definitions": [e.model_dump() for e in effects],
     })
-    return RulePlan(revision, resolved, MappingProxyType(slots))
+    checks = tuple(c for c in bindings.checks if c.flow_id in flows
+                   and (not isolated or isolated == (c.flow_id, c.context_node_id)))
+    if checks and isolated:
+        # The unsaved draft owns inline conditions, including a cleared expression.
+        for key, slot in list(slots.items()):
+            if (key[0], key[2]) == isolated:
+                slots[key] = SlotPlan(tuple(g for g in slot.guards if g.binding_id), slot.effect_ids, slot.consequence_binding)
+    return RulePlan(revision, resolved, MappingProxyType(slots), doc if checks else None, checks, bool(isolated))

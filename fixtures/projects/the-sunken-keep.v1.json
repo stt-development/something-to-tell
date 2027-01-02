@@ -1,0 +1,3390 @@
+{
+  "fixture_version": 1,
+  "slug": "the-sunken-keep",
+  "manifest": {
+    "project_id": "the-sunken-keep",
+    "created_at": "2026-12-30T12:00:00Z",
+    "updated_at": "2026-12-30T12:00:00Z",
+    "format_version": 2,
+    "settings_version": 5,
+    "name": "The Sunken Keep",
+    "description": "Return the Stone of Springs before the last bell. An adventure for a bard and a fighter.",
+    "saved_revision": 1,
+    "settings": {
+      "project_mode": "tabletop",
+      "content_locale": "en",
+      "ui_locale": "en"
+    }
+  },
+  "project_metadata": {
+    "stt_tabletop": {
+      "version": 1,
+      "bilingual": true,
+      "language": "en",
+      "system": {
+        "schema_version": 1,
+        "semantics_version": 1,
+        "system_id": "keep-5e",
+        "revision_id": "v1",
+        "edition": "2024",
+        "credits": [
+          {
+            "title": "System Reference Document",
+            "version": "5.2.1",
+            "creator": "Wizards of the Coast LLC",
+            "source": "https://www.dndbeyond.com/srd",
+            "license": "https://creativecommons.org/licenses/by/4.0/legalcode",
+            "changes": "Selected rules adapted into editable formulas and sample values, with Russian labels. / Правила представлены в виде формул с примерами значений и русскими названиями.",
+            "attribution": "This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode."
+          }
+        ],
+        "name": {
+          "en": "5e (2024)",
+          "ru": "5e (2024)"
+        },
+        "definitions": [
+          {
+            "id": "str",
+            "name": {
+              "en": "Strength",
+              "ru": "Сила"
+            },
+            "kind": "attribute",
+            "abbreviation": "STR",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 12
+          },
+          {
+            "id": "dex",
+            "name": {
+              "en": "Dexterity",
+              "ru": "Ловкость"
+            },
+            "kind": "attribute",
+            "abbreviation": "DEX",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 10
+          },
+          {
+            "id": "con",
+            "name": {
+              "en": "Constitution",
+              "ru": "Телосложение"
+            },
+            "kind": "attribute",
+            "abbreviation": "CON",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 12
+          },
+          {
+            "id": "int",
+            "name": {
+              "en": "Intelligence",
+              "ru": "Интеллект"
+            },
+            "kind": "attribute",
+            "abbreviation": "INT",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 10
+          },
+          {
+            "id": "wis",
+            "name": {
+              "en": "Wisdom",
+              "ru": "Мудрость"
+            },
+            "kind": "attribute",
+            "abbreviation": "WIS",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 9
+          },
+          {
+            "id": "cha",
+            "name": {
+              "en": "Charisma",
+              "ru": "Харизма"
+            },
+            "kind": "attribute",
+            "abbreviation": "CHA",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 14
+          },
+          {
+            "id": "pb",
+            "name": {
+              "en": "Proficiency bonus",
+              "ru": "Бонус мастерства"
+            },
+            "kind": "attribute",
+            "abbreviation": "PB",
+            "minimum": 2,
+            "maximum": 9,
+            "default": 2
+          },
+          {
+            "id": "maxhp",
+            "name": {
+              "en": "Maximum hit points",
+              "ru": "Максимум хитов"
+            },
+            "kind": "attribute",
+            "abbreviation": "MAXHP",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 10
+          },
+          {
+            "id": "ac",
+            "name": {
+              "en": "Armor class",
+              "ru": "Класс доспеха"
+            },
+            "kind": "attribute",
+            "abbreviation": "AC",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 10
+          },
+          {
+            "id": "persuasion",
+            "name": {
+              "en": "Persuasion",
+              "ru": "Убеждение"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "cha"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 1
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "acrobatics",
+            "name": {
+              "en": "Acrobatics",
+              "ru": "Акробатика"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "dex"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "animal-handling",
+            "name": {
+              "en": "Animal Handling",
+              "ru": "Уход за животными"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "wis"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "arcana",
+            "name": {
+              "en": "Arcana",
+              "ru": "Магия"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "int"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "athletics",
+            "name": {
+              "en": "Athletics",
+              "ru": "Атлетика"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "str"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "deception",
+            "name": {
+              "en": "Deception",
+              "ru": "Обман"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "cha"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "history",
+            "name": {
+              "en": "History",
+              "ru": "История"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "int"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "insight",
+            "name": {
+              "en": "Insight",
+              "ru": "Проницательность"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "wis"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "intimidation",
+            "name": {
+              "en": "Intimidation",
+              "ru": "Запугивание"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "cha"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "investigation",
+            "name": {
+              "en": "Investigation",
+              "ru": "Анализ"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "int"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "medicine",
+            "name": {
+              "en": "Medicine",
+              "ru": "Медицина"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "wis"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "nature",
+            "name": {
+              "en": "Nature",
+              "ru": "Природа"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "int"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "perception",
+            "name": {
+              "en": "Perception",
+              "ru": "Внимательность"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "wis"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "performance",
+            "name": {
+              "en": "Performance",
+              "ru": "Выступление"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "cha"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "religion",
+            "name": {
+              "en": "Religion",
+              "ru": "Религия"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "int"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "sleight-of-hand",
+            "name": {
+              "en": "Sleight of Hand",
+              "ru": "Ловкость рук"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "dex"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "stealth",
+            "name": {
+              "en": "Stealth",
+              "ru": "Скрытность"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "dex"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "survival",
+            "name": {
+              "en": "Survival",
+              "ru": "Выживание"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "wis"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "save-str",
+            "name": {
+              "en": "Strength save",
+              "ru": "Спасбросок: Сила"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "str"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "save-dex",
+            "name": {
+              "en": "Dexterity save",
+              "ru": "Спасбросок: Ловкость"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "dex"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 1
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "save-con",
+            "name": {
+              "en": "Constitution save",
+              "ru": "Спасбросок: Телосложение"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "con"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "save-int",
+            "name": {
+              "en": "Intelligence save",
+              "ru": "Спасбросок: Интеллект"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "int"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "save-wis",
+            "name": {
+              "en": "Wisdom save",
+              "ru": "Спасбросок: Мудрость"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "wis"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 0
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "save-cha",
+            "name": {
+              "en": "Charisma save",
+              "ru": "Спасбросок: Харизма"
+            },
+            "formula": {
+              "kind": "binary",
+              "op": "add",
+              "left": {
+                "kind": "unary",
+                "op": "floor",
+                "operand": {
+                  "kind": "binary",
+                  "op": "divide",
+                  "left": {
+                    "kind": "binary",
+                    "op": "subtract",
+                    "left": {
+                      "kind": "field",
+                      "field_id": "cha"
+                    },
+                    "right": {
+                      "kind": "constant",
+                      "value": 10
+                    }
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 2
+                  }
+                }
+              },
+              "right": {
+                "kind": "binary",
+                "op": "multiply",
+                "left": {
+                  "kind": "field",
+                  "field_id": "pb"
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 1
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "mod-str",
+            "name": {
+              "en": "Strength modifier",
+              "ru": "Модификатор: Сила"
+            },
+            "formula": {
+              "kind": "unary",
+              "op": "floor",
+              "operand": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "field",
+                    "field_id": "str"
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 10
+                  }
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 2
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "mod-dex",
+            "name": {
+              "en": "Dexterity modifier",
+              "ru": "Модификатор: Ловкость"
+            },
+            "formula": {
+              "kind": "unary",
+              "op": "floor",
+              "operand": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "field",
+                    "field_id": "dex"
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 10
+                  }
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 2
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "mod-con",
+            "name": {
+              "en": "Constitution modifier",
+              "ru": "Модификатор: Телосложение"
+            },
+            "formula": {
+              "kind": "unary",
+              "op": "floor",
+              "operand": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "field",
+                    "field_id": "con"
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 10
+                  }
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 2
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "mod-int",
+            "name": {
+              "en": "Intelligence modifier",
+              "ru": "Модификатор: Интеллект"
+            },
+            "formula": {
+              "kind": "unary",
+              "op": "floor",
+              "operand": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "field",
+                    "field_id": "int"
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 10
+                  }
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 2
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "mod-wis",
+            "name": {
+              "en": "Wisdom modifier",
+              "ru": "Модификатор: Мудрость"
+            },
+            "formula": {
+              "kind": "unary",
+              "op": "floor",
+              "operand": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "field",
+                    "field_id": "wis"
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 10
+                  }
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 2
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "mod-cha",
+            "name": {
+              "en": "Charisma modifier",
+              "ru": "Модификатор: Харизма"
+            },
+            "formula": {
+              "kind": "unary",
+              "op": "floor",
+              "operand": {
+                "kind": "binary",
+                "op": "divide",
+                "left": {
+                  "kind": "binary",
+                  "op": "subtract",
+                  "left": {
+                    "kind": "field",
+                    "field_id": "cha"
+                  },
+                  "right": {
+                    "kind": "constant",
+                    "value": 10
+                  }
+                },
+                "right": {
+                  "kind": "constant",
+                  "value": 2
+                }
+              }
+            },
+            "kind": "skill",
+            "bonuses": []
+          },
+          {
+            "id": "hp",
+            "name": {
+              "en": "Hit points",
+              "ru": "Хиты"
+            },
+            "kind": "resource",
+            "minimum": 0,
+            "initial": 10,
+            "maximum": {
+              "kind": "field",
+              "field_id": "maxhp"
+            }
+          },
+          {
+            "id": "d20",
+            "name": {
+              "en": "Standard",
+              "ru": "Обычный"
+            },
+            "kind": "dice",
+            "count": 1,
+            "sides": 20,
+            "mode": "sum",
+            "manual_allowed": true,
+            "bonus": 0
+          },
+          {
+            "id": "adv",
+            "name": {
+              "en": "Advantage",
+              "ru": "Преимущество"
+            },
+            "kind": "dice",
+            "count": 2,
+            "sides": 20,
+            "mode": "highest",
+            "manual_allowed": true,
+            "bonus": 0
+          },
+          {
+            "id": "dis",
+            "name": {
+              "en": "Disadvantage",
+              "ru": "Помеха"
+            },
+            "kind": "dice",
+            "count": 2,
+            "sides": 20,
+            "mode": "lowest",
+            "manual_allowed": true,
+            "bonus": 0
+          },
+          {
+            "id": "check-persuasion",
+            "name": {
+              "en": "Persuasion",
+              "ru": "Убеждение"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "persuasion"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-acrobatics",
+            "name": {
+              "en": "Acrobatics",
+              "ru": "Акробатика"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "acrobatics"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-animal-handling",
+            "name": {
+              "en": "Animal Handling",
+              "ru": "Уход за животными"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "animal-handling"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-arcana",
+            "name": {
+              "en": "Arcana",
+              "ru": "Магия"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "arcana"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-athletics",
+            "name": {
+              "en": "Athletics",
+              "ru": "Атлетика"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "athletics"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-deception",
+            "name": {
+              "en": "Deception",
+              "ru": "Обман"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "deception"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-history",
+            "name": {
+              "en": "History",
+              "ru": "История"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "history"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-insight",
+            "name": {
+              "en": "Insight",
+              "ru": "Проницательность"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "insight"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-intimidation",
+            "name": {
+              "en": "Intimidation",
+              "ru": "Запугивание"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "intimidation"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-investigation",
+            "name": {
+              "en": "Investigation",
+              "ru": "Анализ"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "investigation"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-medicine",
+            "name": {
+              "en": "Medicine",
+              "ru": "Медицина"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "medicine"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-nature",
+            "name": {
+              "en": "Nature",
+              "ru": "Природа"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "nature"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-perception",
+            "name": {
+              "en": "Perception",
+              "ru": "Внимательность"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "perception"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-performance",
+            "name": {
+              "en": "Performance",
+              "ru": "Выступление"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "performance"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-religion",
+            "name": {
+              "en": "Religion",
+              "ru": "Религия"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "religion"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-sleight-of-hand",
+            "name": {
+              "en": "Sleight of Hand",
+              "ru": "Ловкость рук"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "sleight-of-hand"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-stealth",
+            "name": {
+              "en": "Stealth",
+              "ru": "Скрытность"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "stealth"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-survival",
+            "name": {
+              "en": "Survival",
+              "ru": "Выживание"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "survival"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-save-str",
+            "name": {
+              "en": "Strength save",
+              "ru": "Спасбросок: Сила"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "save-str"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-save-dex",
+            "name": {
+              "en": "Dexterity save",
+              "ru": "Спасбросок: Ловкость"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "save-dex"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-save-con",
+            "name": {
+              "en": "Constitution save",
+              "ru": "Спасбросок: Телосложение"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "save-con"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-save-int",
+            "name": {
+              "en": "Intelligence save",
+              "ru": "Спасбросок: Интеллект"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "save-int"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-save-wis",
+            "name": {
+              "en": "Wisdom save",
+              "ru": "Спасбросок: Мудрость"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "save-wis"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-save-cha",
+            "name": {
+              "en": "Charisma save",
+              "ru": "Спасбросок: Харизма"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "save-cha"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-mod-str",
+            "name": {
+              "en": "Strength modifier",
+              "ru": "Модификатор: Сила"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "mod-str"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-mod-dex",
+            "name": {
+              "en": "Dexterity modifier",
+              "ru": "Модификатор: Ловкость"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "mod-dex"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-mod-con",
+            "name": {
+              "en": "Constitution modifier",
+              "ru": "Модификатор: Телосложение"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "mod-con"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-mod-int",
+            "name": {
+              "en": "Intelligence modifier",
+              "ru": "Модификатор: Интеллект"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "mod-int"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-mod-wis",
+            "name": {
+              "en": "Wisdom modifier",
+              "ru": "Модификатор: Мудрость"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "mod-wis"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          },
+          {
+            "id": "check-mod-cha",
+            "name": {
+              "en": "Charisma modifier",
+              "ru": "Модификатор: Харизма"
+            },
+            "kind": "check",
+            "value": {
+              "kind": "field",
+              "field_id": "mod-cha"
+            },
+            "dice_id": "d20",
+            "comparison": ">=",
+            "target": "caller",
+            "success_faces": [],
+            "failure_faces": []
+          }
+        ]
+      }
+    },
+    "stt_actors": {
+      "lyra": {
+        "version": 1,
+        "level": 1,
+        "character_class": "Bard",
+        "ancestry": "Half-elf",
+        "overrides": {
+          "dex": 14,
+          "ac": 13,
+          "cha": 14
+        }
+      },
+      "torren": {
+        "version": 1,
+        "level": 1,
+        "character_class": "Fighter",
+        "ancestry": "Human",
+        "overrides": {
+          "str": 16,
+          "con": 14,
+          "cha": 8,
+          "maxhp": 12,
+          "hp": 12,
+          "ac": 16
+        }
+      },
+      "edric": {
+        "version": 1,
+        "level": 1,
+        "character_class": "Knight",
+        "ancestry": "Spirit",
+        "overrides": {
+          "str": 16,
+          "cha": 12,
+          "ac": 17,
+          "maxhp": 18,
+          "hp": 18
+        }
+      }
+    },
+    "narrative_rule_bindings": {
+      "version": 1,
+      "bindings": [],
+      "checks": [
+        {
+          "flow_id": "keep",
+          "owner_kind": "flow_transition",
+          "owner_id": "persuade",
+          "actor_id": "lyra",
+          "check_id": "check-persuasion",
+          "target": 15,
+          "success": {
+            "kind": "node",
+            "id": "bridge"
+          },
+          "failure": {
+            "kind": "node",
+            "id": "crypt"
+          }
+        }
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "bridge",
+      "type": "Event",
+      "title": "The Lowered Bridge",
+      "summary": "Sir Edric lets go of the chain. “Return the water to those it belongs to.”",
+      "body": "Sir Edric lets go of the chain. “Return the water to those it belongs to.”",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Lowered Bridge",
+        "label": "The Lowered Bridge",
+        "summary": "Sir Edric lets go of the chain. “Return the water to those it belongs to.”",
+        "tags": [],
+        "position": {
+          "x": 1410,
+          "y": 0
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "chapel",
+      "type": "Scene",
+      "title": "The Drowned Chapel",
+      "summary": "The village well has run dry. Beneath the ruined keep, water climbs the chapel walls. Lyra and Torren must bring the stolen Stone of Springs back before the last bell.",
+      "body": "The village well has run dry. Beneath the ruined keep, water climbs the chapel walls. Lyra and Torren must bring the stolen Stone of Springs back before the last bell.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Scene",
+        "title": "The Drowned Chapel",
+        "label": "The Drowned Chapel",
+        "summary": "The village well has run dry. Beneath the ruined keep, water climbs the chapel walls. Lyra and Torren must bring the stolen Stone of Springs back before the last bell.",
+        "tags": [],
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 320,
+        "height": 215,
+        "isFrame": true,
+        "composition_frame": true
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "crypt",
+      "type": "Event",
+      "title": "The Flooded Crypt",
+      "summary": "The bridge stays raised. In the crypt below, pale flagstones rise above the water. A dark passage cuts straight across the pool.",
+      "body": "The bridge stays raised. In the crypt below, pale flagstones rise above the water. A dark passage cuts straight across the pool.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Flooded Crypt",
+        "label": "The Flooded Crypt",
+        "summary": "The bridge stays raised. In the crypt below, pale flagstones rise above the water. A dark passage cuts straight across the pool.",
+        "tags": [],
+        "position": {
+          "x": 940,
+          "y": 310
+        },
+        "width": 320,
+        "height": 215,
+        "stt_table": {
+          "sides": 6,
+          "rows": [
+            {
+              "low": 1,
+              "high": 2,
+              "text": "The water falls. A brass hatch appears behind the reeds."
+            },
+            {
+              "low": 3,
+              "high": 4,
+              "text": "A wave snuffs the nearest torch. A bell rings beneath the floor."
+            },
+            {
+              "low": 5,
+              "high": 6,
+              "text": "Bones tumble from the niches. The drowned sentries reach for the light."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edric",
+      "type": "Character",
+      "title": "Sir Edric",
+      "summary": "The spectral keeper of the bridge still waits for the squire who carried his signet.",
+      "body": "The spectral keeper of the bridge still waits for the squire who carried his signet.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Character",
+        "title": "Sir Edric",
+        "label": "Sir Edric",
+        "summary": "The spectral keeper of the bridge still waits for the squire who carried his signet.",
+        "tags": [],
+        "position": {
+          "x": 470,
+          "y": -310
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "grate",
+      "type": "Event",
+      "title": "The Broken Grate",
+      "summary": "The current sweeps the party into the guard chamber.",
+      "body": "The current sweeps the party into the guard chamber.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Broken Grate",
+        "label": "The Broken Grate",
+        "summary": "The current sweeps the party into the guard chamber.",
+        "tags": [],
+        "position": {
+          "x": 940,
+          "y": 1320
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "handoff",
+      "type": "Event",
+      "title": "The Old Salute",
+      "summary": "Torren slips the signet onto his finger. Lyra steps back.",
+      "body": "Torren slips the signet onto his finger. Lyra steps back.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Old Salute",
+        "label": "The Old Salute",
+        "summary": "Torren slips the signet onto his finger. Lyra steps back.",
+        "tags": [],
+        "position": {
+          "x": 1410,
+          "y": -310
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "ladder",
+      "type": "Event",
+      "title": "The Bell Shaft",
+      "summary": "The ladder opens behind the empty basin.",
+      "body": "The ladder opens behind the empty basin.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Bell Shaft",
+        "label": "The Bell Shaft",
+        "summary": "The ladder opens behind the empty basin.",
+        "tags": [],
+        "position": {
+          "x": 940,
+          "y": 1000
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "lyra",
+      "type": "Character",
+      "title": "Lyra",
+      "summary": "A village bard who remembers the old song of the well. She carries the last cup of spring water.",
+      "body": "A village bard who remembers the old song of the well. She carries the last cup of spring water.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Character",
+        "title": "Lyra",
+        "label": "Lyra",
+        "summary": "A village bard who remembers the old song of the well. She carries the last cup of spring water.",
+        "tags": [],
+        "position": {
+          "x": 0,
+          "y": -310
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "oath",
+      "type": "Dialogue",
+      "title": "An Oath at the Bridge",
+      "summary": "Across the chasm, a spectral knight grips the drawbridge chain. A battered shield lies at your feet.",
+      "body": "Across the chasm, a spectral knight grips the drawbridge chain. A battered shield lies at your feet.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Dialogue",
+        "title": "An Oath at the Bridge",
+        "label": "An Oath at the Bridge",
+        "summary": "Across the chasm, a spectral knight grips the drawbridge chain. A battered shield lies at your feet.",
+        "tags": [],
+        "position": {
+          "x": 470,
+          "y": 0
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "ring",
+      "type": "Item",
+      "title": "Edric's Signet",
+      "summary": "A silver swan spreads its wings over the knight's initials.",
+      "body": "A silver swan spreads its wings over the knight's initials.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Item",
+        "title": "Edric's Signet",
+        "label": "Edric's Signet",
+        "summary": "A silver swan spreads its wings over the knight's initials.",
+        "tags": [],
+        "position": {
+          "x": 940,
+          "y": -620
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "ruins",
+      "type": "Location",
+      "title": "The Ruined Keep",
+      "summary": "A half-submerged sanctuary beneath the old road.",
+      "body": "A half-submerged sanctuary beneath the old road.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Location",
+        "title": "The Ruined Keep",
+        "label": "The Ruined Keep",
+        "summary": "A half-submerged sanctuary beneath the old road.",
+        "tags": [],
+        "position": {
+          "x": 1410,
+          "y": 930
+        },
+        "width": 320,
+        "height": 215,
+        "isFrame": true,
+        "composition_frame": true
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "shield",
+      "type": "Event",
+      "title": "The Squire's Shield",
+      "summary": "Under the strap Lyra finds a silver signet. Torren holds out his hand. “He taught me that salute.”",
+      "body": "Under the strap Lyra finds a silver signet. Torren holds out his hand. “He taught me that salute.”",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Squire's Shield",
+        "label": "The Squire's Shield",
+        "summary": "Under the strap Lyra finds a silver signet. Torren holds out his hand. “He taught me that salute.”",
+        "tags": [],
+        "position": {
+          "x": 940,
+          "y": -310
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "sluice",
+      "type": "Event",
+      "title": "The Brass Hatch",
+      "summary": "A rusted wheel turns beneath the hatch. Water presses against a wooden grate. Beyond it, a ladder leads up through the rock.",
+      "body": "A rusted wheel turns beneath the hatch. Water presses against a wooden grate. Beyond it, a ladder leads up through the rock.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Brass Hatch",
+        "label": "The Brass Hatch",
+        "summary": "A rusted wheel turns beneath the hatch. Water presses against a wooden grate. Beyond it, a ladder leads up through the rock.",
+        "tags": [],
+        "position": {
+          "x": 470,
+          "y": 1000
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "stone",
+      "type": "Item",
+      "title": "Stone of Springs",
+      "summary": "Inside the cold crystal a stream murmurs.",
+      "body": "Inside the cold crystal a stream murmurs.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Item",
+        "title": "Stone of Springs",
+        "label": "Stone of Springs",
+        "summary": "Inside the cold crystal a stream murmurs.",
+        "tags": [],
+        "position": {
+          "x": 1880,
+          "y": 620
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "torren",
+      "type": "Character",
+      "title": "Torren",
+      "summary": "The village smith took up his shield when the well ran dry. He knows the mark of the knight's squire.",
+      "body": "The village smith took up his shield when the well ran dry. He knows the mark of the knight's squire.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Character",
+        "title": "Torren",
+        "label": "Torren",
+        "summary": "The village smith took up his shield when the well ran dry. He knows the mark of the knight's squire.",
+        "tags": [],
+        "position": {
+          "x": 0,
+          "y": 310
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "trap",
+      "type": "Event",
+      "title": "A Rattle of Bones",
+      "summary": "A copper wire quivers beneath the water. Dart holes line the wall. Behind the ribs of a fallen guard, a lever glints in the torchlight.",
+      "body": "A copper wire quivers beneath the water. Dart holes line the wall. Behind the ribs of a fallen guard, a lever glints in the torchlight.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "A Rattle of Bones",
+        "label": "A Rattle of Bones",
+        "summary": "A copper wire quivers beneath the water. Dart holes line the wall. Behind the ribs of a fallen guard, a lever glints in the torchlight.",
+        "tags": [],
+        "position": {
+          "x": 1410,
+          "y": 620
+        },
+        "width": 320,
+        "height": 215,
+        "stt_trap": {
+          "detect": {
+            "check": "check-perception",
+            "target": 12
+          },
+          "disarm": {
+            "check": "check-sleight-of-hand",
+            "target": 12
+          },
+          "resource": "hp",
+          "loss": 4
+        },
+        "stt_encounter": {
+          "mode": "combat",
+          "participants": [
+            "lyra",
+            "torren"
+          ],
+          "outcomes": {
+            "escape": "retreat"
+          }
+        }
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "vault",
+      "type": "Event",
+      "title": "The Reliquary",
+      "summary": "Lyra takes the glowing stone from its empty basin. The water hangs motionless for a heartbeat, then crashes to the floor.",
+      "body": "Lyra takes the glowing stone from its empty basin. The water hangs motionless for a heartbeat, then crashes to the floor.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The Reliquary",
+        "label": "The Reliquary",
+        "summary": "Lyra takes the glowing stone from its empty basin. The water hangs motionless for a heartbeat, then crashes to the floor.",
+        "tags": [],
+        "position": {
+          "x": 1880,
+          "y": 310
+        },
+        "width": 320,
+        "height": 215
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "village",
+      "type": "Location",
+      "title": "The Village Well",
+      "summary": "A circle of worn stones where the villagers gather at first light.",
+      "body": "A circle of worn stones where the villagers gather at first light.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Location",
+        "title": "The Village Well",
+        "label": "The Village Well",
+        "summary": "A circle of worn stones where the villagers gather at first light.",
+        "tags": [],
+        "position": {
+          "x": 2350,
+          "y": 620
+        },
+        "width": 320,
+        "height": 215,
+        "isFrame": true,
+        "composition_frame": true
+      }
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "well",
+      "type": "Event",
+      "title": "The First Drop",
+      "summary": "As the stone touches bottom, clean water fills the village well. The last bell rings. At dawn the children sing again.",
+      "body": "As the stone touches bottom, clean water fills the village well. The last bell rings. At dawn the children sing again.",
+      "status": "canon",
+      "metadata": {
+        "kind": "Event",
+        "title": "The First Drop",
+        "label": "The First Drop",
+        "summary": "As the stone touches bottom, clean water fills the village well. The last bell rings. At dawn the children sing again.",
+        "tags": [],
+        "position": {
+          "x": 2350,
+          "y": 310
+        },
+        "width": 320,
+        "height": 215
+      }
+    }
+  ],
+  "edges": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edge-edric",
+      "source_node_id": "edric",
+      "target_node_id": "oath",
+      "type": "appears_in",
+      "label": "Holds the chain",
+      "condition": "",
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edge-lyra",
+      "source_node_id": "lyra",
+      "target_node_id": "chapel",
+      "type": "appears_in",
+      "label": "Seeks the spring",
+      "condition": "",
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edge-shield",
+      "source_node_id": "shield",
+      "target_node_id": "ring",
+      "type": "reveals",
+      "label": "Conceals",
+      "condition": "",
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edge-torren",
+      "source_node_id": "torren",
+      "target_node_id": "chapel",
+      "type": "appears_in",
+      "label": "Guards Lyra",
+      "condition": "",
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edge-vault",
+      "source_node_id": "vault",
+      "target_node_id": "stone",
+      "type": "reveals",
+      "label": "Houses",
+      "condition": "",
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "edge-well",
+      "source_node_id": "well",
+      "target_node_id": "village",
+      "type": "appears_in",
+      "label": "Restores the spring",
+      "condition": "",
+      "metadata": {}
+    }
+  ],
+  "story_flows": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "keep",
+      "name": "The Sunken Keep",
+      "normalized_name": "the sunken keep",
+      "kind": "main",
+      "status": "active",
+      "entry_node_id": "chapel",
+      "metadata": {},
+      "description": "The knight's oath"
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "millrace",
+      "name": "The Hidden Millrace",
+      "normalized_name": "the hidden millrace",
+      "kind": "standalone",
+      "status": "active",
+      "entry_node_id": "sluice",
+      "metadata": {},
+      "description": "A forgotten passage under the chapel."
+    }
+  ],
+  "story_flow_nodes": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-bridge",
+      "node_id": "bridge",
+      "presentation_order": 4,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-chapel",
+      "node_id": "chapel",
+      "presentation_order": 0,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-crypt",
+      "node_id": "crypt",
+      "presentation_order": 5,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-handoff",
+      "node_id": "handoff",
+      "presentation_order": 3,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-oath",
+      "node_id": "oath",
+      "presentation_order": 1,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-shield",
+      "node_id": "shield",
+      "presentation_order": 2,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-trap",
+      "node_id": "trap",
+      "presentation_order": 6,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-vault",
+      "node_id": "vault",
+      "presentation_order": 7,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "member-well",
+      "node_id": "well",
+      "presentation_order": 8,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "millrace",
+      "id": "mill-grate",
+      "node_id": "grate",
+      "presentation_order": 2,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "millrace",
+      "id": "mill-ladder",
+      "node_id": "ladder",
+      "presentation_order": 1,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "millrace",
+      "id": "mill-sluice",
+      "node_id": "sluice",
+      "presentation_order": 0,
+      "metadata": {}
+    }
+  ],
+  "flow_transitions": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "approach",
+      "source_node_id": "chapel",
+      "target_node_id": "oath",
+      "label": "Approach the knight",
+      "priority": 0,
+      "kind": "next",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "cross",
+      "source_node_id": "bridge",
+      "target_node_id": "vault",
+      "label": "Cross the bridge",
+      "priority": 0,
+      "kind": "next",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "dry",
+      "source_node_id": "crypt",
+      "target_node_id": "vault",
+      "label": "Take the dry flagstones",
+      "priority": 1,
+      "kind": "optional",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "escape",
+      "source_node_id": "trap",
+      "target_node_id": "vault",
+      "label": "Slip through the door",
+      "priority": 0,
+      "kind": "next",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "give",
+      "source_node_id": "shield",
+      "target_node_id": "handoff",
+      "label": "Give the signet to Torren",
+      "priority": 2,
+      "kind": "optional",
+      "condition": "items.ring.holder.node_id == \"lyra\"",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "millrace",
+      "id": "mill-grate",
+      "source_node_id": "sluice",
+      "target_node_id": "grate",
+      "label": "Break the grate",
+      "priority": 0,
+      "kind": "next",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "millrace",
+      "id": "mill-ladder",
+      "source_node_id": "sluice",
+      "target_node_id": "ladder",
+      "label": "Climb the ladder",
+      "priority": 1,
+      "kind": "next",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "persuade",
+      "source_node_id": "oath",
+      "target_node_id": "bridge",
+      "label": "Defend the village's claim",
+      "priority": 1,
+      "kind": "optional",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "present",
+      "source_node_id": "shield",
+      "target_node_id": "bridge",
+      "label": "Lyra shows the signet",
+      "priority": 1,
+      "kind": "optional",
+      "condition": "items.ring.holder.node_id == \"lyra\"",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "retry",
+      "source_node_id": "handoff",
+      "target_node_id": "bridge",
+      "label": "Lyra shows the signet",
+      "priority": 1,
+      "kind": "optional",
+      "condition": "items.ring.holder.node_id == \"lyra\"",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "return",
+      "source_node_id": "vault",
+      "target_node_id": "well",
+      "label": "Return the stone",
+      "priority": 0,
+      "kind": "next",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "salute",
+      "source_node_id": "handoff",
+      "target_node_id": "bridge",
+      "label": "Torren shows the signet",
+      "priority": 2,
+      "kind": "optional",
+      "condition": "items.ring.holder.node_id == \"torren\"",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "search",
+      "source_node_id": "oath",
+      "target_node_id": "shield",
+      "label": "Search the shield",
+      "priority": 2,
+      "kind": "optional",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "wet",
+      "source_node_id": "crypt",
+      "target_node_id": "trap",
+      "label": "Wade into the pool",
+      "priority": 2,
+      "kind": "optional",
+      "condition": "",
+      "is_default": false,
+      "metadata": {}
+    }
+  ],
+  "dialogues": [
+    {
+      "node_id": "oath",
+      "document": {
+        "dialogue_version": 1,
+        "entry_element_id": "challenge",
+        "participants": [
+          "edric",
+          "lyra"
+        ],
+        "elements": [
+          {
+            "kind": "line",
+            "id": "challenge",
+            "speaker_node_id": "edric",
+            "text": "I swore that no thief would leave this chapel with the stone. Tell me why I should break that oath.",
+            "next_element_id": "plea"
+          },
+          {
+            "kind": "line",
+            "id": "plea",
+            "speaker_node_id": "lyra",
+            "text": "When you swore it, Sir Edric, could you hear the children singing at the well? Listen now."
+          }
+        ]
+      }
+    }
+  ],
+  "flow_initial_states": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "flow_id": "keep",
+      "id": "custody",
+      "state_version": 1,
+      "flags": {},
+      "quest_statuses": {},
+      "item_custody": [
+        {
+          "custody_version": 1,
+          "item_node_id": "ring",
+          "holder": {
+            "holder_version": 1,
+            "node_id": "ruins",
+            "kind": "location"
+          }
+        },
+        {
+          "custody_version": 1,
+          "item_node_id": "stone",
+          "holder": {
+            "holder_version": 1,
+            "node_id": "ruins",
+            "kind": "location"
+          }
+        }
+      ]
+    }
+  ],
+  "narrative_effects": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "transfer-give",
+      "effect_version": 1,
+      "operation": "transfer_item",
+      "payload": {
+        "item_node_id": "ring",
+        "from_holder": {
+          "holder_version": 1,
+          "node_id": "lyra",
+          "kind": "character"
+        },
+        "to_holder": {
+          "holder_version": 1,
+          "node_id": "torren",
+          "kind": "character"
+        }
+      },
+      "repeat_policy": "once",
+      "explanation": "Lyra hands the signet to Torren."
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "transfer-return",
+      "effect_version": 1,
+      "operation": "transfer_item",
+      "payload": {
+        "item_node_id": "stone",
+        "from_holder": {
+          "holder_version": 1,
+          "node_id": "lyra",
+          "kind": "character"
+        },
+        "to_holder": {
+          "holder_version": 1,
+          "node_id": "village",
+          "kind": "location"
+        }
+      },
+      "repeat_policy": "once",
+      "explanation": "The stone returns to the well."
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "transfer-search",
+      "effect_version": 1,
+      "operation": "transfer_item",
+      "payload": {
+        "item_node_id": "ring",
+        "from_holder": {
+          "holder_version": 1,
+          "node_id": "ruins",
+          "kind": "location"
+        },
+        "to_holder": {
+          "holder_version": 1,
+          "node_id": "lyra",
+          "kind": "character"
+        }
+      },
+      "repeat_policy": "once",
+      "explanation": "Lyra finds the signet."
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "transfer-vault",
+      "effect_version": 1,
+      "operation": "transfer_item",
+      "payload": {
+        "item_node_id": "stone",
+        "from_holder": {
+          "holder_version": 1,
+          "node_id": "ruins",
+          "kind": "location"
+        },
+        "to_holder": {
+          "holder_version": 1,
+          "node_id": "lyra",
+          "kind": "character"
+        }
+      },
+      "repeat_policy": "once",
+      "explanation": "Lyra recovers the Stone of Springs."
+    }
+  ],
+  "narrative_effect_bindings": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "on-give",
+      "binding_version": 1,
+      "effect_id": "transfer-give",
+      "owner_kind": "flow_transition",
+      "owner_id": "give",
+      "application_order": 0
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "on-return",
+      "binding_version": 1,
+      "effect_id": "transfer-return",
+      "owner_kind": "flow_transition",
+      "owner_id": "return",
+      "application_order": 0
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "on-search",
+      "binding_version": 1,
+      "effect_id": "transfer-search",
+      "owner_kind": "flow_transition",
+      "owner_id": "search",
+      "application_order": 0
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "on-vault",
+      "binding_version": 1,
+      "effect_id": "transfer-vault",
+      "owner_kind": "node_entry",
+      "owner_id": "vault",
+      "application_order": 0
+    }
+  ],
+  "expected_validation": {
+    "canonical_node_count": 19,
+    "edge_count": 6,
+    "issue_count": 0,
+    "placement_count": 0,
+    "story_flow_count": 2,
+    "dialogue_count": 1,
+    "quest_count": 0,
+    "flow_initial_state_count": 1,
+    "narrative_effect_count": 4,
+    "narrative_effect_binding_count": 4,
+    "flow_invocation_count": 1,
+    "flow_exit_count": 2,
+    "flow_exit_binding_count": 2
+  },
+  "gm_parties": [
+    {
+      "name": "Bell Wardens",
+      "members": [
+        "lyra",
+        "torren"
+      ],
+      "flow_id": "keep",
+      "note": "For Torren alone: the pale flagstones are dry. A thin copper wire runs just below the waterline. The brass hatch bypasses the darts."
+    },
+    {
+      "name": "Lantern Guard",
+      "members": [
+        "torren",
+        "lyra"
+      ],
+      "flow_id": "keep"
+    }
+  ],
+  "flow_invocations": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "enter-millrace",
+      "source_flow_id": "keep",
+      "source_node_id": "crypt",
+      "target_flow_id": "millrace",
+      "label": "Open the brass hatch",
+      "condition": "",
+      "priority": 3,
+      "is_default": false
+    }
+  ],
+  "flow_exits": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "exit-grate",
+      "flow_id": "millrace",
+      "key": "grate",
+      "label": "Break the grate",
+      "source_node_id": "grate"
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "exit-ladder",
+      "flow_id": "millrace",
+      "key": "ladder",
+      "label": "Climb the ladder",
+      "source_node_id": "ladder"
+    }
+  ],
+  "flow_exit_bindings": [
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "bind-grate",
+      "invocation_id": "enter-millrace",
+      "exit_id": "exit-grate",
+      "target_node_id": "trap"
+    },
+    {
+      "project_id": "the-sunken-keep",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z",
+      "id": "bind-ladder",
+      "invocation_id": "enter-millrace",
+      "exit_id": "exit-ladder",
+      "target_node_id": "vault"
+    }
+  ]
+}

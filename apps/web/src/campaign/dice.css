@@ -1,0 +1,23 @@
+/* Keep long physical pools scrollable independently of the scene underneath. */
+.gm-tray {
+  margin: auto; width: min(520px,94vw); max-height: 90dvh; overflow: auto;
+  padding: 18px; border: 0; border-radius: 8px; color: #1e293b; background: white;
+}
+.gm-tray::backdrop { background: rgb(15 23 42 / 30%); }
+.gm-tray-title, .gm-options, .gm-faces { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.gm-tray-title { margin-bottom: 14px; font-size: 16px; }
+.gm-tray-title > svg { color: #0f766e; }
+.gm-tray fieldset { display: grid; min-width: 0; gap: 14px; }
+.gm-options .gm-btn { flex: 1 1 auto; padding: 6px 8px; }
+.gm-numbers, .gm-physical { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.gm-physical { grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); }
+.gm-tray label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.gm-tray input { width: 100%; min-width: 0; height: 36px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 8px; }
+.gm-tray input:invalid { border-color: #b91c1c; }
+.gm-tray input:disabled { background: #f1f5f9; }
+.gm-tray .gm-roll { margin-top: 12px; padding: 12px; border-radius: 6px; background: #f0fdfa; }
+.gm-roll { font-variant-numeric: tabular-nums; }
+.gm-faces { margin: 6px 0; }
+.gm-faces > * { min-width: 28px; padding: 3px 6px; text-align: center; border-radius: 4px; }
+.gm-faces strong { background: #ccfbf1; color: #115e59; }
+.gm-faces s { background: #e2e8f0; color: #475569; }

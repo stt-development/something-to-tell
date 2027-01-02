@@ -13,6 +13,7 @@ from .remote_context import current_transaction
 from .remote_store import saved_document
 from .scoped_uow import project_unit_of_work
 from .errors import ProjectSessionError
+from .tabletop import apply_assignment
 
 
 def save_working(registry, active, expected_revision):
@@ -32,13 +33,17 @@ def save_working(registry, active, expected_revision):
     return ProjectSessionResponse(session=active.state, document=after)
 
 
-def update_settings(registry, active, *, name, description, settings, expected_history_revision):
+def update_settings(registry, active, *, name, description, settings, expected_history_revision,
+                    tabletop=None, migration=None):
     if settings.storage != active.manifest.settings.storage:
         raise ProjectSessionError("project_storage_migration_required")
     revision = active.history.summary().history_revision
     if expected_history_revision is not None and expected_history_revision != revision:
         raise ProjectHistoryError("history_revision_stale")
     before = registry._load_document(active)
+    assigned = apply_assignment(registry, active, before, name, description, settings, tabletop, revision, migration)
+    if assigned is not None:
+        return assigned
     if (name, description, settings) == (active.manifest.name, active.manifest.description, active.manifest.settings):
         return ProjectSessionResponse(session=active.state, document=before)
     active.manifest = ProjectManifestV2.model_validate({**active.manifest.model_dump(), "name": name,

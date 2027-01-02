@@ -9,6 +9,7 @@ import type { ProjectSettings } from "./projectManifest";
 export const PROJECT_SESSION_VERSION = 1 as const;
 
 export interface ProjectSessionCreate {
+  tabletop?: import("./gameSystem").ProjectTabletop;
   path: string;
   name: string;
   description: string;
@@ -16,6 +17,8 @@ export interface ProjectSessionCreate {
 }
 
 export interface ProjectSessionSettingsUpdate {
+  migration?: import("./gameSystem").RulesApproval;
+  tabletop?: import("./gameSystem").ProjectTabletop;
   name: string;
   description: string;
   settings: ProjectSettings;
