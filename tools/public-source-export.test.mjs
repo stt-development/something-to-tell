@@ -38,6 +38,13 @@ test("public README contains guides/license links, not private documentation ref
   assert.match(text, /Browser and Tauri development\nrequire the backend separately/);
   assert.doesNotMatch(text, /collaborat|Steam/i);
   assert.match(text, /one active writer at a time/);
+  assert.ok(text.includes("](CONTRIBUTION.md)"));
+  for (const topic of ["game-system", "game-checks", "sunken-keep"]) {
+    for (const locale of ["en", "ru"]) {
+      const path = `docs/guides/${topic}.${locale}.md`;
+      assert.ok(text.includes(`](${path})`) && existsSync(new URL("../" + path, import.meta.url)), path);
+    }
+  }
   for (const readme of [text, readFileSync(new URL("../README.md", import.meta.url), "utf8")]) {
     assert.ok(readme.includes("https://github.com/stt-development/something-to-tell/releases/latest"));
     for (const suffix of [".exe", ".dmg", ".AppImage"]) assert.ok(readme.includes(suffix));

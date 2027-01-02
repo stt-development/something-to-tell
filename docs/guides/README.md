@@ -41,6 +41,8 @@ Tell. Выберите английский или русский язык ин�
 
 ### Tabletop RPG / Настольные ролевые игры
 
+- [Run The Sunken Keep](sunken-keep.en.md) / [Как провести The Sunken Keep](sunken-keep.ru.md)
+- [Create an adventure with checks](game-checks.en.md) / [Создание приключения с проверками](game-checks.ru.md)
 - [Build and test a game system](game-system.en.md) / [Создание и проверка игровой системы](game-system.ru.md)
 - [Share rules and update a project](game-templates.en.md) / [Обмен правилами и обновление проекта](game-templates.ru.md)
 
