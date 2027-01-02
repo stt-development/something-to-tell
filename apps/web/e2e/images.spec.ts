@@ -192,10 +192,11 @@ test("saves an image model and restores it when settings reopen", async ({page})
   await openAuroraFixture(page);
   const button = (name: string) => page.getByRole("button", {name, exact: true});
   await button("Project settings").click();
-  await page.getByLabel("Default provider profile").selectOption("art");
-  const section = page.locator("summary").filter({hasText: "Image generator"});
-  await section.click();
+  await expect(page.getByRole("heading", {name: "Image generator"})).toBeVisible();
+  await expect(page.getByLabel("Image provider profile")).toBeVisible();
   const model = page.getByLabel("Image model");
+  await expect(model).toBeVisible();
+  await page.getByLabel("Default provider profile").selectOption("art");
   await model.selectOption("gpt-image-1");
   // A gallery write can finish before the workspace receives its new undo revision.
   let conflict = true;
@@ -218,7 +219,7 @@ test("saves an image model and restores it when settings reopen", async ({page})
   await expect(page.getByRole("heading", {name: "Project settings"})).toHaveCount(0);
   expect(conflict).toBe(false);
   await button("Project settings").click();
-  await section.click();
+  await expect(model).toBeVisible();
   await expect(model).toHaveValue("gpt-image-1");
   // A real failure must remain visible in the form without discarding the draft.
   await page.route("**/project-sessions/*/settings", route => route.fulfill({
