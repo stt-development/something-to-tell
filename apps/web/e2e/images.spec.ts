@@ -74,7 +74,18 @@ test("cancels, attaches, crops and inspects an image: "+title, async ({page, pro
   const upload = () => panel.locator("input[type=file]").setInputFiles(fileURLToPath(new URL("../public/app-icon.png",import.meta.url)));
   await expect(launch.locator("svg.lucide-image-off")).toBeVisible();
   await launch.click();
+  const cancelPicker = async () => {
+    const picker = page.waitForEvent("filechooser");
+    await panel.getByRole("button", {name: "Import image"}).click();
+    // Playwright intercepts the system picker, so reproduce its native cancel event.
+    await (await picker).element().dispatchEvent("cancel", {bubbles: true, cancelable: false});
+    await expect(panel).toBeVisible({timeout: 2000});
+  };
+  await cancelPicker();
+  await expect(panel.getByText("Assigned images (0)")).toBeVisible();
   await upload();
+  await expect(panel.getByText("app-icon.png")).toBeVisible();
+  await cancelPicker();
   await expect(panel.getByText("app-icon.png")).toBeVisible();
   await panel.getByRole("button",{name:"Cancel"}).click();
   await launch.click();

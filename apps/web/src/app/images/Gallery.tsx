@@ -102,7 +102,13 @@ function GalleryDialog({api, node, stage, kind, title, close}: Owner & {api:Imag
     asset.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
   return <dialog ref={ref} aria-label={tr("images.gallery")}
     className="m-auto max-h-[90vh] w-[740px] max-w-[95vw] overflow-auto rounded-md border bg-white p-5 text-slate-900 backdrop:bg-slate-950/25"
-    onCancel={event=>{event.preventDefault();if(!busy)close();}}
+    onCancel={event => {
+      // The file picker's cancel bubbles; only the gallery itself can dismiss its draft.
+      event.stopPropagation();
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      if (!busy) close();
+    }}
     onKeyDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}
     onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();event.stopPropagation();void accept(event.dataTransfer.files[0]);}}
     onPaste={event=>{const file=event.clipboardData.files[0];if(file){ event.preventDefault();event.stopPropagation();void accept(file); }}}>
