@@ -2,7 +2,14 @@
 
 *Visual authoring for branching stories*
 
-Desktop-first, local-first narrative authoring for branching stories.
+Write branching stories, test choices and run tabletop adventures offline.
+Choose a project mode when you create a project:
+
+- **Narrative** (default): write dialogue and quests, connect story branches and
+  explore them in Playback. Try **Project Aurora · Gate**.
+- **Tabletop RPG** (v0.4.0): add character sheets, checks and dice to the same
+  story tools. Run the adventure for separate parties in **GM mode**.
+  Try **The Sunken Keep**.
 
 ## Download
 
@@ -18,6 +25,28 @@ The desktop app includes its own runtime. You do not need to build from source o
 
 See the [release history](https://github.com/stt-development/something-to-tell/releases)
 for earlier versions and release notes. The main branch may include changes not yet in a release.
+
+## Tabletop RPG and GM Mode
+
+In the v0.4.0 desktop app, choose **The Sunken Keep** under **Editable examples**.
+Open **GM mode** and select **Bell Wardens**. Choose **Approach the knight**,
+then **Defend the village's claim**. With Lyra, select **Manual**, enter **11**
+and choose **Calculate**. Her +4 meets the target of 15 and opens the bridge.
+Try **10** with **Lantern Guard** to discover the crypt instead.
+
+To build your own adventure, choose **Create → Tabletop RPG → System builder**.
+Start with Basic d20, a 5e (2024) subset or a custom system. Define resources
+and skills, then attach checks to transitions, dialogue choices or quest branches.
+Use physical dice or roll in the app.
+
+**Playback** and **Playtest** are rehearsals. In **GM mode**, confirmed actions
+are saved per party, including rolls, inventory changes and encounter turns.
+Resume the same party to continue. **Save As** copies the adventure without
+private runs, journals or GM notes.
+
+- [Run The Sunken Keep](docs/guides/sunken-keep.en.md) / [Как провести The Sunken Keep](docs/guides/sunken-keep.ru.md)
+- [Build a game system](docs/guides/game-system.en.md) / [Создание игровой системы](docs/guides/game-system.ru.md)
+- [Create an adventure with checks](docs/guides/game-checks.en.md) / [Приключение с проверками](docs/guides/game-checks.ru.md)
 
 ## In Action
 
@@ -75,10 +104,14 @@ are bundled with the frontend, with no online documentation service required.
 - [Export](docs/guides/export.en.md) /
   [Экспорт](docs/guides/export.ru.md)
 
+## Contributing
+
+See [CONTRIBUTION.md](CONTRIBUTION.md) for issue reports, focused tests and pull requests.
+
 ## Development
 
-Requirements: Node.js22, pnpm10.15.0, Python3.13 with uv, and Rust with the
-platform prerequisites for Tauri2. Use the checked-in lockfiles.
+Requirements: Node.js 22, pnpm 10.15.0, Python 3.13 with uv, and Rust with the
+platform prerequisites for Tauri 2. Use the checked-in lockfiles.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -119,7 +152,7 @@ Individual commands:
 pnpm web:typecheck
 pnpm web:test
 pnpm web:build
-pnpm runtime:test
+pnpm runtime:test:public
 cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
@@ -162,7 +195,7 @@ limits; do not assume certification for a particular project size.
 ## License
 
 The original application source code is licensed under the GNU General Public
-License, version3 or (at your option) any later version
+License, version 3 or (at your option) any later version
 (SPDX-License-Identifier: GPL-3.0-or-later). See [LICENSE](LICENSE).
 Third-party components retain their own licenses and notices.
 
