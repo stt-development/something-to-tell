@@ -132,3 +132,38 @@ test("cancels, attaches, crops and inspects an image: "+title, async ({page, pro
   await story.getByTitle("Show illustrations").click();
   await expect(art).toBeVisible();
 });
+
+test("refines a generated scene cover before importing it", async ({page, projectDirectory}) => {
+  // Intercept the paid boundary only. The gallery and image store are real.
+  const png = readFileSync(new URL("../public/app-icon.png", import.meta.url));
+  const requests: unknown[] = [];
+  await page.route("**/images/generate", route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ contentType: "image/png", body: png });
+  });
+  await page.goto(`http://127.0.0.1:${Number(process.env.STT_E2E_WEB_PORT ?? 1420)}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const dialog = page.getByRole("heading", { name: "Create project" }).locator("../..");
+  await dialog.getByLabel("Parent directory").fill(projectDirectory);
+  await dialog.getByLabel("Name").fill("Illustration");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Create first scene" }).click();
+  await page.getByRole("button", { name: "Graph", exact: true }).click();
+  await page.getByTestId(/rf__node-/).filter({ hasText: "Opening Scene" }).first().dblclick();
+  const launch = page.getByRole("button", { name: "Images: Opening Scene" });
+  await launch.click();
+  const gallery = page.getByRole("dialog", { name: "Edit images" });
+  await gallery.getByRole("button", { name: "Generate" }).click();
+  const generator = page.getByRole("dialog", { name: "Image generator" });
+  await generator.getByRole("textbox").fill("Castle");
+  await generator.getByRole("button", { name: "Generate" }).click();
+  await expect(generator.getByRole("img")).toBeVisible();
+  await generator.getByRole("textbox").fill("At dusk");
+  await generator.getByRole("button", { name: "Apply changes" }).click();
+  await expect(generator.getByRole("textbox")).toHaveValue("");
+  expect(requests).toEqual([{ prompt: "Castle" }, { prompt: "At dusk", previous: png.toString("base64") }]);
+  await generator.getByRole("button", { name: "Use image" }).click();
+  await expect(gallery.getByText("Assigned images (1)")).toBeVisible();
+  await gallery.getByRole("button", { name: "Save", exact: true }).click();
+  await expectContained(launch);
+});

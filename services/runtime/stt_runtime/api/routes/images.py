@@ -3,9 +3,11 @@
 from base64 import b64decode
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...canon.agent_profiles import CanonProviderProfileError
+from ...images.generation import PreviewError, PreviewRequest, generate_preview, is_image_model
 from ...images.commands import ImageEdit
 from ...images.codec import InvalidImage
 from ...images.storage import ImageStoreError, ThumbnailCache
@@ -56,6 +58,33 @@ def image_catalog(registry: Registry, session_id: SessionId) -> Catalog:
             return Catalog(library=_library(registry, active), revision=active.history.summary().history_revision)
     except ProjectSessionError as error:
         raise _error(error.code) from error
+
+
+@router.post("/generate")
+def generate_image_preview(request: Request, body: PreviewRequest, registry: Registry,
+                           session_id: SessionId) -> Response:
+    try:
+        active = registry._require_session(session_id)
+        with active.write_guard:
+            providers = active.manifest.settings.agent_providers
+            agent = providers.agents.image_generator
+            if not agent or not is_image_model(agent.model_id):
+                raise _error("imageSetup")
+            profile_id = agent.provider_profile_override_id or providers.default_provider_profile_id
+            if not profile_id:
+                raise _error("imageSetup")
+            profile = request.app.state.canon_provider_profiles.resolve(profile_id)
+            if profile.provider != "openai":
+                raise _error("imageSetup")
+        # Never hold the session lock while waiting for an external service.
+        data = generate_preview(body, agent.model_id, profile.api_key)
+        return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+    except ProjectSessionError as error:
+        raise _error(error.code) from error
+    except CanonProviderProfileError:
+        raise _error("imageSetup") from None
+    except PreviewError as error:
+        raise _error(str(error), 502) from None
 
 
 @router.get("/{asset_id}")

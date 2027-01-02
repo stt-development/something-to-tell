@@ -1,3 +1,4 @@
+import { GenerateImage } from "./GenerateImage";
 import { useOwnerGallery } from "./WorkspaceImages";
 import { Thumbnail } from "./ImageViewer";
 import { ArrowDown, ArrowUp, Crop as CropIcon, ImageOff, RotateCcw, Star, Unlink, Upload, X } from "lucide-react";
@@ -110,10 +111,11 @@ function GalleryDialog({api, node, stage, kind, title, close}: Owner & {api:Imag
     </header>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     <fieldset disabled={busy || !catalog} className="min-w-0 space-y-3">
-      <div className="flex items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-600">
-        <span>{tr("images.drop")}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-600">
+        <span className="flex-1">{tr("images.drop")}</span>
         <input ref={picker} type="file" accept={imageTypes} hidden onChange={event=>{void accept(event.target.files?.[0]);event.target.value="";}}/>
         <button className={button} onClick={()=>picker.current?.click()}><Upload size={15}/>{tr("images.import")}</button>
+        <GenerateImage api={api} button={button} accept={accept}/>
       </div>
       <h3 className="text-sm font-semibold">{tr("images.assigned")} ({items.length})</h3>
       {items.map((item,index)=>{

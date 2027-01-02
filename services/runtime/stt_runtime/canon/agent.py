@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 from pydantic import ValidationError
 
 from ..agent_memory.context import resolve_agent_memory_provider_data
+from ..images.generation import is_image_model
 from ..schemas.agent_memory import ApprovedAgentMemoryV1, ProjectMemoryScopeV1
 from ..core.agent_locale import (
     AgentContentLocale,
@@ -135,6 +136,11 @@ class CanonAgentService:
             if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
                 continue
             model_id = raw["id"].strip()
+            if profile.provider == "openai" and is_image_model(model_id):
+                models.append(CanonProviderModel(
+                    id=model_id, label=model_id, owned_by="openai", capabilities=("image_generation",),
+                ))
+                continue
             if model_id and _is_text_model(model_id) and _supports_canon_output(profile.provider, raw):
                 owner = raw.get("owned_by")
                 display_name = raw.get("display_name")

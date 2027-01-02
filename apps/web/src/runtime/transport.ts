@@ -76,7 +76,7 @@ export function createRuntimeTransport(options: RuntimeTransportOptions = {}): R
 
   /** Keeps session, playback, provider, and storage administration out of dirty tracking. */
   function isAuthoringMutation(path: string): boolean {
-    return !path.includes("/project-sessions/")
+    return path !== "/images/generate" && !path.includes("/project-sessions/")
       && !path.startsWith("/campaigns")
       && !path.startsWith("/playback/")
       && !path.startsWith("/canon-checks/")
@@ -123,7 +123,7 @@ export function createRuntimeTransport(options: RuntimeTransportOptions = {}): R
     const channel = id ? remoteChannels.get(id) : undefined;
     const mutating = Boolean(init?.method && !["GET", "HEAD"].includes(init.method));
     // The GM journal has its own command IDs and revision fence, not authoring receipts.
-    if (channel && mutating && !path.startsWith("/campaigns") && !path.endsWith("/remote-storage/reconnect")
+    if (channel && mutating && path !== "/images/generate" && !path.startsWith("/campaigns") && !path.endsWith("/remote-storage/reconnect")
       && !/\/remote-storage\/reconnect-attempts(?:\/[^/]+\/abandon)?$/.test(path)
       && !path.endsWith("/remote-storage/release") && !path.endsWith("/close")) {
       return channel.run(() => performRequest<T>(path, init, false, channel, id));
@@ -182,7 +182,7 @@ export function createRuntimeTransport(options: RuntimeTransportOptions = {}): R
     let payload: T;
     try {
       // Only image reads return bytes. Keep session authorization and remote observation.
-      payload = (path.startsWith("/images/") || path.startsWith("/campaigns/")) && !init?.method && response.headers.get("content-type")?.startsWith("image/")
+      payload = (path.startsWith("/images/") || path.startsWith("/campaigns/")) && (!init?.method || path === "/images/generate") && response.headers.get("content-type")?.startsWith("image/")
         ? await response.blob() as T : await decodeJson<T>(response);
     } catch (error) {
       if (!channel) {

@@ -37,6 +37,14 @@ async function encoded(file: File): Promise<string> {
 
 export function createImageClient(transport: RuntimeTransport) {
   return {
+    // A preview is not an asset until the author accepts the ordinary import.
+    async generateImage(prompt: string, previous: File | undefined, signal: AbortSignal) {
+      const blob = await transport.requestJson<Blob>("/images/generate", {
+        method: "POST", signal, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, previous: previous ? await encoded(previous) : undefined })
+      });
+      return new File([blob], "Generated-" + Date.now() + ".png", { type: "image/png" });
+    },
     loadImages: () => transport.getJson<Catalog>("/images"),
     async editImages(revision: number, edit: ImageEdit, file?: File) {
       return transport.sendJson<Catalog>("POST", "/images/commands", {

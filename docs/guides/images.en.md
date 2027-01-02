@@ -18,6 +18,15 @@ Try a scene or location cover, an item icon, a faction emblem or an illustration
 on lore, an event or a quest. Save a new quest stage before adding its picture.
 Dialogue uses the characters' portraits.
 
+## Generate and refine an image
+
+1. Open **Project settings → Image generator**. Use the shared OpenAI profile or choose a separate one. Select a GPT Image model and save the settings. Clear the model to disable generation.
+2. In a node gallery or the image library, choose **Generate** next to **Import image**. Describe the subject, for example: “A ruined watchtower in fog, watercolor, wide landscape.” Select **Generate**.
+3. Review the preview. Enter a change such as “Keep the tower, add warm light in the upper window” and choose **Apply changes**. Each change starts from the latest preview.
+4. Choose **Use image**. In the library this imports the picture immediately. In a node gallery, choose the main picture if needed and **Save** the gallery. **Cancel** in the generator discards the preview.
+
+OpenAI receives your prompt and, for corrections, the current preview. Node text is not added automatically. Each request may incur a charge, even if you close the window before it finishes.
+
 ## View or hide
 
 Click a thumbnail or focus it and press Enter. Drag to pan, use the arrows to

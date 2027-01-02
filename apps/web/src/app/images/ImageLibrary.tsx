@@ -1,3 +1,4 @@
+import { GenerateImage } from "./GenerateImage";
 import { Thumbnail } from "./ImageViewer";
 import { Images, RefreshCw, Replace, Save, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -91,6 +92,7 @@ export function ImageLibrary({ api, onClose, locate, ownerName }: Props) {
       </select>
       <label className="flex items-center gap-2"><input type="checkbox" checked={unused} onChange={e => showUnused(e.target.checked)} />{tr("images.unused")}</label>
       <button className={button + " ml-auto"} onClick={() => choose(false)}><Upload size={16}/>{tr("images.import")}</button>
+        <GenerateImage api={api} button={button} accept={image => void submit({ action: "import", credits: { name: image.name } }, image)}/>
     </fieldset>
     {error && <div role="alert" className="flex items-center gap-2 text-sm text-red-700">{error}
       <button className={button} aria-label={tr("images.refresh")} onClick={() => { setError(""); reload(n => n+1); }}><RefreshCw size={16}/></button>

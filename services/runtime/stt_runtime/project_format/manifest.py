@@ -124,6 +124,10 @@ class AgentProviderAssignments(BaseModel):
     canon_checker: AgentProviderAssignment = Field(default_factory=AgentProviderAssignment)
     impact_resolver: AgentProviderAssignment = Field(default_factory=AgentProviderAssignment)
     style_rewriter: AgentProviderAssignment = Field(default_factory=AgentProviderAssignment)
+    # Keep existing manifest checksums stable until this agent is configured.
+    image_generator: AgentProviderAssignment | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class AgentProvidersSettings(BaseModel):

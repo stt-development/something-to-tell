@@ -38,16 +38,21 @@ export function AgentProviderSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const providerFormRef = useRef<HTMLDivElement | null>(null);
-  const assignment = agentId ? settings.agent_providers.agents[agentId] : null;
-  const profileId = agentId
+  const assignment = agentId ? settings.agent_providers.agents[agentId] ?? {
+    provider_source: "project_default" as const, provider_profile_override_id: null, model_id: null
+  } : null;
+  // A custom image profile isn't a valid manifest assignment until a profile is selected.
+  const [choosingImageProfile, chooseImageProfile] = useState(false);
+  const profileId = choosingImageProfile ? null : agentId
     ? effectiveAgentProviderProfile(settings, agentId)
     : settings.agent_providers.default_provider_profile_id;
   const selectedProfile = profiles.find((profile) => profile.profile_id === profileId) ?? null;
   const compatibleModels = models.filter((model) => (
-    model.capabilities.includes("text_generation")
+    agentId === "image_generator" ? model.capabilities.includes("image_generation")
+    : model.capabilities.includes("text_generation")
     && model.capabilities.includes("structured_output")
   ));
-  const storedModelId = agentId ? settings.agent_providers.agents[agentId].model_id : null;
+  const storedModelId = choosingImageProfile ? null : assignment?.model_id ?? null;
   const storedModelUnavailable = Boolean(
     storedModelId && !compatibleModels.some((model) => model.id === storedModelId)
   );
@@ -98,9 +103,11 @@ export function AgentProviderSettings({
       onChange(withDefaultAgentProvider(settings, nextProfileId || null));
       return;
     }
+    chooseImageProfile(false);
     onChange(withAgentProviderAssignment(settings, agentId, {
-      ...settings.agent_providers.agents[agentId],
-      provider_source: "override",
+      ...assignment!,
+      ...(agentId === "image_generator" ? { model_id: null } : {}),
+      provider_source: agentId === "image_generator" && !nextProfileId ? "project_default" : "override",
       provider_profile_override_id: nextProfileId || null
     }));
   }
@@ -165,12 +172,19 @@ export function AgentProviderSettings({
           {tr("agents.providerSource")}
           <select
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
-            onChange={(event) => onChange(withAgentProviderAssignment(settings, agentId, {
-              ...settings.agent_providers.agents[agentId],
-              provider_source: event.target.value as "project_default" | "override",
-              provider_profile_override_id: null
-            }))}
-            value={assignment?.provider_source ?? "project_default"}
+            onChange={(event) => {
+              if (agentId === "image_generator") {
+                if (event.target.value === "override") chooseImageProfile(true);
+                else selectProfile("");
+                return;
+              }
+              onChange(withAgentProviderAssignment(settings, agentId, {
+                ...assignment!,
+                provider_source: event.target.value as "project_default" | "override",
+                provider_profile_override_id: null
+              }));
+            }}
+            value={choosingImageProfile ? "override" : assignment?.provider_source ?? "project_default"}
           >
             <option value="project_default">{tr("agents.useProjectDefault")}</option>
             <option value="override">{tr("agents.useCustomProfile")}</option>
@@ -183,7 +197,7 @@ export function AgentProviderSettings({
           <select
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
             onChange={(event) => selectProfile(event.target.value)}
-            disabled={busy || Boolean(agentId && assignment?.provider_source === "project_default")}
+            disabled={busy || Boolean(!choosingImageProfile && agentId && assignment?.provider_source === "project_default")}
             value={profileId ?? ""}
           >
             <option value="">{tr("canon.selectProviderProfile")}</option>
@@ -266,7 +280,7 @@ export function AgentProviderSettings({
             className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
             disabled={!profileId || busy}
             onChange={(event) => onChange(withAgentProviderAssignment(settings, agentId, {
-              ...settings.agent_providers.agents[agentId],
+              ...assignment!,
               model_id: event.target.value || null
             }))}
             value={storedModelId ?? ""}
@@ -279,6 +293,8 @@ export function AgentProviderSettings({
           </select>
         </label>
       ) : null}
+      {agentId === "image_generator" && profileId && !busy && !compatibleModels.length && !error &&
+        <p className="text-sm text-amber-800">{tr("images.noModels")}</p>}
       {error ? <p className="text-sm text-red-700" role="alert">{error}</p> : null}
     </section>
   );

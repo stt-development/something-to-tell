@@ -4,7 +4,7 @@ import type { ApprovedAgentMemoryV1 } from "./agentMemory";
 
 export const CANON_PROVIDERS = ["openai", "google_gemini", "anthropic"] as const;
 export type CanonProvider = (typeof CANON_PROVIDERS)[number];
-export type AgentModelCapability = "text_generation" | "structured_output";
+export type AgentModelCapability = "text_generation" | "structured_output" | "image_generation";
 
 export interface CanonProviderProfileSummary {
   profile_id: string;

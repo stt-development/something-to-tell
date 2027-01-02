@@ -24,7 +24,7 @@ export const CANON_AGENT_MODES = ["disabled", "configured"] as const;
 export const CANON_CONTENT_POLICIES = ["never", "evidence_only"] as const;
 export const CANON_SEVERITIES = ["info", "warning", "critical"] as const;
 export const AGENT_PROVIDER_SOURCES = ["project_default", "override"] as const;
-export const AGENT_IDS = ["canon_checker", "impact_resolver", "style_rewriter"] as const;
+export const AGENT_IDS = ["canon_checker", "impact_resolver", "style_rewriter", "image_generator"] as const;
 
 export type ProjectLocale = (typeof SUPPORTED_PROJECT_LOCALES)[number];
 export type StorageMode = (typeof STORAGE_MODES)[number];
@@ -69,6 +69,7 @@ export interface AgentProviderAssignments {
   canon_checker: AgentProviderAssignment;
   impact_resolver: AgentProviderAssignment;
   style_rewriter: AgentProviderAssignment;
+  image_generator?: AgentProviderAssignment;
   [agent: string]: AgentProviderAssignment | unknown;
 }
 
@@ -206,7 +207,7 @@ export function agentProviderProfileImpact(
   settings: ProjectSettings,
   profileId: string
 ): AgentId[] {
-  return AGENT_IDS.filter((agent) => effectiveAgentProviderProfile(settings, agent) === profileId);
+  return AGENT_IDS.filter((agent) => settings.agent_providers.agents[agent] && effectiveAgentProviderProfile(settings, agent) === profileId);
 }
 
 /** Clears a deleted profile and disables only agents that depended on it. */
@@ -219,7 +220,7 @@ export function withoutAgentProviderProfile(
     ? withDefaultAgentProvider(settings, null)
     : settings;
   for (const agent of affected) {
-    const assignment = next.agent_providers.agents[agent];
+    const assignment = next.agent_providers.agents[agent]!;
     next = withAgentProviderAssignment(next, agent, {
       provider_source: assignment.provider_source === "override"
         ? "project_default"
@@ -248,7 +249,7 @@ export function effectiveAgentProviderProfile(
   agent: AgentId
 ): string | null {
   const assignment = settings.agent_providers.agents[agent];
-  return assignment.provider_source === "override"
+  return assignment?.provider_source === "override"
     ? assignment.provider_profile_override_id
     : settings.agent_providers.default_provider_profile_id;
 }
