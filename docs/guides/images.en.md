@@ -27,6 +27,15 @@ Dialogue uses the characters' portraits.
 
 OpenAI receives your prompt and, for corrections, the current preview. Node text is not added automatically. Each request may incur a charge, even if you close the window before it finishes.
 
+## Find the original files
+
+For a local project, open the `.narrative` folder, then **assets** and the folder
+starting with **images-**. You can copy pictures out. Use the image library to
+replace or delete them: renaming or editing files in place can break links.
+Older projects move their pictures here automatically on open. Back up the entire
+project folder. With PostgreSQL, originals stay on the server. Use **Save As**
+to make a local copy with pictures.
+
 ## View or hide
 
 Click a thumbnail or focus it and press Enter. Drag to pan, use the arrows to

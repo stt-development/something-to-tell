@@ -59,8 +59,9 @@ def test_shared_original_and_disposable_cache(tmp_path):
     data = picture()
     content = store.put(data)
     assert store.put(data) == content
-    with closing(sqlite3.connect(store.path)) as db:
-        assert db.execute("SELECT COUNT(*) FROM originals").fetchone() == (1,)
+    assert list(store.path.iterdir()) == [store.file_for(content)]
+    assert store.path.parent == tmp_path / "assets"
+    assert not store.legacy.exists()
     assert store.get(content) == data
     with pytest.raises(ImageStoreError):
         LocalOriginals(tmp_path, "other").get(content)
@@ -84,18 +85,55 @@ def test_interrupted_insert_rolls_back(tmp_path, monkeypatch):
         with pytest.raises(OSError):
             store.put(picture("JPEG"))
     assert store.get(original) == picture()
-    with closing(sqlite3.connect(store.path)) as db:
-        assert db.execute("SELECT COUNT(*) FROM originals").fetchone() == (1,)
+    assert list(store.path.iterdir()) == [store.file_for(original)]
 
 
-def test_refuse_linked_sidecar_and_corrupt_dedup_hit(tmp_path):
+def test_refuse_linked_files_and_corrupt_dedup_hit(tmp_path):
     store = LocalOriginals(tmp_path, "one")
     content = store.put(picture())
-    with closing(sqlite3.connect(store.path)) as db, db:
-        db.execute("UPDATE originals SET original=zeroblob(length(original))")
+    path = store.file_for(content)
+    path.write_bytes(b"damaged")
     with pytest.raises(ImageStoreError, match="corrupt"):
         store.put(picture())
-    outside = store.path.rename(tmp_path / "other.sqlite")
-    store.path.symlink_to(outside)
+    assert path.read_bytes() == b"damaged"
+    outside = path.rename(tmp_path / "external.png")
+    path.symlink_to(outside)
     with pytest.raises(ImageStoreError, match="invalid"):
         store.get(content)
+    with pytest.raises(ImageStoreError, match="invalid"):
+        store.put(picture())
+    store.collect(set())
+    assert outside.read_bytes() == b"damaged"
+
+
+def test_never_traverse_a_linked_assets_directory(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "assets").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ImageStoreError, match="invalid"):
+        LocalOriginals(root, "one").put(picture())
+
+
+def test_failed_legacy_upgrade_keeps_verified_fallback_and_retries(tmp_path, monkeypatch):
+    store = LocalOriginals(tmp_path, "one")
+    original = inspect_original(picture())
+    with closing(sqlite3.connect(store.legacy)) as db, db:
+        db.execute("CREATE TABLE originals (project_id TEXT, digest TEXT, original BLOB)")
+        db.execute("INSERT INTO originals VALUES (?, ?, ?)", ("one", original.sha256, picture()))
+    foreign = LocalOriginals(tmp_path, "other")
+    foreign.migrate_legacy()
+    assert store.legacy.exists() and not foreign.path.exists()
+    with pytest.raises(ImageStoreError, match="missing"):
+        foreign.get(original)
+    with monkeypatch.context() as patch:
+        def full(_):
+            raise OSError("no space")
+        patch.setattr(store, "put", full)
+        store.migrate_legacy()
+    assert store.legacy.exists() and store.get(original) == picture()
+    store.migrate_legacy()
+    assert not store.legacy.exists()
+    assert store.file_for(original).read_bytes() == picture()
+    store.file_for(original).unlink()
+    with pytest.raises(ImageStoreError, match="missing"):
+        store.get(original)

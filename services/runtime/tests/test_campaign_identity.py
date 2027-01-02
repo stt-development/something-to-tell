@@ -183,7 +183,7 @@ def test_pin_remote_adventure_without_local_media(keep):
             registry.migrate_storage(state.session_id, expected_revision=state.saved_revision,
                                      target_mode="postgresql", target_profile_id="scale-test")
             registry.close_all()
-            (path / "media.sqlite").unlink()
+            LocalOriginals(path, session.project_id).collect(set())
             remote = registry.open(path)
             media = {}
             run, pin = prepare((registry, remote.session, remote.document), media)

@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from sqlalchemy import Engine
 from pydantic import ValidationError
+from ..images.storage import LocalOriginals
 from ..project_format.service import PROJECT_CONFIG_FILE, PROJECT_DATABASE_FILE, write_project_manifest
 from ..project_document.service import ProjectDocumentError, ProjectDocumentService
 from ..schemas.project_session import ProjectSessionState, ProjectSessionResponse
@@ -172,6 +173,7 @@ def open_locked(
                 captured=(session_factory, *captured) if captured is not None else None)
         else:
             self._ensure_checkpoint(active)
+            LocalOriginals(project_path, manifest.project_id).migrate_legacy()
         if recovery_action == "recover":
             active.state = active.state.model_copy(update={"save_status": "dirty"})
         self._sessions[session_id] = active

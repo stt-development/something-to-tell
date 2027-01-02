@@ -51,7 +51,7 @@ def collect_after_save(active, document) -> None:
 
     store = LocalOriginals(active.path, active.manifest.project_id)
     try:
-        if active.manifest.settings.storage.mode != "local_sqlite" or not store.path.is_file():
+        if active.manifest.settings.storage.mode != "local_sqlite" or not store.path.is_dir():
             return
         if recovery_marker_path(active.path).exists():
             return
@@ -62,6 +62,11 @@ def collect_after_save(active, document) -> None:
                 retained.update(a.content.sha256 for a in library.assets)
         for library in archived_libraries(active.path):
             retained.update(a.content.sha256 for a in library.assets)
+        # Explicit user files must survive even if their names resemble a digest.
+        for relative in active.manifest.asset_paths:
+            candidate = active.path / relative
+            if candidate.parent == store.path:
+                retained.add(candidate.stem)
         store.collect(retained)
     except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError):
         # Bad or incomplete recovery data: leak space rather than delete an original.

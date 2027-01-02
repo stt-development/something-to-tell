@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 from pathlib import Path
+from contextlib import closing
+import sqlite3
 import os
 import subprocess
 
@@ -49,9 +51,13 @@ def test_save_as_carries_history_and_rejects_missing_original(tmp_path):
         assert draft.document.image_library != second.document.image_library
         discarded = registry.discard(second.session.session_id)
         assert discarded.document.image_library == second.document.image_library
+        (source / "assets" / "notes.txt").write_text("personal")
         copy = _copy(registry, second.session, destination)
+        assert (destination / "assets" / "notes.txt").read_text() == "personal"
+        assert len(list((destination / "assets").rglob("*.png"))) == 1
+        assert not list((destination / "assets").rglob("*.webp"))
         assert copy.project_id != initial.session.project_id
-        (source / "media.sqlite").unlink()
+        LocalOriginals(source, initial.session.project_id).file_for(first.document.image_library.assets[0].content).unlink()
         with pytest.raises(ProjectSessionError, match="project_image_transfer_failed"):
             _copy(registry, second.session, destination)
         restored = registry.open(destination)
@@ -77,7 +83,7 @@ def test_originals_cross_authorities_without_local_fallback(tmp_path):
             registry.migrate_storage(saved.session.session_id, expected_revision=saved.session.saved_revision,
                                      target_mode="postgresql", target_profile_id="scale-test")
             registry.close_all()
-            (path / "media.sqlite").unlink()
+            LocalOriginals(path, saved.session.project_id).file_for(content).unlink()
             # Optional Compose check: this process cannot read the host project folder.
             if os.getenv("STT_TEST_PG_DOCKER_BACKUP") == "1":
                 digest = subprocess.check_output([
@@ -126,3 +132,31 @@ def test_failed_original_transfer_preserves_authority(tmp_path, monkeypatch):
             assert LocalOriginals(path, saved.session.project_id).get(saved.document.image_library.assets[0].content) == picture()
         finally:
             registry.close_all()
+
+
+def test_open_migrates_local_legacy_library_including_history(tmp_path):
+    registry = ProjectSessionRegistry()
+    path = tmp_path / "old.narrative"
+    try:
+        initial = registry.create(path, "Old")
+        first = _save_art(registry, initial.session, picture(), "manual")
+        second = _save_art(registry, first.session, picture("JPEG"), "manual")
+        registry.close_all()
+        store = LocalOriginals(path, initial.session.project_id)
+        # Reconstruct the prior release layout, including an archived-only PNG.
+        with closing(sqlite3.connect(store.legacy)) as db, db:
+            db.execute("CREATE TABLE originals (project_id TEXT, digest TEXT, original BLOB)")
+            for saved in (first, second):
+                content = saved.document.image_library.assets[0].content
+                db.execute("INSERT INTO originals VALUES (?, ?, ?)",
+                           (store.project_id, content.sha256, store.get(content)))
+                store.file_for(content).unlink()
+        opened = registry.open(path)
+        assert opened.document.checksum == second.document.checksum
+        assert (path / "media.sqlite.bak").is_file() and not store.legacy.exists()
+        assert store.get(first.document.image_library.assets[0].content) == picture()
+        assert store.get(second.document.image_library.assets[0].content) == picture("JPEG")
+        assert _copy(registry, opened.session, tmp_path / "copy.narrative")
+        assert not (tmp_path / "copy.narrative" / "media.sqlite.bak").exists()
+    finally:
+        registry.close_all()
