@@ -1,3 +1,4 @@
+import { openAuroraFixture } from "./projectFixture";
 import type { Locator } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -168,7 +169,7 @@ test("refines a generated scene cover before importing it", async ({page, projec
   const generator = page.getByRole("dialog", { name: "Image generator" });
   await generator.getByRole("textbox").fill("Castle");
   await generator.getByRole("button", { name: "Generate" }).click();
-  await expect(generator.getByRole("img")).toBeVisible();
+  await expect(generator.getByRole("img", {name: "Generated image preview"})).toBeVisible();
   await generator.getByRole("textbox").fill("At dusk");
   await generator.getByRole("button", { name: "Apply changes" }).click();
   await expect(generator.getByRole("textbox")).toHaveValue("");
@@ -177,4 +178,53 @@ test("refines a generated scene cover before importing it", async ({page, projec
   await expect(gallery.getByText("Assigned images (1)")).toBeVisible();
   await gallery.getByRole("button", { name: "Save", exact: true }).click();
   await expectContained(launch);
+});
+
+test("saves an image model and restores it when settings reopen", async ({page}) => {
+  const profile = { profile_id: "art", provider: "openai", label: "Art" };
+  const models = [{ id: "gpt-image-1", label: "GPT Image", capabilities: ["image_generation"] }];
+  await page.route("**/canon-provider-profiles**", route => route.fulfill({
+    json: route.request().url().includes("/models") ? { profile, models } : { profiles: [profile] }
+  }));
+  await openAuroraFixture(page);
+  const button = (name: string) => page.getByRole("button", {name, exact: true});
+  await button("Project settings").click();
+  await page.getByLabel("Default provider profile").selectOption("art");
+  const section = page.locator("summary").filter({hasText: "Image generator"});
+  await section.click();
+  const model = page.getByLabel("Image model");
+  await model.selectOption("gpt-image-1");
+  // A gallery write can finish before the workspace receives its new undo revision.
+  let conflict = true;
+  await page.route("**/project-sessions/*/settings", async route => {
+    if (conflict) {
+      conflict = false;
+      const url = new URL(route.request().url());
+      const session = url.pathname.split("/").at(-2)!;
+      const imported = await page.request.post(new URL("/api/images/commands", url).href, {
+        headers: {"X-Project-Session-Id": session},
+        data: {command: {action: "import", revision: route.request().postDataJSON().expected_history_revision,
+          credits: {name: "New illustration"}},
+          data: readFileSync(new URL("../public/app-icon.png", import.meta.url)).toString("base64")}
+      });
+      expect(imported.ok()).toBe(true);
+    }
+    await route.continue();
+  });
+  await button("Save settings").click();
+  await expect(page.getByRole("heading", {name: "Project settings"})).toHaveCount(0);
+  expect(conflict).toBe(false);
+  await button("Project settings").click();
+  await section.click();
+  await expect(model).toHaveValue("gpt-image-1");
+  // A real failure must remain visible in the form without discarding the draft.
+  await page.route("**/project-sessions/*/settings", route => route.fulfill({
+    status: 409, json: {detail: {code: "project_settings_save_failed"}}
+  }), {times: 1});
+  await model.selectOption("");
+  await button("Save settings").click();
+  await expect(page.getByText("Project settings could not be saved.", {exact: true})).toBeVisible();
+  await expect(model).toHaveValue("");
+  await button("Save settings").click();
+  await expect(page.getByRole("heading", {name: "Project settings"})).toHaveCount(0);
 });

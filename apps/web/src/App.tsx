@@ -49,6 +49,7 @@ PlaybackWorkspace
 } from "./playback/PlaybackWorkspace";
 import { createQuestDocument } from "./quest/contracts";
 import { createRuntimeApiClient,projectSessionToGraphSnapshot,RuntimeApiError } from "./runtime/apiClient";
+import { saveSettings } from "./app/settings/saveSettings";
 import type { RuntimeStyleRewriteApprovalResponse } from "./runtime/apiTypes";
 import { useGraphStore } from "./state/graphStore";
 import { projectStoryDocument } from "./story-flow/storyDocument";
@@ -1475,17 +1476,14 @@ function AppWorkspace({ sceneTextImportEnabled }: { sceneTextImportEnabled: bool
     migration?: import("@something-to-tell/contracts/game-system").RulesApproval
   ): Promise<void> {
     if (!activeSessionId) throw new Error("No active project session");
-    const accepted = await loadRuntimeSnapshot(async () => projectSessionToGraphSnapshot(
-      await runtimePersistence.updateProjectSettings(activeSessionId, {
-        name,
-        description,
-        settings,
-        tabletop,
-        migration,
-        expected_history_revision: projectHistory?.history_revision ?? 0
-      })
-    ));
-    if (!accepted) return;
+    // Let the form display write failures instead of swallowing them as graph load errors.
+    const saved = await saveSettings(runtimePersistence, activeSessionId, activeProjectManifest, {
+      name, description, settings, tabletop, migration,
+      expected_history_revision: projectHistory?.history_revision ?? 0
+    });
+    if (useGraphStore.getState().activeSessionId !== activeSessionId) return;
+    const accepted = await loadRuntimeSnapshot(async () => projectSessionToGraphSnapshot(saved));
+    if (!accepted) throw new Error(tr("projects.settingsFailed"));
     noteAuthoringMutation();
     setDialog(null);
   }
